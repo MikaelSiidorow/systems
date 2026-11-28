@@ -138,7 +138,7 @@ Alerts are routed to Telegram via Alertmanager.
 - **Routing**: All alerts go to Telegram except `Watchdog` and `InfoInhibitor` (silenced)
 - **Repeat interval**: 4h (won't spam)
 - **Inhibition**: Critical alerts suppress matching warnings
-- **Backups**: olympus's nightly backup pushes each result to the Gatus external endpoint `backups_olympus-postgres`. Gatus alerts on a failed run, or when no result arrives for 26 hours. The push token lives in `k8s/gatus/gatus-backup-token.sops.yaml`, which olympus's sops-nix also reads; rotate it with `sops` and roll `gatus`.
+- **Backups**: olympus's nightly backup pushes each result to the Gatus external endpoint `backups_olympus-postgres`. Gatus alerts at once on a failed run, and 26-52 hours after the last result when none arrives. Gatus runs on olympus, so it can't report olympus itself being down. The push token lives in `k8s/gatus/gatus-backup-token.sops.yaml`, which olympus's sops-nix also reads; rotate it with `sops` and roll `gatus`. Changing that file also redeploys olympus.
 
 Built-in kube-prometheus-stack alerts cover: pod crashes, node down, OOM kills, disk pressure, CPU throttling, etc.
 

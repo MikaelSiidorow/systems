@@ -28,7 +28,10 @@ data:
         group: Backups
         token: ${GATUS_BACKUP_TOKEN}
         heartbeat:
-          # Nightly at 01:00-01:10 UTC; two hours' slack.
+          # Nightly at 01:00-01:10 UTC; two hours' slack. Gatus checks on a
+          # ticker of this interval, so a missing report alerts 26-52 hours
+          # after the last one. A shorter interval would show the endpoint
+          # red between nightly runs. Failed runs alert at once.
           interval: 26h
         alerts:
           - type: telegram

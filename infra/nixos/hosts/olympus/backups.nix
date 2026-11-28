@@ -67,7 +67,8 @@ in
       else
         query="success=false&error=$SERVICE_RESULT"
       fi
-      ${pkgs.curl}/bin/curl -fsS --max-time 30 --retry 3 -o /dev/null -X POST \
+      # Bounded to about 40 s, well inside systemd's 90 s stop timeout.
+      ${pkgs.curl}/bin/curl -fsS --max-time 10 --retry 2 --retry-max-time 30 -o /dev/null -X POST \
         -H @${config.sops.templates."gatus-backup-header".path} \
         "https://status.miksu.app/api/v1/endpoints/backups_olympus-postgres/external?$query" \
         || echo "Could not report the backup result to Gatus" >&2
