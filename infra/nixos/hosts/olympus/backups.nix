@@ -4,6 +4,7 @@
 let
   postgres = config.services.postgresql.package;
   dumpDir = "/var/backup/postgresql";
+  rejectOffTailnet = "-d 100.64.0.3/32 -p tcp --dport 8000 ! -o tailscale0 -j REJECT --reject-with tcp-reset";
 
   # Runs a command as postgres without the rest-server login the unit's
   # environment file sets.
@@ -20,10 +21,11 @@ let
     ${asPostgres} ${postgres}/bin/pg_dumpall --globals-only --file=${dumpDir}/globals.sql </dev/null
 
     # psql prints one name per line, so a name with a newline could split into
-    # other names. Names outside a safe alphabet come out empty here and stop
-    # the backup instead of silently dropping a database.
+    # other names. Names outside a safe alphabet come out as "!" here and stop
+    # the backup instead of silently dropping a database. (An empty row would
+    # vanish if it came last, since $(...) strips trailing newlines.)
     dbs=$(${asPostgres} ${postgres}/bin/psql --no-align --tuples-only --set=ON_ERROR_STOP=1 \
-      --command="SELECT CASE WHEN datname ~ '^[A-Za-z0-9_-]+\$' THEN datname END FROM pg_database WHERE NOT datistemplate AND datallowconn ORDER BY datname" \
+      --command="SELECT CASE WHEN datname ~ '^[A-Za-z0-9_-]+\$' THEN datname ELSE '!' END FROM pg_database WHERE NOT datistemplate AND datallowconn ORDER BY datname" \
       </dev/null)
     if [[ -z $dbs ]]; then
       echo "dump-postgres: no databases to dump" >&2
@@ -36,7 +38,7 @@ let
         exit 1
       fi
       ${asPostgres} ${postgres}/bin/pg_dump --format=custom --compress=0 \
-        --file="${dumpDir}/$db.dump" "$db" </dev/null
+        --file="${dumpDir}/$db.dump" --dbname="$db" </dev/null
     done <<<"$dbs"
   '';
 in
@@ -61,7 +63,8 @@ in
     # Hestia prunes; the rest-server is append-only, so olympus cannot.
     pruneOpts = [ ];
     timerConfig = {
-      OnCalendar = "03:00";
+      # In UTC: 03:00 Helsinki time is skipped on the spring clock change.
+      OnCalendar = "*-*-* 01:00:00 UTC";
       RandomizedDelaySec = "10m";
       Persistent = true;
     };
@@ -73,12 +76,18 @@ in
       "tailscaled.service"
     ];
     requires = [ "postgresql.service" ];
-    # The rest-server login is HTTP basic auth over plain HTTP, safe only
-    # inside the tailnet. Refuse any other path, e.g. if the tailnet route is
-    # missing. The manual restic-hestia wrapper is not covered.
-    serviceConfig.RestrictNetworkInterfaces = [
-      "lo"
-      "tailscale0"
-    ];
+  };
+
+  # The rest-server login is HTTP basic auth over plain HTTP, safe only inside
+  # the tailnet. Reject the repository address on any other interface, e.g. if
+  # tailscaled is down and its route is gone.
+  networking.firewall = {
+    extraCommands = ''
+      iptables -w -D OUTPUT ${rejectOffTailnet} 2>/dev/null || true
+      iptables -w -I OUTPUT ${rejectOffTailnet}
+    '';
+    extraStopCommands = ''
+      iptables -w -D OUTPUT ${rejectOffTailnet} 2>/dev/null || true
+    '';
   };
 }
