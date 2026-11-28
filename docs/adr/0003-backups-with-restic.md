@@ -35,10 +35,11 @@ month for the last 6 months (`--keep-within-daily 7d --keep-within-weekly 1m
 --keep-within-monthly 6m`). The windows are measured in time, not counted, so
 a compromised olympus cannot push the real snapshots out by adding empty ones.
 
-Before restic runs, olympus dumps each database with `pg_dump` and copies
-Headscale's SQLite database with `.backup` so every snapshot is consistent. A
-weekly job on hestia restores the latest snapshot and loads the dumps into a
-throwaway PostgreSQL instance. Every job reports to Gatus, which alerts on
+restic reads `pg_dumpall`'s output straight into the snapshot, so the
+dump never touches olympus's disk, and a failed dump saves no snapshot.
+olympus copies Headscale's SQLite database with `.backup` before restic runs,
+so every snapshot is consistent. A weekly job on hestia restores the latest
+snapshot and loads the dump into a throwaway PostgreSQL instance. Every job reports to Gatus, which alerts on
 Telegram when one fails or stops reporting.
 
 Both repositories share one password. olympus uses it to encrypt backups, and
