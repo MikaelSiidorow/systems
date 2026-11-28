@@ -42,6 +42,7 @@ in
     ./monitoring.nix
     ./reverse-proxy.nix
     ./saha.nix
+    ./saha-service.nix
     ./zigbee.nix
   ];
 
