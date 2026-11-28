@@ -213,6 +213,8 @@ in
     extraGroups = [ "wheel" ];
     openssh.authorizedKeys.keys = [
       "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIBHSw1Hq0dCnEC2j78BqNKzP+hrn+MLppWELfHgVNCaG"
+      # ares, the Windows gaming PC.
+      "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIKO0blqBRE0gg6hBYrsV3a9g5jvfIMWdPkhOkvSjawNH ares"
       # tpad's transcript copy (workstations/hosts/tpad/transcripts.nix): it can
       # only write into the archive: no reads, deletes or live symlinks.
       ''restrict,command="${pkgs.rrsync}/bin/rrsync -wo -no-del -munge /home/${username}/agent-transcripts/tpad" ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIKxJwbkpPlnIWTloYuXjRxezUGMeZWdsuxRT0Hf0E1Iu tpad transcript archive''
