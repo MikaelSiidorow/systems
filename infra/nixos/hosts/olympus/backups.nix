@@ -19,13 +19,25 @@ let
 
     ${asPostgres} ${postgres}/bin/pg_dumpall --globals-only --file=${dumpDir}/globals.sql </dev/null
 
-    ${asPostgres} ${postgres}/bin/psql --no-align --tuples-only --set=ON_ERROR_STOP=1 \
-      --command="SELECT datname FROM pg_database WHERE NOT datistemplate AND datallowconn ORDER BY datname" \
-      </dev/null \
-      | while IFS= read -r db; do
-          ${asPostgres} ${postgres}/bin/pg_dump --format=custom --compress=0 \
-            --file="${dumpDir}/$db.dump" "$db" </dev/null
-        done
+    # psql prints one name per line, so a name with a newline could split into
+    # other names. Names outside a safe alphabet come out empty here and stop
+    # the backup instead of silently dropping a database.
+    dbs=$(${asPostgres} ${postgres}/bin/psql --no-align --tuples-only --set=ON_ERROR_STOP=1 \
+      --command="SELECT CASE WHEN datname ~ '^[A-Za-z0-9_-]+\$' THEN datname END FROM pg_database WHERE NOT datistemplate AND datallowconn ORDER BY datname" \
+      </dev/null)
+    if [[ -z $dbs ]]; then
+      echo "dump-postgres: no databases to dump" >&2
+      exit 1
+    fi
+
+    while IFS= read -r db; do
+      if [[ ! $db =~ ^[A-Za-z0-9_-]+$ ]]; then
+        echo "dump-postgres: a database name has characters outside [A-Za-z0-9_-]" >&2
+        exit 1
+      fi
+      ${asPostgres} ${postgres}/bin/pg_dump --format=custom --compress=0 \
+        --file="${dumpDir}/$db.dump" "$db" </dev/null
+    done <<<"$dbs"
   '';
 in
 {
@@ -61,5 +73,12 @@ in
       "tailscaled.service"
     ];
     requires = [ "postgresql.service" ];
+    # The rest-server login is HTTP basic auth over plain HTTP, safe only
+    # inside the tailnet. Refuse any other path, e.g. if the tailnet route is
+    # missing. The manual restic-hestia wrapper is not covered.
+    serviceConfig.RestrictNetworkInterfaces = [
+      "lo"
+      "tailscale0"
+    ];
   };
 }
