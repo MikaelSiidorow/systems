@@ -17,6 +17,14 @@ requests. Caddy listens only on Hestia's tailnet address, and the proxy itself
 listens on loopback. The dashboard can manage provider logins, including Claude
 reauthentication.
 
+Saha, the agent-session console, is at <https://hestia.vpn.miksu.app:5183> over
+the tailnet. Its live updates come from Hirsi's syncer on port 4868 of the same
+name. `saha-service.nix` runs it from the saha flake's `services.saha`: the
+ingest, the web app, and Hirsi's replicator and syncer in Podman, on Hestia's
+Postgres. Caddy listens only on Hestia's tailnet address, and Saha itself
+listens on loopback. Its data and Alloy's export to it are in
+[docs/observability.md](../../../../docs/observability.md#saha).
+
 ## Enroll Hestia
 
 The NixOS configuration enables `tailscaled`, IP forwarding, the Tailscale UDP
