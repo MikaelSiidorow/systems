@@ -51,7 +51,7 @@ in
       efi.canTouchEfiVariables = true;
     };
     supportedFilesystems = [ "ntfs" ];
-    # zenstates (disable-c6 and stock-pstates below) writes CPU MSRs.
+    # zenstates (disable-c6 below) writes CPU MSRs.
     kernelModules = [ "msr" ];
     # Caddy binds the tailnet address, which can appear after Caddy starts.
     kernel.sysctl."net.ipv4.ip_nonlocal_bind" = 1;
