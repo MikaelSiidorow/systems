@@ -25,6 +25,9 @@ in
     enable = true;
     origin = "https://${host}:5183";
     ingest.tokenFile = config.sops.secrets.saha-ingest-token.path;
+    # The user every session from the dev stack belongs to: its data moves
+    # over, and new sessions join it.
+    ingest.login = "dev";
     archive.keepDays = 90;
   };
   # A new token registers its hash again, or the exporter's next export with
