@@ -56,6 +56,8 @@ jobs:
               - 'infra/flake.lock'
               - 'infra/secrets/olympus.yaml'
               - '.github/workflows/deploy.yml'
+              # How nixos-preview fetches Hestia's private inputs.
+              - '.github/scripts/private-inputs.sh'
             # Router changes only; OpenWrt has its own flake and lock, updated
             # daily because OpenWrt republishes package indexes often.
             openwrt:
