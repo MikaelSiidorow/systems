@@ -94,6 +94,20 @@ jobs:
           restore-prefixes-first-match: nix-${{ runner.os }}-
           # PR caches are only visible to the same PR; main saves the shared one.
           save: false
+      # Hestia's config has private inputs (saha, and hirsi through it).
+      - name: Create a token for the private inputs
+        id: inputs-token
+        uses: actions/create-github-app-token@64ab729a6294000f5aa4a4bc0b73d1f32bc45510 # v3.3.0
+        with:
+          client-id: ${{ secrets.APP_CLIENT_ID }}
+          private-key: ${{ secrets.APP_PRIVATE_KEY }}
+          owner: MikaelSiidorow
+          repositories: saha,hirsi
+          permission-contents: read
+      - name: Fetch the private inputs with it
+        env:
+          GH_TOKEN: ${{ steps.inputs-token.outputs.token }}
+        run: ./pr/.github/scripts/private-inputs.sh
       - name: Build base config
         id: build-base
         run: |
