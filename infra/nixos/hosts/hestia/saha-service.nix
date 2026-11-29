@@ -27,6 +27,9 @@ in
     ingest.tokenFile = config.sops.secrets.saha-ingest-token.path;
     archive.keepDays = 90;
   };
+  # A new token registers its hash again, or the exporter's next export with
+  # it is refused (saha.nix restarts the exporter).
+  sops.secrets.saha-ingest-token.restartUnits = [ "saha-migrate.service" ];
   services.postgresql.package = pkgs.postgresql_18;
 
   services.caddy.virtualHosts = builtins.listToAttrs (
