@@ -129,6 +129,12 @@ in
             mac = "74:ca:60:82:50:62";
             ip = "192.168.67.220";
           };
+          # Era 100 SL in the kitchen, on Wi-Fi.
+          sonos_era_wifi = {
+            name = "sonos-era";
+            mac = "f8:5c:24:46:16:82";
+            ip = "192.168.67.221";
+          };
         };
 
         domain = {
