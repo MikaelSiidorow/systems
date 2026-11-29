@@ -78,21 +78,6 @@ in
     };
   };
 
-  # The BIOS overclocks P0/P1 to 3.8 GHz all-core at 1.2 V, which hard-freezes
-  # under sustained load. Restore stock 3.4 GHz until the BIOS is fixed.
-  systemd.services.stock-pstates = {
-    description = "Set Ryzen P0/P1 to stock 3.4 GHz";
-    wantedBy = [ "multi-user.target" ];
-    serviceConfig = {
-      Type = "oneshot";
-      RemainAfterExit = true;
-      ExecStart = [
-        "${pkgs.zenstates}/bin/zenstates -p 0 -f 88 -d 8 -v 38"
-        "${pkgs.zenstates}/bin/zenstates -p 1 -f 88 -d 8 -v 38"
-      ];
-    };
-  };
-
   # Hestia builds and deploys the flake-pinned router configurations.
   nix.settings = {
     experimental-features = [
