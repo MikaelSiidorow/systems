@@ -1,0 +1,37 @@
+# phobos
+
+NixOS inside WSL2 on ares, the Windows gaming PC, with the same shell and
+agent setup as Hestia. It is only up while ares runs.
+
+Its sshd listens on port 2222, reachable only on ares's loopback, so Hestia
+jumps through ares's Windows OpenSSH. The `phobos` alias in Hestia's
+`~/.ssh/config`:
+
+```
+Host phobos
+    HostName 127.0.0.1
+    Port 2222
+    User mikaelsiidorow
+    ProxyJump ares
+    HostKeyAlias phobos
+    IdentityFile ~/.ssh/id_ed25519_ares
+    IdentitiesOnly yes
+```
+
+Deploy from Hestia with `nix run ./infra#deploy -- ./infra#phobos`.
+
+phobos cannot see the Windows drives or run Windows programs. Windows-only
+work goes through `ssh ares`.
+
+## Windows side
+
+Set up by hand on ares, for now:
+
+- WSL from `wsl --install --no-distribution`, with phobos imported from the
+  NixOS-WSL release image: `wsl --import phobos C:\wsl\phobos nixos.wsl`.
+- `%USERPROFILE%\.wslconfig`: `memory=24GB`, `networkingMode=mirrored`.
+- A `phobos` scheduled task, run at startup as the user without logging in
+  (S4U), runs `wsl.exe -d phobos -- sleep infinity`. WSL stops an idle
+  distribution otherwise.
+- Changes to `wsl.conf` (interop, automount) apply only after
+  `wsl --shutdown`; then start the task again with `Start-ScheduledTask phobos`.

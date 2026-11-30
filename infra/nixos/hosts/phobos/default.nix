@@ -1,0 +1,101 @@
+{
+  inputs,
+  pkgs,
+  username,
+  ...
+}:
+let
+  agentPkgs = inputs.llm-agents.packages.${pkgs.stdenv.hostPlatform.system};
+  t3code = import ../../../../modules/t3code {
+    inherit pkgs inputs;
+    inherit (agentPkgs) codex;
+    claude = agentPkgs.claude-code;
+  };
+in
+{
+  # NixOS inside WSL2 on ares, the Windows gaming PC. See README.md.
+  imports = [ inputs.home-manager.nixosModules.home-manager ];
+
+  wsl = {
+    enable = true;
+    defaultUser = username;
+    # Agents work here; keep them out of the Windows drive and off .exe's.
+    # Windows-only work goes through `ssh ares`.
+    wslConf = {
+      automount.enabled = false;
+      interop = {
+        enabled = false;
+        appendWindowsPath = false;
+      };
+    };
+    interop.register = false;
+  };
+
+  networking.hostName = "phobos";
+
+  nix.settings = {
+    experimental-features = [
+      "nix-command"
+      "flakes"
+    ];
+    # Hestia deploys over SSH as this user.
+    trusted-users = [ username ];
+  };
+
+  # Windows's own OpenSSH has port 22 on ares. Hestia reaches this one through
+  # it, on ares's loopback (`ProxyJump ares`).
+  services.openssh = {
+    enable = true;
+    ports = [ 2222 ];
+    settings = {
+      PasswordAuthentication = false;
+      KbdInteractiveAuthentication = false;
+    };
+  };
+  users.users.${username} = {
+    shell = pkgs.zsh;
+    # Hestia's id_ed25519_ares.
+    openssh.authorizedKeys.keys = [
+      "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIOHegJFqJw57FKfiH3wnYId7EwJA76JcuZvqmOFD+7Ot hestia"
+    ];
+  };
+
+  environment.systemPackages = [
+    t3code
+    agentPkgs.claude-code
+    agentPkgs.codex
+    pkgs.git
+  ];
+
+  # The same shell and agent setup as Hestia (see hestia/home.nix), without
+  # telemetry: Hestia's Alloy isn't reachable from here.
+  programs.zsh.enable = true;
+  environment.pathsToLink = [ "/share/zsh" ];
+
+  home-manager = {
+    useGlobalPkgs = true;
+    useUserPackages = true;
+    backupFileExtension = "backup";
+    extraSpecialArgs = {
+      inherit inputs;
+      isDarwin = false;
+    };
+    users.${username} = {
+      imports = [
+        ../../../../modules/home/core
+        ../../../../modules/home/agents/config.nix
+      ];
+      home.stateVersion = "26.05";
+
+      programs.tmux = {
+        enable = true;
+        clock24 = true;
+        historyLimit = 50000;
+        mouse = true;
+        terminal = "tmux-256color";
+      };
+    };
+  };
+
+  system.stateVersion = "26.05";
+}
