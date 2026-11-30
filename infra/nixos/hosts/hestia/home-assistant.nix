@@ -296,6 +296,9 @@ in
                 identifiers = [ "ares" ];
                 name = "Gaming PC";
                 model = "ares";
+                # Applied only when HA first creates the device; move it in
+                # the UI after that.
+                suggested_area = "Bedroom";
               };
             }
           )
