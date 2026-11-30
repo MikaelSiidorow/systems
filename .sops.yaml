@@ -36,6 +36,12 @@ creation_rules:
       - age:
           - *mikael_pq
           - *hestia
+  # The key Hestia uses to shut ares down. ares only lets it run shutdown.
+  - path_regex: ^infra/secrets/ares\.yaml$
+    key_groups:
+      - age:
+          - *mikael_pq
+          - *hestia
   - path_regex: ^openwrt/secrets/openwrt\.yaml$
     key_groups:
       - age:

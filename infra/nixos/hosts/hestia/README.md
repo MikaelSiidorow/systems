@@ -107,7 +107,12 @@ the PC is off, so its Wake-on-LAN link light stays dark. It reads the PC's
 power from the `pc_plug` Zigbee plug: above 20 W it opens the port, and after
 three minutes below 10 W it closes it again. Home Assistant's "Start gaming PC"
 button publishes to `hestia/ares/wake`; the service then opens the port and
-sends ares a Wake-on-LAN packet. Follow it with `journalctl -u ares-port`.
+sends ares a Wake-on-LAN packet. "Shut down gaming PC" publishes to
+`hestia/ares/shutdown`, and the service shuts Windows down over SSH with the
+`ares-shutdown-ssh-key` from `infra/secrets/ares.yaml`. On ares, that key's
+entry in `C:\ProgramData\ssh\administrators_authorized_keys` is pinned to
+`command="shutdown /s /t 0",restrict`, so it can do nothing else. Follow it
+with `journalctl -u ares-port`.
 
 ## Backups
 

@@ -283,7 +283,8 @@ in
         }
       ];
 
-      # ares-port.nix opens ares's switch port and sends the magic packet.
+      # ares-port.nix handles both: it opens ares's switch port and sends the
+      # magic packet, or shuts Windows down cleanly over SSH.
       mqtt.button = [
         {
           name = "Start gaming PC";
@@ -291,6 +292,13 @@ in
           default_entity_id = "button.start_gaming_pc";
           icon = "mdi:controller";
           command_topic = "hestia/ares/wake";
+        }
+        {
+          name = "Shut down gaming PC";
+          unique_id = "ares_shutdown";
+          default_entity_id = "button.shut_down_gaming_pc";
+          icon = "mdi:power";
+          command_topic = "hestia/ares/shutdown";
         }
       ];
 

@@ -9,6 +9,9 @@ let
   #
   # Home Assistant's "Start gaming PC" button publishes to wakeTopic. The port
   # is shut while ares is off, so open it before sending the magic packet.
+  # "Shut down gaming PC" publishes to shutdownTopic and runs a clean Windows
+  # shutdown over SSH; the power watcher then closes the port as usual. On
+  # ares the key's authorized_keys entry forces `shutdown /s /t 0`.
   router = "192.168.67.1";
   port = "lan1";
   onWatts = 20;
@@ -20,7 +23,10 @@ let
   # Zigbee outage cannot leave a running ares offline.
   staleSeconds = 300;
   wakeTopic = "hestia/ares/wake";
+  shutdownTopic = "hestia/ares/shutdown";
   aresMac = "bc:fc:e7:8c:80:cf";
+  # ares's tailnet address; Headscale lets Hestia reach its SSH port.
+  aresTailnet = "100.64.0.27";
 
   aresPort = pkgs.writeShellApplication {
     name = "ares-port";
@@ -67,6 +73,17 @@ let
         done
       }
 
+      # ares's OpenSSH lacks post-quantum key exchange; the session runs
+      # inside Tailscale.
+      shut_down() {
+        echo "shutting ares down"
+        timeout 20 ssh -o BatchMode=yes -o ConnectTimeout=5 \
+          -o IdentitiesOnly=yes -o WarnWeakCrypto=no \
+          -i ${config.sops.secrets.ares-shutdown-ssh-key.path} \
+          User@${aresTailnet} </dev/null \
+          || echo "failed to shut ares down" >&2
+      }
+
       decide() {
         local now=$1 power=$2
         if [ -n "$power" ]; then
@@ -95,14 +112,15 @@ let
         fi
       }
 
-      exec 3< <(mosquitto_sub -h 127.0.0.1 -v -t zigbee2mqtt/pc_plug -t ${wakeTopic})
+      exec 3< <(mosquitto_sub -h 127.0.0.1 -v -t zigbee2mqtt/pc_plug \
+        -t ${wakeTopic} -t ${shutdownTopic})
       while true; do
         power=""
         if IFS= read -r -t 60 msg <&3; then
-          if [ "''${msg%% *}" = ${wakeTopic} ]; then
-            wake
-            continue
-          fi
+          case "''${msg%% *}" in
+            ${wakeTopic}) wake; continue ;;
+            ${shutdownTopic}) shut_down; continue ;;
+          esac
           power=$(jq -r '.power // empty | floor' <<<"''${msg#* }" 2>/dev/null || true)
         elif (( $? <= 128 )); then
           echo "mosquitto_sub exited" >&2
@@ -115,7 +133,7 @@ let
 in
 {
   systemd.services.ares-port = {
-    description = "Close Cerberus lan1 while ares is powered off, and wake ares";
+    description = "Close Cerberus lan1 while ares is powered off, and wake or shut down ares";
     wantedBy = [ "multi-user.target" ];
     after = [
       "mosquitto.service"
@@ -137,8 +155,16 @@ in
     };
   };
 
-  programs.ssh.knownHosts.cerberus = {
-    hostNames = [ router ];
-    publicKey = "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAINs1I/wmdo31Al1vl9pvu4UbhjFKL+F4zv9SwOIFTrZV";
+  sops.secrets.ares-shutdown-ssh-key.sopsFile = ../../../secrets/ares.yaml;
+
+  programs.ssh.knownHosts = {
+    cerberus = {
+      hostNames = [ router ];
+      publicKey = "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAINs1I/wmdo31Al1vl9pvu4UbhjFKL+F4zv9SwOIFTrZV";
+    };
+    ares = {
+      hostNames = [ aresTailnet ];
+      publicKey = "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIJmOZbQrUQSbvQltbDSkZxG8os/luFHg4T7qMN5Jf1iP";
+    };
   };
 }
