@@ -6,10 +6,24 @@
 }:
 let
   agentPkgs = inputs.llm-agents.packages.${pkgs.stdenv.hostPlatform.system};
-  t3code = import ../../../../modules/t3code {
-    inherit pkgs inputs;
-    inherit (agentPkgs) codex;
+  # Both run through Hestia's CLIProxyAPI on the tailnet, which phobos reaches
+  # as ares, so phobos holds no logins of its own.
+  claude = import ../../../../modules/claude-proxy.nix {
+    inherit pkgs;
     claude = agentPkgs.claude-code;
+    name = "claude";
+  };
+  codex = import ../../../../modules/codex-proxy.nix {
+    inherit pkgs;
+    inherit (agentPkgs) codex;
+  };
+  t3code = import ../../../../modules/t3code {
+    inherit
+      pkgs
+      inputs
+      claude
+      codex
+      ;
   };
 in
 {
@@ -62,8 +76,8 @@ in
 
   environment.systemPackages = [
     t3code
-    agentPkgs.claude-code
-    agentPkgs.codex
+    claude
+    codex
     pkgs.git
   ];
 

@@ -1,7 +1,9 @@
 # phobos
 
 NixOS inside WSL2 on ares, the Windows gaming PC, with the same shell and
-agent setup as Hestia. It is only up while ares runs.
+agent setup as Hestia. It is only up while ares runs. `claude` and `codex`
+run through Hestia's CLIProxyAPI on the tailnet, so phobos has no logins of its
+own.
 
 Its sshd listens on port 2222, reachable only on ares's loopback, so Hestia
 jumps through ares's Windows OpenSSH. The `phobos` alias in Hestia's
