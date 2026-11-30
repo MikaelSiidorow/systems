@@ -37,3 +37,15 @@ Set up by hand on ares, for now:
   distribution otherwise.
 - Changes to `wsl.conf` (interop, automount) apply only after
   `wsl --shutdown`; then start the task again with `Start-ScheduledTask phobos`.
+
+## GitHub
+
+`gh` holds the GitHub login, and git uses it over HTTPS:
+
+```bash
+ssh phobos 'BROWSER=false gh auth login -h github.com -p https -w --skip-ssh-key; gh auth setup-git'
+```
+
+The login exits with a `config.yml: read-only file system` error, because
+home-manager owns that file, but it still saves the token in `hosts.yml`.
+Check with `gh auth status`.
