@@ -15,6 +15,12 @@
       inputs.nixpkgs.follows = "nixpkgs";
     };
 
+    # NixOS on WSL2, for ares-wsl.
+    nixos-wsl = {
+      url = "github:nix-community/NixOS-WSL";
+      inputs.nixpkgs.follows = "nixpkgs";
+    };
+
     disko = {
       url = "github:nix-community/disko";
       inputs.nixpkgs.follows = "nixpkgs";
@@ -79,6 +85,15 @@
             ./nixos/hosts/hestia/disk-config.nix
             ./nixos/hosts/hestia/hardware-configuration.nix
             ./nixos/hosts/hestia/default.nix
+          ];
+        };
+
+        ares-wsl = nixpkgs.lib.nixosSystem {
+          system = "x86_64-linux";
+          specialArgs.username = "mikaelsiidorow";
+          modules = [
+            inputs.nixos-wsl.nixosModules.default
+            ./nixos/hosts/ares-wsl/default.nix
           ];
         };
       };
