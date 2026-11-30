@@ -65,7 +65,15 @@ let
       # offAfterSeconds before the port can close again.
       wake() {
         echo "waking ares"
-        set_port up
+        for _ in 1 2 3; do
+          set_port up
+          [ "$applied" = up ] && break
+          sleep 5
+        done
+        if [ "$applied" != up ]; then
+          echo "not waking ares: ${port} is still down" >&2
+          return
+        fi
         low_since=""
         for _ in 1 2 3 4 5 6; do
           sleep 3
