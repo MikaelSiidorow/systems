@@ -65,6 +65,8 @@ let
       # offAfterSeconds before the port can close again.
       wake() {
         echo "waking ares"
+        # Forget the cached state so only a successful set_port counts.
+        applied=""
         for _ in 1 2 3; do
           set_port up
           [ "$applied" = up ] && break
@@ -120,14 +122,17 @@ let
         fi
       }
 
-      exec 3< <(mosquitto_sub -h 127.0.0.1 -v -t zigbee2mqtt/pc_plug \
+      # -R skips retained messages, so a stale command cannot fire on
+      # (re)subscribe. Home Assistant's buttons publish the payload PRESS.
+      exec 3< <(mosquitto_sub -h 127.0.0.1 -R -v -t zigbee2mqtt/pc_plug \
         -t ${wakeTopic} -t ${shutdownTopic})
       while true; do
         power=""
         if IFS= read -r -t 60 msg <&3; then
-          case "''${msg%% *}" in
-            ${wakeTopic}) wake; continue ;;
-            ${shutdownTopic}) shut_down; continue ;;
+          case "$msg" in
+            "${wakeTopic} PRESS") wake; continue ;;
+            "${shutdownTopic} PRESS") shut_down; continue ;;
+            ${wakeTopic}* | ${shutdownTopic}*) continue ;;
           esac
           power=$(jq -r '.power // empty | floor' <<<"''${msg#* }" 2>/dev/null || true)
         elif (( $? <= 128 )); then
