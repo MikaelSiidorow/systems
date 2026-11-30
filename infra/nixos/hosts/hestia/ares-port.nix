@@ -6,6 +6,12 @@ let
   # after a few minutes at standby, so the light only shows while ares runs.
   # Pressing the power button raises the reading during POST, well before
   # Windows brings up the network.
+  #
+  # Home Assistant's "Start gaming PC" button publishes to wakeTopic. The port
+  # is shut while ares is off, so open it before sending the magic packet.
+  # "Shut down gaming PC" publishes to shutdownTopic and runs a clean Windows
+  # shutdown over SSH; the power watcher then closes the port as usual. On
+  # ares the key's authorized_keys entry forces `shutdown /s /t 0`.
   router = "192.168.67.1";
   port = "lan1";
   onWatts = 20;
@@ -16,6 +22,11 @@ let
   # The plug reports every 10-40 s. Without readings, open the port so a
   # Zigbee outage cannot leave a running ares offline.
   staleSeconds = 300;
+  wakeTopic = "hestia/ares/wake";
+  shutdownTopic = "hestia/ares/shutdown";
+  aresMac = "bc:fc:e7:8c:80:cf";
+  # ares's tailnet address; Headscale lets Hestia reach its SSH port.
+  aresTailnet = "100.64.0.27";
 
   aresPort = pkgs.writeShellApplication {
     name = "ares-port";
@@ -24,6 +35,7 @@ let
       jq
       mosquitto
       openssh
+      wakeonlan
     ];
     text = ''
       applied=""
@@ -47,6 +59,40 @@ let
         set_port "$1"
         exit
       fi
+
+      # The NIC renegotiates its standby link after the port opens, so repeat
+      # the packet for a while. Clearing low_since gives the boot a full
+      # offAfterSeconds before the port can close again.
+      wake() {
+        echo "waking ares"
+        # Forget the cached state so only a successful set_port counts.
+        applied=""
+        for _ in 1 2 3; do
+          set_port up
+          [ "$applied" = up ] && break
+          sleep 5
+        done
+        if [ "$applied" != up ]; then
+          echo "not waking ares: ${port} is still down" >&2
+          return
+        fi
+        low_since=""
+        for _ in 1 2 3 4 5 6; do
+          sleep 3
+          wakeonlan -i 192.168.67.255 ${aresMac} >/dev/null
+        done
+      }
+
+      # ares's OpenSSH lacks post-quantum key exchange; the session runs
+      # inside Tailscale.
+      shut_down() {
+        echo "shutting ares down"
+        timeout 20 ssh -o BatchMode=yes -o ConnectTimeout=5 \
+          -o IdentitiesOnly=yes -o WarnWeakCrypto=no \
+          -i ${config.sops.secrets.ares-shutdown-ssh-key.path} \
+          User@${aresTailnet} </dev/null \
+          || echo "failed to shut ares down" >&2
+      }
 
       decide() {
         local now=$1 power=$2
@@ -76,11 +122,19 @@ let
         fi
       }
 
-      exec 3< <(mosquitto_sub -h 127.0.0.1 -t zigbee2mqtt/pc_plug)
+      # -R skips retained messages, so a stale command cannot fire on
+      # (re)subscribe. Home Assistant's buttons publish the payload PRESS.
+      exec 3< <(mosquitto_sub -h 127.0.0.1 -R -v -t zigbee2mqtt/pc_plug \
+        -t ${wakeTopic} -t ${shutdownTopic})
       while true; do
         power=""
         if IFS= read -r -t 60 msg <&3; then
-          power=$(jq -r '.power // empty | floor' <<<"$msg" 2>/dev/null || true)
+          case "$msg" in
+            "${wakeTopic} PRESS") wake; continue ;;
+            "${shutdownTopic} PRESS") shut_down; continue ;;
+            ${wakeTopic}* | ${shutdownTopic}*) continue ;;
+          esac
+          power=$(jq -r '.power // empty | floor' <<<"''${msg#* }" 2>/dev/null || true)
         elif (( $? <= 128 )); then
           echo "mosquitto_sub exited" >&2
           exit 1
@@ -92,7 +146,7 @@ let
 in
 {
   systemd.services.ares-port = {
-    description = "Close Cerberus lan1 while ares is powered off";
+    description = "Close Cerberus lan1 while ares is powered off, and wake or shut down ares";
     wantedBy = [ "multi-user.target" ];
     after = [
       "mosquitto.service"
@@ -114,8 +168,16 @@ in
     };
   };
 
-  programs.ssh.knownHosts.cerberus = {
-    hostNames = [ router ];
-    publicKey = "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAINs1I/wmdo31Al1vl9pvu4UbhjFKL+F4zv9SwOIFTrZV";
+  sops.secrets.ares-shutdown-ssh-key.sopsFile = ../../../secrets/ares.yaml;
+
+  programs.ssh.knownHosts = {
+    cerberus = {
+      hostNames = [ router ];
+      publicKey = "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAINs1I/wmdo31Al1vl9pvu4UbhjFKL+F4zv9SwOIFTrZV";
+    };
+    ares = {
+      hostNames = [ aresTailnet ];
+      publicKey = "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIJmOZbQrUQSbvQltbDSkZxG8os/luFHg4T7qMN5Jf1iP";
+    };
   };
 }
