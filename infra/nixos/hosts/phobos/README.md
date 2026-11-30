@@ -49,3 +49,10 @@ ssh phobos 'BROWSER=false gh auth login -h github.com -p https -w --skip-ssh-key
 The login exits with a `config.yml: read-only file system` error, because
 home-manager owns that file, but it still saves the token in `hosts.yml`.
 Check with `gh auth status`.
+
+## T3 Code
+
+`t3code.service` listens on phobos's loopback. Hestia's `phobos-t3-tunnel`
+forwards it over SSH and Caddy serves it on the tailnet at
+`https://hestia.vpn.miksu.app:3774`. Pair a device from Hestia with
+`t3-phobos-pair`.

@@ -81,6 +81,34 @@ in
     pkgs.git
   ];
 
+  # Loopback only. Hestia tunnels to it over SSH and serves it on the tailnet
+  # at https://hestia.vpn.miksu.app:3774 (see hestia/phobos-t3.nix).
+  systemd.services.t3code = {
+    description = "T3 Code agent server";
+    wantedBy = [ "multi-user.target" ];
+    after = [ "network-online.target" ];
+    wants = [ "network-online.target" ];
+    path = [
+      claude
+      codex
+      pkgs.git
+      pkgs.gh
+      pkgs.openssh
+      pkgs.ripgrep
+    ];
+    environment.HOME = "/home/${username}";
+    serviceConfig = {
+      User = username;
+      WorkingDirectory = "/home/${username}";
+      ExecStart = "${t3code}/bin/t3 serve --host 127.0.0.1 --port 3773";
+      Restart = "on-failure";
+      RestartSec = 5;
+      UMask = "0077";
+      # Headless startup prints a pairing credential; keep it out of the journal.
+      StandardOutput = "null";
+    };
+  };
+
   # The same shell and agent setup as Hestia (see hestia/home.nix), without
   # telemetry: Hestia's Alloy isn't reachable from here.
   programs.zsh.enable = true;

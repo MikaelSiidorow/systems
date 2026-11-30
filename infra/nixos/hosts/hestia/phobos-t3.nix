@@ -1,0 +1,78 @@
+{
+  config,
+  pkgs,
+  username,
+  ...
+}:
+let
+  # phobos's T3 listens on its loopback only. Tunnel it here over SSH and serve
+  # it on the tailnet with Hestia's certificate, so phones pair with it like
+  # with Hestia's own T3, without a DNS name, certificate or Windows firewall
+  # rule for phobos.
+  localPort = 3774;
+  pair = pkgs.writeShellApplication {
+    name = "t3-phobos-pair";
+    runtimeInputs = [
+      pkgs.openssh
+      pkgs.gnused
+    ];
+    text = ''
+      # Quote the arguments here so the remote shell sees them unchanged.
+      args=""
+      if [ $# -gt 0 ]; then
+        args=$(printf ' %q' "$@")
+      fi
+      # shellcheck disable=SC2029
+      ssh phobos "t3 pair$args" \
+        | sed -n 's|^Pairing URL: http://127.0.0.1:3773|https://hestia.vpn.miksu.app:${toString localPort}|p'
+    '';
+  };
+in
+{
+  environment.systemPackages = [ pair ];
+
+  # Windows's OpenSSH has port 22 on ares; phobos's sshd sits on ares's
+  # loopback behind it.
+  programs.ssh.extraConfig = ''
+    Host phobos
+      HostName 127.0.0.1
+      Port 2222
+      User ${username}
+      ProxyJump ares
+      HostKeyAlias phobos
+      IdentityFile /home/${username}/.ssh/id_ed25519_ares
+      IdentitiesOnly yes
+  '';
+  programs.ssh.knownHosts.phobos = {
+    hostNames = [ "phobos" ];
+    publicKey = "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIK1HoSbMFCrVPSXlGsXHPKJK0ekhddfNP84B5sFBTlis";
+  };
+
+  # phobos is up only while ares runs; keep retrying quietly until it is.
+  systemd.services.phobos-t3-tunnel = {
+    description = "Tunnel phobos's T3 Code server to Hestia";
+    wantedBy = [ "multi-user.target" ];
+    after = [ "network-online.target" ];
+    wants = [ "network-online.target" ];
+    startLimitIntervalSec = 0;
+    serviceConfig = {
+      User = username;
+      ExecStart = builtins.concatStringsSep " " [
+        "${pkgs.openssh}/bin/ssh -N -o BatchMode=yes"
+        "-o ExitOnForwardFailure=yes -o ServerAliveInterval=15 -o ServerAliveCountMax=3"
+        "-L 127.0.0.1:${toString localPort}:127.0.0.1:3773 phobos"
+      ];
+      Restart = "always";
+      RestartSec = 60;
+    };
+  };
+
+  services.caddy.virtualHosts."https://hestia.vpn.miksu.app:${toString localPort}" = {
+    useACMEHost = "hestia.vpn.miksu.app";
+    extraConfig = ''
+      bind 100.64.0.3
+      reverse_proxy 127.0.0.1:${toString localPort}
+    '';
+  };
+  networking.firewall.interfaces.tailscale0.allowedTCPPorts = [ localPort ];
+}

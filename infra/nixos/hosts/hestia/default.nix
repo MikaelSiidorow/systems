@@ -38,6 +38,7 @@ in
     ./gpu.nix
     ./t3code.nix
     ./home.nix
+    ./phobos-t3.nix
     ./home-assistant.nix
     ./monitoring.nix
     ./reverse-proxy.nix
