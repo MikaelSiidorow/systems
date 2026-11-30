@@ -6,6 +6,9 @@ let
   # after a few minutes at standby, so the light only shows while ares runs.
   # Pressing the power button raises the reading during POST, well before
   # Windows brings up the network.
+  #
+  # Home Assistant's "Start gaming PC" button publishes to wakeTopic. The port
+  # is shut while ares is off, so open it before sending the magic packet.
   router = "192.168.67.1";
   port = "lan1";
   onWatts = 20;
@@ -16,6 +19,8 @@ let
   # The plug reports every 10-40 s. Without readings, open the port so a
   # Zigbee outage cannot leave a running ares offline.
   staleSeconds = 300;
+  wakeTopic = "hestia/ares/wake";
+  aresMac = "bc:fc:e7:8c:80:cf";
 
   aresPort = pkgs.writeShellApplication {
     name = "ares-port";
@@ -24,6 +29,7 @@ let
       jq
       mosquitto
       openssh
+      wakeonlan
     ];
     text = ''
       applied=""
@@ -47,6 +53,19 @@ let
         set_port "$1"
         exit
       fi
+
+      # The NIC renegotiates its standby link after the port opens, so repeat
+      # the packet for a while. Clearing low_since gives the boot a full
+      # offAfterSeconds before the port can close again.
+      wake() {
+        echo "waking ares"
+        set_port up
+        low_since=""
+        for _ in 1 2 3 4 5 6; do
+          sleep 3
+          wakeonlan -i 192.168.67.255 ${aresMac} >/dev/null
+        done
+      }
 
       decide() {
         local now=$1 power=$2
@@ -76,11 +95,15 @@ let
         fi
       }
 
-      exec 3< <(mosquitto_sub -h 127.0.0.1 -t zigbee2mqtt/pc_plug)
+      exec 3< <(mosquitto_sub -h 127.0.0.1 -v -t zigbee2mqtt/pc_plug -t ${wakeTopic})
       while true; do
         power=""
         if IFS= read -r -t 60 msg <&3; then
-          power=$(jq -r '.power // empty | floor' <<<"$msg" 2>/dev/null || true)
+          if [ "''${msg%% *}" = ${wakeTopic} ]; then
+            wake
+            continue
+          fi
+          power=$(jq -r '.power // empty | floor' <<<"''${msg#* }" 2>/dev/null || true)
         elif (( $? <= 128 )); then
           echo "mosquitto_sub exited" >&2
           exit 1
@@ -92,7 +115,7 @@ let
 in
 {
   systemd.services.ares-port = {
-    description = "Close Cerberus lan1 while ares is powered off";
+    description = "Close Cerberus lan1 while ares is powered off, and wake ares";
     wantedBy = [ "multi-user.target" ];
     after = [
       "mosquitto.service"

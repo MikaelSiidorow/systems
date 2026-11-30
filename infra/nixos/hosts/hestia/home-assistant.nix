@@ -283,6 +283,17 @@ in
         }
       ];
 
+      # ares-port.nix opens ares's switch port and sends the magic packet.
+      mqtt.button = [
+        {
+          name = "Start gaming PC";
+          unique_id = "ares_wake";
+          default_entity_id = "button.start_gaming_pc";
+          icon = "mdi:controller";
+          command_topic = "hestia/ares/wake";
+        }
+      ];
+
       # Next bus distance changes every second while a bus is near.
       recorder.exclude.entities = [ "sensor.next_bus_distance" ];
 
