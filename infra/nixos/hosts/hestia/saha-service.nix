@@ -2,7 +2,8 @@
 # app and Hirsi's replicator and syncer, on the system's Postgres, in place
 # of the dev stack. saha.nix's exporter sends it every agent's OTLP, with
 # the token this registers. The app and the syncer listen on loopback;
-# Caddy serves them on the tailnet address only.
+# Caddy serves them on the tailnet address only, at saha.miksu.app (a
+# Headscale record for that address, olympus/headscale.nix).
 {
   config,
   inputs,
@@ -10,20 +11,17 @@
   ...
 }:
 let
-  host = "hestia.vpn.miksu.app";
+  host = "saha.miksu.app";
   tailnet = "100.64.0.3";
-  # The app's, and the syncer's: its client asks for it on the page's host.
-  ports = [
-    5183
-    4868
-  ];
+  # The syncer's: its client asks for it on the page's host, at this port.
+  syncerPort = 4868;
 in
 {
   imports = [ inputs.saha.nixosModules.default ];
 
   services.saha = {
     enable = true;
-    origin = "https://${host}:5183";
+    origin = "https://${host}";
     ingest.tokenFile = config.sops.secrets.saha-ingest-token.path;
     # The user every session from the dev stack belongs to: its data moves
     # over, and new sessions join it.
@@ -35,17 +33,39 @@ in
   sops.secrets.saha-ingest-token.restartUnits = [ "saha-migrate.service" ];
   services.postgresql.package = pkgs.postgresql_18;
 
-  services.caddy.virtualHosts = builtins.listToAttrs (
-    map (port: {
-      name = "https://${host}:${toString port}";
-      value = {
-        useACMEHost = host;
-        extraConfig = ''
-          bind ${tailnet}
-          reverse_proxy 127.0.0.1:${toString port}
-        '';
-      };
-    }) ports
-  );
-  networking.firewall.interfaces.tailscale0.allowedTCPPorts = ports;
+  security.acme.certs.${host} = {
+    dnsProvider = "cloudflare";
+    dnsResolver = "1.1.1.1:53";
+    credentialFiles.CF_DNS_API_TOKEN_FILE = config.sops.secrets.cloudflare-dns-api-token.path;
+  };
+  services.caddy.virtualHosts = {
+    "https://${host}" = {
+      useACMEHost = host;
+      extraConfig = ''
+        bind ${tailnet}
+        reverse_proxy 127.0.0.1:${toString config.services.saha.web.port}
+      '';
+    };
+    "https://${host}:${toString syncerPort}" = {
+      useACMEHost = host;
+      extraConfig = ''
+        bind ${tailnet}
+        reverse_proxy 127.0.0.1:${toString syncerPort}
+      '';
+    };
+    # The old address. The syncer takes only the new origin, so a page served
+    # here couldn't sync: send bookmarks to the new one instead.
+    "https://hestia.vpn.miksu.app:5183" = {
+      useACMEHost = "hestia.vpn.miksu.app";
+      extraConfig = ''
+        bind ${tailnet}
+        redir https://${host}{uri} permanent
+      '';
+    };
+  };
+  # 443 is open on tailscale0 already (reverse-proxy.nix).
+  networking.firewall.interfaces.tailscale0.allowedTCPPorts = [
+    5183
+    syncerPort
+  ];
 }

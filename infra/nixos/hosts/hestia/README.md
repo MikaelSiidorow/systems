@@ -10,16 +10,19 @@ uses your direct login; `claude-hestia` uses the proxy. Provider changes apply
 to new sessions.
 
 The CLIProxyAPI management dashboard is available at
-<https://hestia.vpn.miksu.app:8317/management.html> over the tailnet. Sign in
+<https://cliproxy.miksu.app/management.html> over the tailnet. API clients
+keep using `https://hestia.vpn.miksu.app:8317`, the same proxy. Sign in
 with the separate management key stored on Hestia at
 `/var/lib/cli-proxy-api/management-key`; it is required for all management
 requests. Caddy listens only on Hestia's tailnet address, and the proxy itself
 listens on loopback. The dashboard can manage provider logins, including Claude
 reauthentication.
 
-Saha, the agent-session console, is at <https://hestia.vpn.miksu.app:5183> over
-the tailnet. Its live updates come from Hirsi's syncer on port 4868 of the same
-name. `saha-service.nix` runs it from the saha flake's `services.saha`: the
+Saha, the agent-session console, is at <https://saha.miksu.app> over the
+tailnet. Its live updates come from Hirsi's syncer on port 4868 of the same
+name. The old `https://hestia.vpn.miksu.app:5183` redirects there: the syncer
+accepts only the new origin. Both names are Headscale records for Hestia's
+tailnet address, so they resolve only on the tailnet. `saha-service.nix` runs it from the saha flake's `services.saha`: the
 ingest, the web app, and Hirsi's replicator and syncer in Podman, on Hestia's
 Postgres. Caddy listens only on Hestia's tailnet address, and Saha itself
 listens on loopback. Its data and Alloy's export to it are in

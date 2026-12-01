@@ -68,6 +68,21 @@ in
       reverse_proxy 127.0.0.1:8317
     '';
   };
+  # The dashboard's name, also Headscale's (olympus/headscale.nix). API
+  # clients keep the address above. 443 is open on tailscale0 already
+  # (reverse-proxy.nix).
+  security.acme.certs."cliproxy.miksu.app" = {
+    dnsProvider = "cloudflare";
+    dnsResolver = "1.1.1.1:53";
+    credentialFiles.CF_DNS_API_TOKEN_FILE = config.sops.secrets.cloudflare-dns-api-token.path;
+  };
+  services.caddy.virtualHosts."https://cliproxy.miksu.app" = {
+    useACMEHost = "cliproxy.miksu.app";
+    extraConfig = ''
+      bind 100.64.0.3
+      reverse_proxy 127.0.0.1:8317
+    '';
+  };
   networking.firewall.interfaces.tailscale0.allowedTCPPorts = [ 8317 ];
 
   users.groups.cli-proxy-api = { };
