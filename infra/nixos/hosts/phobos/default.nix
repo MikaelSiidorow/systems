@@ -146,19 +146,21 @@ in
       # Hestia links phobos's T3 as an environment, which needs Labs → Linked
       # environments on here too. T3 rewrites settings.json from its UI, so
       # set only this key.
-      home.activation.t3LinkedEnvironments = inputs.home-manager.lib.hm.dag.entryAfter [ "writeBoundary" ] ''
-        f="$HOME/.t3/userdata/settings.json"
-        mkdir -p "$(dirname "$f")"
-        [ -s "$f" ] || echo '{}' > "$f"
-        # T3 also accepts comments and trailing commas, which jq rejects.
-        if ${pkgs.jq}/bin/jq '.linkedEnvironmentsEnabled = true' "$f" > "$f.tmp"; then
-          chmod 600 "$f.tmp"
-          mv "$f.tmp" "$f"
-        else
-          rm -f "$f.tmp"
-          echo "warning: could not parse $f; set linkedEnvironmentsEnabled in T3 by hand" >&2
-        fi
-      '';
+      home.activation.t3LinkedEnvironments =
+        inputs.home-manager.lib.hm.dag.entryAfter [ "writeBoundary" ]
+          ''
+            f="$HOME/.t3/userdata/settings.json"
+            mkdir -p "$(dirname "$f")"
+            [ -s "$f" ] || echo '{}' > "$f"
+            # T3 also accepts comments and trailing commas, which jq rejects.
+            if ${pkgs.jq}/bin/jq '.linkedEnvironmentsEnabled = true' "$f" > "$f.tmp"; then
+              chmod 600 "$f.tmp"
+              mv "$f.tmp" "$f"
+            else
+              rm -f "$f.tmp"
+              echo "warning: could not parse $f; set linkedEnvironmentsEnabled in T3 by hand" >&2
+            fi
+          '';
 
       programs.tmux = {
         enable = true;
