@@ -31,7 +31,10 @@ Set up by hand on ares, for now:
 
 - WSL from `wsl --install --no-distribution`, with phobos imported from the
   NixOS-WSL release image: `wsl --import phobos C:\wsl\phobos nixos.wsl`.
-- `%USERPROFILE%\.wslconfig`: `memory=24GB`, `networkingMode=mirrored`.
+- `%USERPROFILE%\.wslconfig`: `memory=24GB`. Keep WSL's default NAT networking:
+  mirrored mode lost both its loopback port forwarding and its DNS a few
+  minutes after boot. NAT still forwards ares's `127.0.0.1:2222` to phobos, and
+  phobos reaches the tailnet through Windows, as ares.
 - A `phobos` scheduled task, run at startup as the user without logging in
   (S4U), runs `wsl.exe -d phobos -- sleep infinity`. WSL stops an idle
   distribution otherwise.
