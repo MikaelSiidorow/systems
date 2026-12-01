@@ -129,6 +129,18 @@ in
       ];
       home.stateVersion = "26.05";
 
+      # Hestia links phobos's T3 as an environment, which needs Labs → Linked
+      # environments on here too. T3 rewrites settings.json from its UI, so
+      # set only this key.
+      home.activation.t3LinkedEnvironments = inputs.home-manager.lib.hm.dag.entryAfter [ "writeBoundary" ] ''
+        f="$HOME/.t3/userdata/settings.json"
+        mkdir -p "$(dirname "$f")"
+        [ -s "$f" ] || echo '{}' > "$f"
+        ${pkgs.jq}/bin/jq '.linkedEnvironmentsEnabled = true' "$f" > "$f.tmp"
+        chmod 600 "$f.tmp"
+        mv "$f.tmp" "$f"
+      '';
+
       programs.tmux = {
         enable = true;
         clock24 = true;

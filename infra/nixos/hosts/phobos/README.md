@@ -59,3 +59,8 @@ Check with `gh auth status`.
 forwards it over SSH and Caddy serves it on the tailnet at
 `https://hestia.vpn.miksu.app:3774`. Pair a device from Hestia with
 `t3-phobos-pair`.
+
+Hestia's T3 links phobos as an environment (Settings → Labs → Linked
+environments, on both sides), so agents on Hestia can start threads here. The
+link expires after 30 days; relink from Hestia's T3 settings. phobos's T3 has
+its own projects, cloned under `~/git` like on Hestia.
