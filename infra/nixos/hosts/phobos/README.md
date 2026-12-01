@@ -57,7 +57,7 @@ Check with `gh auth status`.
 
 `t3code.service` listens on phobos's loopback. Hestia's `phobos-t3-tunnel`
 forwards it over SSH and Caddy serves it on the tailnet at
-`https://hestia.vpn.miksu.app:3774`. Pair a device from Hestia with
+`https://phobos.vpn.miksu.app:3774`. Pair a device from Hestia with
 `t3-phobos-pair`.
 
 Hestia's T3 links phobos as an environment (Settings → Labs → Linked

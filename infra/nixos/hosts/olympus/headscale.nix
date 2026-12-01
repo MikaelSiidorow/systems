@@ -104,6 +104,12 @@ in
             type = "A";
             value = "192.168.67.170";
           }
+          {
+            # phobos's T3, served by Hestia's Caddy (hestia/phobos-t3.nix).
+            name = "phobos.vpn.miksu.app";
+            type = "A";
+            value = "100.64.0.3";
+          }
         ];
       };
       prefixes = {

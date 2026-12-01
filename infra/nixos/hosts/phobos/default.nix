@@ -78,11 +78,19 @@ in
     t3code
     claude
     codex
-    pkgs.git
   ];
 
+  # Agents commit here too; the same identity as on Hestia.
+  programs.git = {
+    enable = true;
+    config.user = {
+      name = "Mikael Siidorow";
+      email = "mikael@siidorow.com";
+    };
+  };
+
   # Loopback only. Hestia tunnels to it over SSH and serves it on the tailnet
-  # at https://hestia.vpn.miksu.app:3774 (see hestia/phobos-t3.nix). It uses
+  # at https://phobos.vpn.miksu.app:3774 (see hestia/phobos-t3.nix). It uses
   # 3774 rather than T3's 3773: T3 names its session cookie after the port,
   # and Hestia's T3 on the same hostname already has 3773.
   systemd.services.t3code = {

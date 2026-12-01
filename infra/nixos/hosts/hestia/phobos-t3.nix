@@ -6,9 +6,11 @@
 }:
 let
   # phobos's T3 listens on its loopback only. Tunnel it here over SSH and serve
-  # it on the tailnet with Hestia's certificate, so phones pair with it like
-  # with Hestia's own T3, without a DNS name, certificate or Windows firewall
-  # rule for phobos.
+  # it on the tailnet, so phones pair with it like with Hestia's own T3, without
+  # a Windows firewall rule for phobos. Its own hostname (a headscale record for
+  # Hestia's address) keeps browsers from sending Hestia's T3 session cookie to
+  # phobos: cookies are scoped by hostname, not port.
+  host = "phobos.vpn.miksu.app";
   localPort = 3774;
   pair = pkgs.writeShellApplication {
     name = "t3-phobos-pair";
@@ -24,7 +26,7 @@ let
       fi
       # shellcheck disable=SC2029
       ssh phobos "t3 pair$args" \
-        | sed -n 's|^Pairing URL: http://127.0.0.1:3774|https://hestia.vpn.miksu.app:${toString localPort}|p'
+        | sed -n 's|^Pairing URL: http://127.0.0.1:${toString localPort}|https://${host}:${toString localPort}|p'
     '';
   };
 in
@@ -67,8 +69,13 @@ in
     };
   };
 
-  services.caddy.virtualHosts."https://hestia.vpn.miksu.app:${toString localPort}" = {
-    useACMEHost = "hestia.vpn.miksu.app";
+  security.acme.certs.${host} = {
+    dnsProvider = "cloudflare";
+    dnsResolver = "1.1.1.1:53";
+    credentialFiles.CF_DNS_API_TOKEN_FILE = config.sops.secrets.cloudflare-dns-api-token.path;
+  };
+  services.caddy.virtualHosts."https://${host}:${toString localPort}" = {
+    useACMEHost = host;
     extraConfig = ''
       bind 100.64.0.3
       reverse_proxy 127.0.0.1:${toString localPort}
