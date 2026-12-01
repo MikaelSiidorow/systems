@@ -41,7 +41,16 @@ Set up by hand on ares, for now:
   phobos reaches the tailnet through Windows, as ares.
 - A `phobos` scheduled task, run at startup as the user without logging in
   (S4U), runs `wsl.exe -d phobos -- sleep infinity`. WSL stops an idle
-  distribution otherwise.
+  distribution otherwise. Its time limit is off; Task Scheduler's default
+  would stop it after 72 hours. Created in an admin PowerShell with:
+
+  ```powershell
+  $a = New-ScheduledTaskAction -Execute wsl.exe -Argument "-d phobos -- sleep infinity"
+  $t = New-ScheduledTaskTrigger -AtStartup
+  $p = New-ScheduledTaskPrincipal -UserId $env:USERNAME -LogonType S4U
+  $s = New-ScheduledTaskSettingsSet -ExecutionTimeLimit 0 -AllowStartIfOnBatteries -DontStopIfGoingOnBatteries
+  Register-ScheduledTask -TaskName phobos -Action $a -Trigger $t -Principal $p -Settings $s
+  ```
 - Changes to `wsl.conf` (interop, automount) apply only after
   `wsl --shutdown`; then start the task again with `Start-ScheduledTask phobos`.
 
@@ -85,7 +94,10 @@ ssh ares 'powershell -NoProfile -Command Start-ScheduledTask phobos'
 ```
 
 A reinstall first runs `ssh ares wsl --unregister phobos`, which deletes the
-distribution's disk. The new install has a new SSH host key: replace
-`programs.ssh.knownHosts.phobos` in `hestia/phobos-t3.nix` with the output of
+distribution's disk.
+
+Every install, first or not, generates a new SSH host key, and Hestia rejects
+it until its pin is updated: replace `programs.ssh.knownHosts.phobos` in
+`hestia/phobos-t3.nix` with the output of
 `ssh ares wsl -d phobos -- cat /etc/ssh/ssh_host_ed25519_key.pub` and deploy
-Hestia. Then log `gh` in again (see GitHub) and relink phobos in Hestia's T3.
+Hestia. Then log `gh` in (see GitHub) and link phobos in Hestia's T3.

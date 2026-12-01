@@ -19,10 +19,11 @@ let
       pkgs.gnused
     ];
     text = ''
-      # Quote the arguments here so the remote shell sees them unchanged.
+      # Single-quote the arguments here so phobos's zsh keeps them literal
+      # (printf %q leaves a leading `=`, which zsh expands to a path).
       args=""
       if [ $# -gt 0 ]; then
-        args=$(printf ' %q' "$@")
+        args=" ''${*@Q}"
       fi
       # shellcheck disable=SC2029
       ssh phobos "t3 pair$args" \
