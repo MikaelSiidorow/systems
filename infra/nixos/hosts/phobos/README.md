@@ -76,6 +76,8 @@ nix build ./infra#nixosConfigurations.phobos.config.system.build.tarballBuilder
 sudo ./result/bin/nixos-wsl-tarball-builder /tmp/phobos.wsl
 scp /tmp/phobos.wsl ares:phobos.wsl
 ssh ares 'wsl --import phobos C:\wsl\phobos phobos.wsl --version 2 && del phobos.wsl'
+# The keep-alive task only starts at boot; start it now so phobos stays up.
+ssh ares 'powershell -NoProfile -Command Start-ScheduledTask phobos'
 ```
 
 A reinstall first runs `ssh ares wsl --unregister phobos`, which deletes the
