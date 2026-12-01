@@ -3,8 +3,8 @@
 # shellcheck disable=SC2029
 # Check or apply ares's winget configuration from Hestia.
 #   ./configure.sh [test|apply] [area...]
-# Areas are the *.dsc.yaml files here: apps, ssh, phobos. With none, all of
-# them. `test` only reports drift; `apply` fixes it.
+# Areas are the *.dsc.yaml files here: apps, phobos, power, ssh. With
+# none, all of them. `test` only reports drift; `apply` fixes it.
 set -euo pipefail
 cd "$(dirname "$0")"
 

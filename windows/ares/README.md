@@ -13,6 +13,9 @@ Its setup is declared for `winget configure`, one file per area:
   key behind Home Assistant's "Shut down" button. Keys not listed are removed.
 - [`phobos.dsc.yaml`](phobos.dsc.yaml): `.wslconfig` and phobos's keep-alive
   task.
+- [`power.dsc.yaml`](power.dsc.yaml): Fast Startup off, the network card's
+  Wake-on-LAN settings and the Ultimate Performance plan. The BIOS's
+  Wake-on-LAN setting is outside its reach.
 
 Debloating stays with Chris Titus's winutil.
 
@@ -27,8 +30,9 @@ windows/ares/configure.sh apply phobos   # one area
 
 Prefer ready-made resources over `PSDscResources/Script`, and say in a
 comment why when a script is needed. The ones that work in winget's
-PowerShell 7 host include `PSDscResources/Service`,
-`FileContentDsc/IniSettingsFile` and `ComputerManagementDsc/PowerPlan`. The
+PowerShell 7 host include `PSDscResources/Service` and `Registry`,
+`FileContentDsc/IniSettingsFile`, `NetworkingDsc/NetAdapterAdvancedProperty`
+and `ComputerManagementDsc/PowerPlan`. The
 WindowsCapability and S4U scheduled task resources don't; the files say why.
 
 Left out: runtimes that apps pull in themselves, games managed by their
