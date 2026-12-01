@@ -82,7 +82,9 @@ in
   ];
 
   # Loopback only. Hestia tunnels to it over SSH and serves it on the tailnet
-  # at https://hestia.vpn.miksu.app:3774 (see hestia/phobos-t3.nix).
+  # at https://hestia.vpn.miksu.app:3774 (see hestia/phobos-t3.nix). It uses
+  # 3774 rather than T3's 3773: T3 names its session cookie after the port,
+  # and Hestia's T3 on the same hostname already has 3773.
   systemd.services.t3code = {
     description = "T3 Code agent server";
     wantedBy = [ "multi-user.target" ];
@@ -100,7 +102,7 @@ in
     serviceConfig = {
       User = username;
       WorkingDirectory = "/home/${username}";
-      ExecStart = "${t3code}/bin/t3 serve --host 127.0.0.1 --port 3773";
+      ExecStart = "${t3code}/bin/t3 serve --host 127.0.0.1 --port 3774";
       Restart = "on-failure";
       RestartSec = 5;
       UMask = "0077";
@@ -136,9 +138,14 @@ in
         f="$HOME/.t3/userdata/settings.json"
         mkdir -p "$(dirname "$f")"
         [ -s "$f" ] || echo '{}' > "$f"
-        ${pkgs.jq}/bin/jq '.linkedEnvironmentsEnabled = true' "$f" > "$f.tmp"
-        chmod 600 "$f.tmp"
-        mv "$f.tmp" "$f"
+        # T3 also accepts comments and trailing commas, which jq rejects.
+        if ${pkgs.jq}/bin/jq '.linkedEnvironmentsEnabled = true' "$f" > "$f.tmp"; then
+          chmod 600 "$f.tmp"
+          mv "$f.tmp" "$f"
+        else
+          rm -f "$f.tmp"
+          echo "warning: could not parse $f; set linkedEnvironmentsEnabled in T3 by hand" >&2
+        fi
       '';
 
       programs.tmux = {

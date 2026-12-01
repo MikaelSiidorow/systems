@@ -24,7 +24,7 @@ let
       fi
       # shellcheck disable=SC2029
       ssh phobos "t3 pair$args" \
-        | sed -n 's|^Pairing URL: http://127.0.0.1:3773|https://hestia.vpn.miksu.app:${toString localPort}|p'
+        | sed -n 's|^Pairing URL: http://127.0.0.1:3774|https://hestia.vpn.miksu.app:${toString localPort}|p'
     '';
   };
 in
@@ -60,7 +60,7 @@ in
       ExecStart = builtins.concatStringsSep " " [
         "${pkgs.openssh}/bin/ssh -N -o BatchMode=yes"
         "-o ExitOnForwardFailure=yes -o ServerAliveInterval=15 -o ServerAliveCountMax=3"
-        "-L 127.0.0.1:${toString localPort}:127.0.0.1:3773 phobos"
+        "-L 127.0.0.1:${toString localPort}:127.0.0.1:${toString localPort} phobos"
       ];
       Restart = "always";
       RestartSec = 60;

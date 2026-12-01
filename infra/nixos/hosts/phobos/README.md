@@ -29,8 +29,8 @@ work goes through `ssh ares`.
 
 Set up by hand on ares, for now:
 
-- WSL from `wsl --install --no-distribution`, with phobos imported from the
-  NixOS-WSL release image: `wsl --import phobos C:\wsl\phobos nixos.wsl`.
+- WSL from `wsl --install --no-distribution`, with phobos imported from an
+  image of its own configuration (see Install or reinstall).
 - `%USERPROFILE%\.wslconfig`: `memory=24GB`. Keep WSL's default NAT networking:
   mirrored mode lost both its loopback port forwarding and its DNS a few
   minutes after boot. NAT still forwards ares's `127.0.0.1:2222` to phobos, and
@@ -64,3 +64,22 @@ Hestia's T3 links phobos as an environment (Settings → Labs → Linked
 environments, on both sides), so agents on Hestia can start threads here. The
 link expires after 30 days; relink from Hestia's T3 settings. phobos's T3 has
 its own projects, cloned under `~/git` like on Hestia.
+
+## Install or reinstall
+
+The stock NixOS-WSL image has neither this user nor sshd on 2222, so deploy-rs
+can't reach it. Build the image from phobos's own configuration on Hestia
+instead, and import that:
+
+```bash
+nix build ./infra#nixosConfigurations.phobos.config.system.build.tarballBuilder
+sudo ./result/bin/nixos-wsl-tarball-builder /tmp/phobos.wsl
+scp /tmp/phobos.wsl ares:phobos.wsl
+ssh ares 'wsl --import phobos C:\wsl\phobos phobos.wsl --version 2 && del phobos.wsl'
+```
+
+A reinstall first runs `ssh ares wsl --unregister phobos`, which deletes the
+distribution's disk. The new install has a new SSH host key: replace
+`programs.ssh.knownHosts.phobos` in `hestia/phobos-t3.nix` with the output of
+`ssh ares wsl -d phobos -- cat /etc/ssh/ssh_host_ed25519_key.pub` and deploy
+Hestia. Then log `gh` in again (see GitHub) and relink phobos in Hestia's T3.
