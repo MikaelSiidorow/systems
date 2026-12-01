@@ -15,6 +15,12 @@
       inputs.nixpkgs.follows = "nixpkgs";
     };
 
+    # NixOS on WSL2, for phobos.
+    nixos-wsl = {
+      url = "github:nix-community/NixOS-WSL";
+      inputs.nixpkgs.follows = "nixpkgs";
+    };
+
     disko = {
       url = "github:nix-community/disko";
       inputs.nixpkgs.follows = "nixpkgs";
@@ -81,6 +87,18 @@
             ./nixos/hosts/hestia/default.nix
           ];
         };
+
+        phobos = nixpkgs.lib.nixosSystem {
+          system = "x86_64-linux";
+          specialArgs = {
+            inherit inputs;
+            username = "mikaelsiidorow";
+          };
+          modules = [
+            inputs.nixos-wsl.nixosModules.default
+            ./nixos/hosts/phobos/default.nix
+          ];
+        };
       };
 
       deploy = {
@@ -100,6 +118,18 @@
             profiles.system = {
               user = "root";
               path = deploy-rs.lib.x86_64-linux.activate.nixos self.nixosConfigurations.hestia;
+            };
+          };
+
+          # Only up while ares runs. `phobos` is an SSH alias on Hestia that
+          # jumps through ares's Windows OpenSSH. Deploys as root: the user on
+          # phobos runs agents and has no sudo.
+          phobos = {
+            hostname = "phobos";
+            sshUser = "root";
+            profiles.system = {
+              user = "root";
+              path = deploy-rs.lib.x86_64-linux.activate.nixos self.nixosConfigurations.phobos;
             };
           };
         };

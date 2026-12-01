@@ -1,0 +1,103 @@
+# phobos
+
+NixOS inside WSL2 on ares, the Windows gaming PC, with the same shell and
+agent setup as Hestia. It is only up while ares runs. `claude` and `codex`
+run through Hestia's CLIProxyAPI on the tailnet, so phobos has no logins of its
+own.
+
+Its sshd listens on port 2222, reachable only on ares's loopback, so Hestia
+jumps through ares's Windows OpenSSH. The `phobos` alias in Hestia's
+`~/.ssh/config`:
+
+```
+Host phobos
+    HostName 127.0.0.1
+    Port 2222
+    User mikaelsiidorow
+    ProxyJump ares
+    HostKeyAlias phobos
+    IdentityFile ~/.ssh/id_ed25519_ares
+    IdentitiesOnly yes
+```
+
+Deploy from Hestia with `nix run ./infra#deploy -- ./infra#phobos`, which
+connects as root.
+
+phobos cannot see the Windows drives or run Windows programs. Windows-only
+work goes through `ssh ares`. Agents run as the user, who has no sudo (no
+password) and no Nix trust, so they cannot mount the drives themselves. Root
+is reachable from Hestia over SSH and from Windows with
+`wsl -d phobos -u root`.
+
+## Windows side
+
+Set up by hand on ares, for now:
+
+- WSL from `wsl --install --no-distribution`, with phobos imported from an
+  image of its own configuration (see Install or reinstall).
+- `%USERPROFILE%\.wslconfig`: `memory=24GB`. Keep WSL's default NAT networking:
+  mirrored mode lost both its loopback port forwarding and its DNS a few
+  minutes after boot. NAT still forwards ares's `127.0.0.1:2222` to phobos, and
+  phobos reaches the tailnet through Windows, as ares.
+- A `phobos` scheduled task, run at startup as the user without logging in
+  (S4U), runs `wsl.exe -d phobos -- sleep infinity`. WSL stops an idle
+  distribution otherwise. Its time limit is off; Task Scheduler's default
+  would stop it after 72 hours. Created in an admin PowerShell with:
+
+  ```powershell
+  $a = New-ScheduledTaskAction -Execute wsl.exe -Argument "-d phobos -- sleep infinity"
+  $t = New-ScheduledTaskTrigger -AtStartup
+  $p = New-ScheduledTaskPrincipal -UserId $env:USERNAME -LogonType S4U
+  $s = New-ScheduledTaskSettingsSet -ExecutionTimeLimit 0 -AllowStartIfOnBatteries -DontStopIfGoingOnBatteries
+  Register-ScheduledTask -TaskName phobos -Action $a -Trigger $t -Principal $p -Settings $s
+  ```
+- Changes to `wsl.conf` (interop, automount) apply only after
+  `wsl --shutdown`; then start the task again with `Start-ScheduledTask phobos`.
+
+## GitHub
+
+`gh` holds the GitHub login, and git uses it over HTTPS:
+
+```bash
+ssh phobos 'BROWSER=false gh auth login -h github.com -p https -w --skip-ssh-key; gh auth setup-git'
+```
+
+The login exits with a `config.yml: read-only file system` error, because
+home-manager owns that file, but it still saves the token in `hosts.yml`.
+Check with `gh auth status`.
+
+## T3 Code
+
+`t3code.service` listens on phobos's loopback. Hestia's `phobos-t3-tunnel`
+forwards it over SSH and Caddy serves it on the tailnet at
+`https://phobos.vpn.miksu.app:3774`. Pair a device from Hestia with
+`t3-phobos-pair`.
+
+Hestia's T3 links phobos as an environment (Settings → Labs → Linked
+environments, on both sides), so agents on Hestia can start threads here. The
+link expires after 30 days; relink from Hestia's T3 settings. phobos's T3 has
+its own projects, cloned under `~/git` like on Hestia.
+
+## Install or reinstall
+
+The stock NixOS-WSL image has neither this user nor sshd on 2222, so deploy-rs
+can't reach it. Build the image from phobos's own configuration on Hestia
+instead, and import that:
+
+```bash
+nix build ./infra#nixosConfigurations.phobos.config.system.build.tarballBuilder
+sudo ./result/bin/nixos-wsl-tarball-builder /tmp/phobos.wsl
+scp /tmp/phobos.wsl ares:phobos.wsl
+ssh ares 'wsl --import phobos C:\wsl\phobos phobos.wsl --version 2 && del phobos.wsl'
+# The keep-alive task only starts at boot; start it now so phobos stays up.
+ssh ares 'powershell -NoProfile -Command Start-ScheduledTask phobos'
+```
+
+A reinstall first runs `ssh ares wsl --unregister phobos`, which deletes the
+distribution's disk.
+
+Every install, first or not, generates a new SSH host key, and Hestia rejects
+it until its pin is updated: replace `programs.ssh.knownHosts.phobos` in
+`hestia/phobos-t3.nix` with the output of
+`ssh ares wsl -d phobos -- cat /etc/ssh/ssh_host_ed25519_key.pub` and deploy
+Hestia. Then log `gh` in (see GitHub) and link phobos in Hestia's T3.
