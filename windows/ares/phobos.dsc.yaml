@@ -1,0 +1,56 @@
+# yaml-language-server: $schema=https://aka.ms/configuration-dsc-schema/0.2
+#
+# phobos, NixOS in WSL2 (infra/nixos/hosts/phobos/README.md). WSL reads
+# .wslconfig only when it starts: after a change, run `wsl --shutdown` and
+# then `Start-ScheduledTask phobos`.
+properties:
+  configurationVersion: 0.2.0
+  resources:
+    - resource: FileContentDsc/IniSettingsFile
+      id: wslMemory
+      directives:
+        description: WSL memory limit
+      settings:
+        Path: C:\Users\User\.wslconfig
+        Section: wsl2
+        Key: memory
+        Text: 24GB
+    # NAT is the default; mirrored mode lost loopback forwarding and DNS
+    # minutes after boot. NAT forwards ares's 127.0.0.1:2222 to phobos's sshd.
+    - resource: FileContentDsc/IniSettingsFile
+      id: wslNetworking
+      directives:
+        description: WSL on NAT networking
+      settings:
+        Path: C:\Users\User\.wslconfig
+        Section: wsl2
+        Key: networkingMode
+        Text: nat
+    # ComputerManagementDsc/ScheduledTask runs an S4U task only with a stored
+    # credential, which a winget configuration can't hold; without one it
+    # runs as SYSTEM, which can't see the user's WSL distributions.
+    - resource: PSDscResources/Script
+      id: phobosTask
+      directives:
+        description: Keep phobos running from boot, without a login
+        securityContext: elevated
+      settings:
+        GetScript: |
+          @{ Result = (Get-ScheduledTask phobos -ErrorAction SilentlyContinue).Actions.Arguments }
+        # WSL stops an idle distribution; this holds a process open in it.
+        TestScript: |
+          $t = Get-ScheduledTask phobos -ErrorAction SilentlyContinue
+          [bool]($t -and $t.Actions.Count -eq 1 -and $t.Actions[0].Execute -eq 'wsl.exe' -and
+            $t.Actions[0].Arguments -eq '-d phobos -- sleep infinity' -and
+            $t.Triggers.Count -eq 1 -and $t.Triggers[0].CimClass.CimClassName -eq 'MSFT_TaskBootTrigger' -and
+            $t.Principal.UserId -eq $env:USERNAME -and $t.Principal.LogonType -eq 'S4U' -and
+            $t.Settings.ExecutionTimeLimit -eq 'PT0S' -and -not $t.Settings.DisallowStartIfOnBatteries -and
+            -not $t.Settings.StopIfGoingOnBatteries)
+        # A time limit of 0 is none; Task Scheduler's default stops it after 72 hours.
+        SetScript: |
+          $a = New-ScheduledTaskAction -Execute wsl.exe -Argument '-d phobos -- sleep infinity'
+          $t = New-ScheduledTaskTrigger -AtStartup
+          $p = New-ScheduledTaskPrincipal -UserId $env:USERNAME -LogonType S4U
+          $s = New-ScheduledTaskSettingsSet -ExecutionTimeLimit 0 -AllowStartIfOnBatteries -DontStopIfGoingOnBatteries
+          Register-ScheduledTask -TaskName phobos -Action $a -Trigger $t -Principal $p -Settings $s -Force | Out-Null
+          Start-ScheduledTask phobos

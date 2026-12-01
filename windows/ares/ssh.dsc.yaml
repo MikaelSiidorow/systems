@@ -1,0 +1,76 @@
+# yaml-language-server: $schema=https://aka.ms/configuration-dsc-schema/0.2
+#
+# Hestia's SSH access to ares: the hestia->ares key for agents and the phobos
+# tunnel, tpad's key, and the forced-command key behind Home Assistant's
+# "Shut down" button (infra/nixos/hosts/hestia/ares-port.nix).
+properties:
+  configurationVersion: 0.2.0
+  resources:
+    # Both ready-made WindowsCapability resources (ComputerManagementDsc and
+    # Microsoft.Windows.Developer) fail to query capabilities in winget's
+    # PowerShell 7 host; dism.exe works.
+    - resource: PSDscResources/Script
+      id: opensshServer
+      directives:
+        description: OpenSSH server installed
+        securityContext: elevated
+      settings:
+        GetScript: |
+          @{ Result = [bool](Get-Service sshd -ErrorAction SilentlyContinue) }
+        # The service exists once the capability is installed.
+        TestScript: |
+          [bool](Get-Service sshd -ErrorAction SilentlyContinue)
+        SetScript: |
+          dism.exe /Online /Add-Capability /CapabilityName:OpenSSH.Server~~~~0.0.1.0 /NoRestart | Out-Null
+    - resource: PSDscResources/Service
+      id: sshd
+      dependsOn:
+        - opensshServer
+      directives:
+        description: OpenSSH server started at boot
+        securityContext: elevated
+      settings:
+        Name: sshd
+        StartupType: Automatic
+        State: Running
+    # No ready-made resource sets a whole file's content, and FileSystemDsc
+    # only adds rules without turning off inheritance.
+    - resource: PSDscResources/Script
+      id: sshAdminKeys
+      dependsOn:
+        - sshd
+      directives:
+        description: The only keys allowed to log in as an administrator
+        securityContext: elevated
+      settings:
+        GetScript: |
+          @{ Result = (Get-Content C:\ProgramData\ssh\administrators_authorized_keys -ErrorAction SilentlyContinue) -join "`n" }
+        TestScript: |
+          $f = 'C:\ProgramData\ssh\administrators_authorized_keys'
+          $want = @(
+            'ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIOHegJFqJw57FKfiH3wnYId7EwJA76JcuZvqmOFD+7Ot hestia->ares'
+            'ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIBHSw1Hq0dCnEC2j78BqNKzP+hrn+MLppWELfHgVNCaG tpad'
+            'command="shutdown /s /t 0",restrict ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIC9jJYnsTdohFawlV2N+8e/aMqOAqd6jcx7M3w+vh7Au hestia-ares-shutdown'
+          )
+          if (-not (Test-Path $f)) { return $false }
+          # sshd ignores the file unless only SYSTEM and Administrators can write it.
+          # Get-Acl and Set-Acl fail in winget's host; use .NET directly.
+          $acl = [IO.FileSystemAclExtensions]::GetAccessControl([IO.FileInfo]$f)
+          $sids = $acl.GetAccessRules($true, $true, [Security.Principal.SecurityIdentifier]) | ForEach-Object { $_.IdentityReference.Value }
+          ((Get-Content $f) -join "`n") -ceq ($want -join "`n") -and $acl.AreAccessRulesProtected -and
+            -not ($sids | Where-Object { $_ -notin 'S-1-5-18', 'S-1-5-32-544' })
+        SetScript: |
+          $f = 'C:\ProgramData\ssh\administrators_authorized_keys'
+          $want = @(
+            'ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIOHegJFqJw57FKfiH3wnYId7EwJA76JcuZvqmOFD+7Ot hestia->ares'
+            'ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIBHSw1Hq0dCnEC2j78BqNKzP+hrn+MLppWELfHgVNCaG tpad'
+            'command="shutdown /s /t 0",restrict ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIC9jJYnsTdohFawlV2N+8e/aMqOAqd6jcx7M3w+vh7Au hestia-ares-shutdown'
+          )
+          Set-Content $f $want -Encoding ascii
+          $acl = New-Object Security.AccessControl.FileSecurity
+          $acl.SetAccessRuleProtection($true, $false)
+          foreach ($sid in 'S-1-5-18', 'S-1-5-32-544') {
+            $id = New-Object Security.Principal.SecurityIdentifier $sid
+            $acl.AddAccessRule((New-Object Security.AccessControl.FileSystemAccessRule $id, 'FullControl', 'Allow'))
+          }
+          [IO.FileSystemAclExtensions]::SetAccessControl([IO.FileInfo]$f, $acl)

@@ -4,27 +4,32 @@ ares is the Windows gaming PC. Hestia wakes it and shuts it down (see
 [Hestia's README](../../infra/nixos/hosts/hestia/README.md)), and it hosts
 [phobos](../../infra/nixos/hosts/phobos/README.md) in WSL2.
 
-[`configuration.dsc.yaml`](configuration.dsc.yaml) declares its setup for
-`winget configure`:
+Its setup is declared for `winget configure`, one file per area:
 
-- the apps, by presence only, since UniGetUI keeps them updated;
-- OpenSSH server and the keys allowed to log in as an administrator: Hestia's
-  agents, tpad, and the forced-command key behind Home Assistant's "Shut
-  down" button. Keys not listed are removed;
-- phobos's `.wslconfig` and keep-alive task.
+- [`apps.dsc.yaml`](apps.dsc.yaml): the apps, by presence only, since
+  UniGetUI keeps them updated.
+- [`ssh.dsc.yaml`](ssh.dsc.yaml): the OpenSSH server and the keys allowed to
+  log in as an administrator: Hestia's agents, tpad, and the forced-command
+  key behind Home Assistant's "Shut down" button. Keys not listed are removed.
+- [`phobos.dsc.yaml`](phobos.dsc.yaml): `.wslconfig` and phobos's keep-alive
+  task.
 
 Debloating stays with Chris Titus's winutil.
 
-Check for drift from Hestia, without changing anything:
+From Hestia, check for drift without changing anything, or apply:
 
 ```bash
-scp windows/ares/configuration.dsc.yaml ares:ares.dsc.yaml
-ssh ares 'winget configure test -f ares.dsc.yaml --accept-configuration-agreements --disable-interactivity'
+windows/ares/configure.sh test           # every area
+windows/ares/configure.sh apply phobos   # one area
 ```
 
-Apply it with `winget configure` instead of `winget configure test`, which
-installs anything missing. Remove the copy afterwards with
-`ssh ares del ares.dsc.yaml`.
+`test` exits non-zero on drift. `apply` changes only units that have drifted.
+
+Prefer ready-made resources over `PSDscResources/Script`, and say in a
+comment why when a script is needed. The ones that work in winget's
+PowerShell 7 host include `PSDscResources/Service`,
+`FileContentDsc/IniSettingsFile` and `ComputerManagementDsc/PowerPlan`. The
+WindowsCapability and S4U scheduled task resources don't; the files say why.
 
 Left out: runtimes that apps pull in themselves, games managed by their
 launchers, and Store apps that winget can't find. The Visual Studio Build
