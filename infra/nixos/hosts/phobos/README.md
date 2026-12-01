@@ -20,10 +20,14 @@ Host phobos
     IdentitiesOnly yes
 ```
 
-Deploy from Hestia with `nix run ./infra#deploy -- ./infra#phobos`.
+Deploy from Hestia with `nix run ./infra#deploy -- ./infra#phobos`, which
+connects as root.
 
 phobos cannot see the Windows drives or run Windows programs. Windows-only
-work goes through `ssh ares`.
+work goes through `ssh ares`. Agents run as the user, who has no sudo (no
+password) and no Nix trust, so they cannot mount the drives themselves. Root
+is reachable from Hestia over SSH and from Windows with
+`wsl -d phobos -u root`.
 
 ## Windows side
 

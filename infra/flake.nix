@@ -122,10 +122,11 @@
           };
 
           # Only up while ares runs. `phobos` is an SSH alias on Hestia that
-          # jumps through ares's Windows OpenSSH; WSL's sudo needs no password.
+          # jumps through ares's Windows OpenSSH. Deploys as root: the user on
+          # phobos runs agents and has no sudo.
           phobos = {
             hostname = "phobos";
-            sshUser = "mikaelsiidorow";
+            sshUser = "root";
             profiles.system = {
               user = "root";
               path = deploy-rs.lib.x86_64-linux.activate.nixos self.nixosConfigurations.phobos;

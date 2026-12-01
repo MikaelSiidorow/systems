@@ -6,6 +6,8 @@
 }:
 let
   agentPkgs = inputs.llm-agents.packages.${pkgs.stdenv.hostPlatform.system};
+  # Hestia's id_ed25519_ares.
+  hestiaKey = "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIOHegJFqJw57FKfiH3wnYId7EwJA76JcuZvqmOFD+7Ot hestia";
   # Both run through Hestia's CLIProxyAPI on the tailnet, which phobos reaches
   # as ares, so phobos holds no logins of its own.
   claude = import ../../../../modules/claude-proxy.nix {
@@ -52,9 +54,13 @@ in
       "nix-command"
       "flakes"
     ];
-    # Hestia deploys over SSH as this user.
-    trusted-users = [ username ];
   };
+
+  # Agents run as the user, so it gets no way to root: no passwordless sudo
+  # (it has no password) and no Nix trust. Otherwise an agent could mount the
+  # Windows drives that wsl.conf leaves unmounted. Hestia deploys as root;
+  # Windows can still reach root with `wsl -d phobos -u root`.
+  security.sudo.wheelNeedsPassword = true;
 
   # Windows's own OpenSSH has port 22 on ares. Hestia reaches this one through
   # it, on ares's loopback (`ProxyJump ares`).
@@ -68,11 +74,9 @@ in
   };
   users.users.${username} = {
     shell = pkgs.zsh;
-    # Hestia's id_ed25519_ares.
-    openssh.authorizedKeys.keys = [
-      "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIOHegJFqJw57FKfiH3wnYId7EwJA76JcuZvqmOFD+7Ot hestia"
-    ];
+    openssh.authorizedKeys.keys = [ hestiaKey ];
   };
+  users.users.root.openssh.authorizedKeys.keys = [ hestiaKey ];
 
   environment.systemPackages = [
     t3code
