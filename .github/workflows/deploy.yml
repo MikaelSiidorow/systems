@@ -130,6 +130,10 @@ jobs:
         id: build-hestia
         run: nix eval --raw ./pr/infra#nixosConfigurations.hestia.config.system.build.toplevel.drvPath
         continue-on-error: true
+      - name: Evaluate PR phobos config
+        id: build-phobos
+        run: nix eval --raw ./pr/infra#nixosConfigurations.phobos.config.system.build.toplevel.drvPath
+        continue-on-error: true
       - name: Diff closures
         id: diff
         if: steps.build-base.outcome == 'success' && steps.build-pr.outcome == 'success'
@@ -154,22 +158,23 @@ jobs:
           BUILD_PR: ${{ steps.build-pr.outcome }}
           CHECK_PR: ${{ steps.check-pr.outcome }}
           BUILD_HESTIA: ${{ steps.build-hestia.outcome }}
+          BUILD_PHOBOS: ${{ steps.build-phobos.outcome }}
           DIFF: ${{ steps.diff.outputs.diff }}
         run: |
           mark() { [ "$1" = success ] && echo ✅ || echo ❌; }
           status=success
-          for outcome in "$BUILD_BASE" "$BUILD_PR" "$CHECK_PR" "$BUILD_HESTIA"; do
+          for outcome in "$BUILD_BASE" "$BUILD_PR" "$CHECK_PR" "$BUILD_HESTIA" "$BUILD_PHOBOS"; do
             [ "$outcome" = success ] || status=failure
           done
           if [ "$status" = failure ]; then
             summary="build or evaluation failed"
           elif [ "$DIFF" = "No changes detected." ]; then
-            summary="no olympus closure changes; Hestia evaluates"
+            summary="no olympus closure changes; Hestia and phobos evaluate"
           else
             status=changes
             n=$(printf '%s\n' "$DIFF" | grep -c .)
             [ "$n" = 1 ] && noun=change || noun=changes
-            summary="$n olympus closure $noun; Hestia evaluates"
+            summary="$n olympus closure $noun; Hestia and phobos evaluate"
           fi
           {
             echo "| Step | Result |"
@@ -178,13 +183,14 @@ jobs:
             echo "| Build olympus (PR) | $(mark "$BUILD_PR") |"
             echo "| Evaluate deploy config | $(mark "$CHECK_PR") |"
             echo "| Evaluate Hestia | $(mark "$BUILD_HESTIA") |"
+            echo "| Evaluate phobos | $(mark "$BUILD_PHOBOS") |"
             echo
             # Long enough that no closure diff line can close it early.
             echo '``````````'
             echo "${DIFF:-No closure diff available.}"
             echo '``````````'
           } >"$RUNNER_TEMP/details.md"
-          pr/.github/scripts/report-section.sh nixos 20 "Olympus + Hestia" "$status" "$summary" "$RUNNER_TEMP/details.md"
+          pr/.github/scripts/report-section.sh nixos 20 "Olympus, Hestia + phobos" "$status" "$summary" "$RUNNER_TEMP/details.md"
       - name: Upload CI report section
         if: always()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
@@ -196,7 +202,8 @@ jobs:
           steps.build-base.outcome == 'failure' ||
           steps.build-pr.outcome == 'failure' ||
           steps.check-pr.outcome == 'failure' ||
-          steps.build-hestia.outcome == 'failure'
+          steps.build-hestia.outcome == 'failure' ||
+          steps.build-phobos.outcome == 'failure'
         run: exit 1
       # The weekly infra lock update merges itself once CI Summary passes,
       # unless it changes a version that needs a look at the release notes.
