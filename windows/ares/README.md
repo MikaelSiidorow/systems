@@ -44,7 +44,12 @@ winget configure -f apps.dsc.yaml --accept-configuration-agreements  # includes 
 winget configure -f ssh.dsc.yaml --accept-configuration-agreements
 ```
 
-Then log Tailscale in to the tailnet, and run everything else from Hestia.
+Then log Tailscale in to the tailnet and check `tailscale ip -4`. Hestia
+expects ares at `100.64.0.27`: Headscale's ACL
+(`infra/nixos/hosts/olympus/headscale.nix`) and the shutdown button
+(`infra/nixos/hosts/hestia/ares-port.nix`) name that address, so update both
+if a new node got another one. Reboot without signing in and check that
+`ssh ares` works from Hestia, then run everything else from there.
 
 Prefer ready-made resources over `PSDscResources/Script`, and say in a
 comment why when a script is needed. The ones that work in winget's

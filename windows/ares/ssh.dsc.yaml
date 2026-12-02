@@ -22,10 +22,14 @@ properties:
           [bool](Get-Service sshd -ErrorAction SilentlyContinue)
         SetScript: |
           dism.exe /Online /Add-Capability /CapabilityName:OpenSSH.Server~~~~0.0.1.0 /NoRestart | Out-Null
+    # Start sshd only once the firewall rule is scoped to the tailnet and
+    # password logins are off: installing the capability opens port 22 to
+    # every network.
     - resource: PSDscResources/Service
       id: sshd
       dependsOn:
-        - opensshServer
+        - sshdFirewall
+        - sshdNoPasswords
       directives:
         description: OpenSSH server started at boot
         securityContext: elevated
@@ -38,7 +42,7 @@ properties:
     - resource: PSDscResources/Script
       id: sshAdminKeys
       dependsOn:
-        - sshd
+        - opensshServer
       directives:
         description: The only keys allowed to log in as an administrator
         securityContext: elevated
@@ -85,7 +89,7 @@ properties:
     - resource: PSDscResources/Script
       id: sshdNoPasswords
       dependsOn:
-        - opensshServer
+        - sshdFirewall
       directives:
         description: sshd refuses password logins
         securityContext: elevated
