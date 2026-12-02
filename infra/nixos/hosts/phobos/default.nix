@@ -29,6 +29,8 @@ let
   };
 in
 {
+  # Deliberately broken to test the CI gate; dropped before merge.
+  networking.hostName = 1;
   # NixOS inside WSL2 on ares, the Windows gaming PC. See README.md.
   imports = [ inputs.home-manager.nixosModules.home-manager ];
 
