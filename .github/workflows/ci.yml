@@ -151,9 +151,28 @@ jobs:
     uses: ./.github/workflows/deploy.yml
     secrets: inherit
 
+  # nix fmt formats the whole repository, so check it on every pull request,
+  # not only on ones the workstations filter picks up.
+  fmt:
+    name: Format
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: DeterminateSystems/nix-installer-action@3138316df39ed29be04236d7ffc686fa525866aa # v23
+      - name: Check formatting
+        working-directory: workstations
+        run: |
+          nix fmt
+          if ! git diff --exit-code --name-only; then
+            echo "❌ Not formatted. Run 'nix fmt' in workstations/."
+            exit 1
+          fi
+
   summary:
     name: CI Summary
-    needs: [changes, workstations, k8s, infra]
+    needs: [changes, workstations, k8s, infra, fmt]
     if: always()
     runs-on: ubuntu-latest
     steps:
