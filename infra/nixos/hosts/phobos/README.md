@@ -45,9 +45,14 @@ scheduled task.
 - Changes to `wsl.conf` (interop, automount) or `.wslconfig` apply only after
   `wsl --shutdown`; then start the task again with `Start-ScheduledTask phobos`.
 
+Dev stacks and heavy checks can run here instead of on Hestia: the user has
+rootless Docker with Compose, capped at 10G, as on Hestia.
+
 ## GitHub
 
-`gh` holds the GitHub login, and git uses it over HTTPS:
+`gh` holds the GitHub login, and git uses it over HTTPS. phobos has no SSH
+key for GitHub, so git rewrites `git@github.com:` and `ssh://git@github.com/`
+URLs, such as private `git+ssh` flake inputs, to HTTPS.
 
 ```bash
 ssh phobos 'BROWSER=false gh auth login -h github.com -p https -w --skip-ssh-key; gh auth setup-git'
