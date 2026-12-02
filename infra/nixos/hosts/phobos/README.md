@@ -31,27 +31,18 @@ is reachable from Hestia over SSH and from Windows with
 
 ## Windows side
 
-Set up by hand on ares, for now:
+ares's [winget configuration](../../../../windows/ares/README.md) sets up
+the Windows side: WSL itself, `%USERPROFILE%\.wslconfig` and a `phobos`
+scheduled task.
 
-- WSL from `wsl --install --no-distribution`, with phobos imported from an
-  image of its own configuration (see Install or reinstall).
-- `%USERPROFILE%\.wslconfig`: `memory=24GB`. Keep WSL's default NAT networking:
+- `.wslconfig` sets `memory=24GB` and keeps WSL's default NAT networking:
   mirrored mode lost both its loopback port forwarding and its DNS a few
   minutes after boot. NAT still forwards ares's `127.0.0.1:2222` to phobos, and
   phobos reaches the tailnet through Windows, as ares.
-- A `phobos` scheduled task, run at startup as the user without logging in
-  (S4U), runs `wsl.exe -d phobos -- sleep infinity`. WSL stops an idle
-  distribution otherwise. Its time limit is off; Task Scheduler's default
-  would stop it after 72 hours. Created in an admin PowerShell with:
-
-  ```powershell
-  $a = New-ScheduledTaskAction -Execute wsl.exe -Argument "-d phobos -- sleep infinity"
-  $t = New-ScheduledTaskTrigger -AtStartup
-  $p = New-ScheduledTaskPrincipal -UserId $env:USERNAME -LogonType S4U
-  $s = New-ScheduledTaskSettingsSet -ExecutionTimeLimit 0 -AllowStartIfOnBatteries -DontStopIfGoingOnBatteries
-  Register-ScheduledTask -TaskName phobos -Action $a -Trigger $t -Principal $p -Settings $s
-  ```
-- Changes to `wsl.conf` (interop, automount) apply only after
+- The task runs `wsl.exe -d phobos -- sleep infinity` at startup as the user,
+  without a login (S4U), because WSL stops an idle distribution. Its time
+  limit is off; Task Scheduler's default would stop it after 72 hours.
+- Changes to `wsl.conf` (interop, automount) or `.wslconfig` apply only after
   `wsl --shutdown`; then start the task again with `Start-ScheduledTask phobos`.
 
 ## GitHub
@@ -79,6 +70,10 @@ link expires after 30 days; relink from Hestia's T3 settings. phobos's T3 has
 its own projects, cloned under `~/git` like on Hestia.
 
 ## Install or reinstall
+
+On a fresh Windows, apply ares's winget configuration and run
+`wsl --install --no-distribution` once, which turns on the Virtual Machine
+Platform.
 
 The stock NixOS-WSL image has neither this user nor sshd on 2222, so deploy-rs
 can't reach it. Build the image from phobos's own configuration on Hestia

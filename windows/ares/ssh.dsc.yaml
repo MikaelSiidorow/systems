@@ -1,0 +1,136 @@
+# yaml-language-server: $schema=https://aka.ms/configuration-dsc-schema/0.2
+#
+# Hestia's SSH access to ares: the hestia->ares key for agents and the phobos
+# tunnel, tpad's key, and the forced-command key behind Home Assistant's
+# "Shut down" button (infra/nixos/hosts/hestia/ares-port.nix).
+properties:
+  configurationVersion: 0.2.0
+  resources:
+    # Both ready-made WindowsCapability resources (ComputerManagementDsc and
+    # Microsoft.Windows.Developer) fail to query capabilities in winget's
+    # PowerShell 7 host; dism.exe works.
+    - resource: PSDscResources/Script
+      id: opensshServer
+      directives:
+        description: OpenSSH server installed
+        securityContext: elevated
+      settings:
+        GetScript: |
+          @{ Result = [bool](Get-Service sshd -ErrorAction SilentlyContinue) }
+        # The service exists once the capability is installed.
+        TestScript: |
+          [bool](Get-Service sshd -ErrorAction SilentlyContinue)
+        SetScript: |
+          dism.exe /Online /Add-Capability /CapabilityName:OpenSSH.Server~~~~0.0.1.0 /NoRestart | Out-Null
+    # Start sshd only once the firewall rule is scoped to the tailnet:
+    # installing the capability opens port 22 to every network. Its first
+    # start writes the default sshd_config and host keys that the
+    # password-login fix below needs.
+    - resource: PSDscResources/Service
+      id: sshd
+      dependsOn:
+        - sshdFirewall
+      directives:
+        description: OpenSSH server started at boot
+        securityContext: elevated
+      settings:
+        Name: sshd
+        StartupType: Automatic
+        State: Running
+    # No ready-made resource sets a whole file's content, and FileSystemDsc
+    # only adds rules without turning off inheritance.
+    - resource: PSDscResources/Script
+      id: sshAdminKeys
+      dependsOn:
+        # Its first start creates C:\ProgramData\ssh.
+        - sshd
+      directives:
+        description: The only keys allowed to log in as an administrator
+        securityContext: elevated
+      settings:
+        GetScript: |
+          @{ Result = (Get-Content C:\ProgramData\ssh\administrators_authorized_keys -ErrorAction SilentlyContinue) -join "`n" }
+        TestScript: |
+          $f = 'C:\ProgramData\ssh\administrators_authorized_keys'
+          $want = @(
+            'ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIOHegJFqJw57FKfiH3wnYId7EwJA76JcuZvqmOFD+7Ot hestia->ares'
+            'ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIBHSw1Hq0dCnEC2j78BqNKzP+hrn+MLppWELfHgVNCaG tpad'
+            'command="shutdown /s /t 0",restrict ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIC9jJYnsTdohFawlV2N+8e/aMqOAqd6jcx7M3w+vh7Au hestia-ares-shutdown'
+          )
+          if (-not (Test-Path $f)) { return $false }
+          # sshd ignores the file unless only SYSTEM and Administrators can write
+          # it, and it reads it as SYSTEM: exactly those two, each full control.
+          # Get-Acl and Set-Acl fail in winget's host; use .NET directly.
+          $acl = [IO.FileSystemAclExtensions]::GetAccessControl([IO.FileInfo]$f)
+          $rules = @($acl.GetAccessRules($true, $true, [Security.Principal.SecurityIdentifier]))
+          $grants = @($rules | Where-Object { $_.AccessControlType -eq 'Allow' -and ($_.FileSystemRights -band 'FullControl') -eq 'FullControl' } | ForEach-Object { $_.IdentityReference.Value } | Sort-Object -Unique)
+          ((Get-Content $f) -join "`n") -ceq ($want -join "`n") -and $acl.AreAccessRulesProtected -and
+            $rules.Count -eq 2 -and ($grants -join ',') -eq 'S-1-5-18,S-1-5-32-544'
+        SetScript: |
+          $f = 'C:\ProgramData\ssh\administrators_authorized_keys'
+          $want = @(
+            'ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIOHegJFqJw57FKfiH3wnYId7EwJA76JcuZvqmOFD+7Ot hestia->ares'
+            'ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIBHSw1Hq0dCnEC2j78BqNKzP+hrn+MLppWELfHgVNCaG tpad'
+            'command="shutdown /s /t 0",restrict ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIC9jJYnsTdohFawlV2N+8e/aMqOAqd6jcx7M3w+vh7Au hestia-ares-shutdown'
+          )
+          Set-Content $f $want -Encoding ascii
+          $acl = New-Object Security.AccessControl.FileSecurity
+          $acl.SetAccessRuleProtection($true, $false)
+          foreach ($sid in 'S-1-5-18', 'S-1-5-32-544') {
+            $id = New-Object Security.Principal.SecurityIdentifier $sid
+            $acl.AddAccessRule((New-Object Security.AccessControl.FileSystemAccessRule $id, 'FullControl', 'Allow'))
+          }
+          [IO.FileSystemAclExtensions]::SetAccessControl([IO.FileInfo]$f, $acl)
+    # Key logins only. The check asks sshd for its effective global setting,
+    # and fails on any active `PasswordAuthentication yes`, such as one in a
+    # Match block. The fix sets it once, at the top, then restarts sshd; open
+    # sessions, the one running the apply included, survive the restart.
+    # FileContentDsc/ReplaceText fails in winget's PowerShell 7 host (it asks
+    # for the 5.1-only "Byte" encoding).
+    - resource: PSDscResources/Script
+      id: sshdNoPasswords
+      dependsOn:
+        - sshd
+      directives:
+        description: sshd refuses password logins
+        securityContext: elevated
+      settings:
+        GetScript: |
+          @{ Result = [string](& "$env:SystemRoot\System32\OpenSSH\sshd.exe" -T | Select-String '^passwordauthentication ') }
+        TestScript: |
+          (@(& "$env:SystemRoot\System32\OpenSSH\sshd.exe" -T) -contains 'passwordauthentication no') -and
+            -not (Select-String -Path C:\ProgramData\ssh\sshd_config -Pattern '^\s*PasswordAuthentication(\s+|\s*=\s*)yes')
+        SetScript: |
+          $f = 'C:\ProgramData\ssh\sshd_config'
+          $sshd = "$env:SystemRoot\System32\OpenSSH\sshd.exe"
+          $old = Get-Content $f
+          $new = @('PasswordAuthentication no') + ($old | Where-Object { $_ -notmatch '^\s*#?\s*PasswordAuthentication(\s|=)' })
+          Set-Content $f $new -Encoding ascii
+          # Keep the old file if sshd rejects the new one.
+          & $sshd -t
+          if ($LASTEXITCODE) {
+            Set-Content $f $old -Encoding ascii
+            throw 'sshd -t rejected the new sshd_config'
+          }
+          Restart-Service sshd
+    # Only the tailnet reaches sshd, not the LAN.
+    - resource: NetworkingDsc/Firewall
+      id: sshdFirewall
+      dependsOn:
+        - opensshServer
+      directives:
+        description: SSH open to the tailnet only
+        securityContext: elevated
+      settings:
+        Name: OpenSSH-Server-In-TCP
+        Ensure: Present
+        Enabled: 'True'
+        Direction: Inbound
+        Action: Allow
+        Protocol: TCP
+        LocalPort:
+          - '22'
+        RemoteAddress:
+          - 100.64.0.0/10
+        Profile:
+          - Any

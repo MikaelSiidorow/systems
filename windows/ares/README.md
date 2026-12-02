@@ -1,0 +1,74 @@
+# ares
+
+ares is the Windows gaming PC. Hestia wakes it and shuts it down (see
+[Hestia's README](../../infra/nixos/hosts/hestia/README.md)), and it hosts
+[phobos](../../infra/nixos/hosts/phobos/README.md) in WSL2.
+
+Its setup is declared for `winget configure`, one file per area:
+
+- [`apps.dsc.yaml`](apps.dsc.yaml): the apps, by presence only, since
+  UniGetUI keeps them updated.
+- [`ssh.dsc.yaml`](ssh.dsc.yaml): the OpenSSH server and the keys allowed to
+  log in as an administrator: Hestia's agents, tpad, and the forced-command
+  key behind Home Assistant's "Shut down" button. Keys not listed are removed.
+  Also no password logins, and SSH open to the tailnet only.
+- [`phobos.dsc.yaml`](phobos.dsc.yaml): `.wslconfig` and phobos's keep-alive
+  task.
+- [`power.dsc.yaml`](power.dsc.yaml): Fast Startup off, the network card's
+  Wake-on-LAN settings, the Ultimate Performance plan with no sleep on mains
+  power, and automatic Windows updates off (on purpose). The BIOS's
+  Wake-on-LAN setting is outside its reach.
+
+Debloating stays with Chris Titus's winutil. [`winutil.json`](winutil.json) holds
+its tweaks and toggles, and `./winutil.sh` reruns them on ares from Hestia
+without its window, from a pinned release. The list was read back from
+ares's registry and files rather than exported, so tweaks that leave no
+trace (such as Store search results) may be missing; to add one, tick it and
+export from winutil's settings. Its tweaks are one-way scripts, so there is
+no drift check, and each run also cleans the disk and makes a restore point.
+
+From Hestia, check for drift without changing anything, or apply:
+
+```bash
+windows/ares/configure.sh test           # every area
+windows/ares/configure.sh apply phobos   # one area
+```
+
+`test` exits non-zero on drift. `apply` changes only units that have drifted.
+
+On a fresh Windows, Hestia can't reach ares yet, so start on ares itself. The
+files expect an administrator account named `User`, with its profile at
+`C:\Users\User`: Hestia logs in as `User`, and `phobos.dsc.yaml` writes that
+profile's `.wslconfig`. In an admin PowerShell, from a copy of this directory:
+
+```powershell
+winget configure -f apps.dsc.yaml --accept-configuration-agreements  # includes Tailscale
+winget configure -f ssh.dsc.yaml --accept-configuration-agreements
+```
+
+Then join the tailnet with `tailscale up --login-server=https://hs.miksu.app`
+and finish the registration it prints, run `tailscale set --unattended` so it
+stays connected without a Windows login, and check `tailscale ip -4`. Hestia
+expects ares at `100.64.0.27`: Headscale's ACL
+(`infra/nixos/hosts/olympus/headscale.nix`) and the shutdown button
+(`infra/nixos/hosts/hestia/ares-port.nix`) name that address, so update both
+if a new node got another one.
+
+A reinstall also makes a new SSH host key, which Hestia rejects until its
+pin in `ares-port.nix` (`programs.ssh.knownHosts.ares`) matches
+`C:\ProgramData\ssh\ssh_host_ed25519_key.pub`; update it and deploy Hestia.
+Reboot without signing in and check that `ssh ares` works from Hestia, then
+run everything else from there.
+
+Prefer ready-made resources over `PSDscResources/Script`, and say in a
+comment why when a script is needed. The ones that work in winget's
+PowerShell 7 host include `PSDscResources/Service` and `Registry`,
+`FileContentDsc/IniSettingsFile`, `NetworkingDsc/NetAdapterAdvancedProperty`
+and `Firewall`, `ComputerManagementDsc/PowerPlan` and
+`Microsoft.Windows.Developer/PowerPlanSetting`. The WindowsCapability, S4U
+scheduled task and `FileContentDsc/ReplaceText` resources don't; the files
+say why.
+
+Left out: runtimes that apps pull in themselves, games managed by their
+launchers, and Store apps that winget can't find. The Visual Studio Build
+Tools entry doesn't pin its workloads.

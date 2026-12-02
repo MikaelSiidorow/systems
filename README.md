@@ -14,6 +14,7 @@ Configuration for my machines, servers and the services on them: workstations, c
 - [`k8s/`](k8s/): manifests synced from Git — Flux (`k8s/clusters/olympus/`) manages the Flux Operator status UI (`k8s/flux-ui/`), Gatus (`k8s/gatus/`), Refinery (`k8s/refinery/`), [wger](docs/wger.md) (`k8s/wger/`, `k8s/wger-ingress/`), Headscale's Service and ingress (`k8s/headscale/`), the [observability stack](docs/observability.md) (`k8s/monitoring/`) and the shared infrastructure layers (`k8s/infrastructure/`: Traefik and cert-manager, then the ClusterIssuers and their DNS token).
 - [`tofu/`](tofu/): OpenTofu for the Hetzner server and Cloudflare DNS; cluster secrets live in Git as SOPS files under `k8s/`.
 - [`openwrt/`](openwrt/): firmware builds and UCI config for the [Cerberus router](openwrt/r6220/README.md) and the [Hermes access point](openwrt/archer-c6-v2/README.md).
+- [`windows/`](windows/): `winget configure` setup for [ares](windows/ares/README.md), the Windows gaming PC.
 
 The tailnet and network layout are in [docs/headscale-network-diagram.md](docs/headscale-network-diagram.md).
 

@@ -1,0 +1,105 @@
+# yaml-language-server: $schema=https://aka.ms/configuration-dsc-schema/0.2
+#
+# Power and Wake-on-LAN, so Home Assistant's "Start" button can wake ares
+# from off (infra/nixos/hosts/hestia/ares-port.nix). The BIOS's own
+# Wake-on-LAN setting must be on too; no resource reaches that.
+properties:
+  configurationVersion: 0.2.0
+  resources:
+    # Fast Startup hibernates the kernel instead of shutting down, and some
+    # network cards don't wake from that state. Off, a shutdown is a real one.
+    - resource: PSDscResources/Registry
+      id: fastStartupOff
+      directives:
+        description: Fast Startup off
+        securityContext: elevated
+      settings:
+        Key: HKEY_LOCAL_MACHINE\SYSTEM\CurrentControlSet\Control\Session Manager\Power
+        ValueName: HiberbootEnabled
+        ValueType: DWord
+        ValueData:
+          - '0'
+        Force: true
+    # The Realtek 2.5GbE on the board, which Hestia's magic packets reach.
+    - resource: NetworkingDsc/NetAdapterAdvancedProperty
+      id: wakeOnMagicPacket
+      directives:
+        description: Wake on magic packet
+        securityContext: elevated
+      settings:
+        NetworkAdapterName: Ethernet
+        RegistryKeyword: '*WakeOnMagicPacket'
+        RegistryValue: '1'
+    - resource: NetworkingDsc/NetAdapterAdvancedProperty
+      id: wakeFromShutdown
+      directives:
+        description: Wake on LAN from shutdown, not only from sleep
+        securityContext: elevated
+      settings:
+        NetworkAdapterName: Ethernet
+        RegistryKeyword: S5WakeOnLan
+        RegistryValue: '1'
+    # ComputerManagementDsc/PowerPlan only activates an existing plan, and
+    # Windows hides Ultimate Performance until it's copied from its template.
+    - resource: PSDscResources/Script
+      id: ultimatePerformancePlan
+      directives:
+        description: Ultimate Performance plan available
+        securityContext: elevated
+      settings:
+        GetScript: |
+          @{ Result = [string](powercfg /list | Select-String 'Ultimate Performance') }
+        TestScript: |
+          [bool](powercfg /list | Select-String '\(Ultimate Performance\)')
+        SetScript: |
+          powercfg -duplicatescheme e9a42b02-d5df-448d-aa00-03f14749eb61 | Out-Null
+    - resource: ComputerManagementDsc/PowerPlan
+      id: powerPlan
+      dependsOn:
+        - ultimatePerformancePlan
+      directives:
+        description: Ultimate Performance active
+        securityContext: elevated
+      settings:
+        IsSingleInstance: 'Yes'
+        Name: Ultimate Performance
+    # Never sleep on mains power, so phobos stays up for agents while ares is
+    # on. (Hibernation is off entirely; see winutil.json.)
+    - resource: Microsoft.Windows.Developer/PowerPlanSetting
+      id: neverSleep
+      dependsOn:
+        - powerPlan
+      directives:
+        description: No sleep on mains power
+        allowPrerelease: true
+        securityContext: elevated
+      settings:
+        Name: SleepTimeout
+        PowerSource: PluggedIn
+        SettingValue: 0
+    # Updates are off on purpose: they come when installed by hand, not in
+    # the middle of a game or an agent's run.
+    - resource: PSDscResources/Registry
+      id: noAutoUpdate
+      directives:
+        description: Automatic Windows updates off
+        securityContext: elevated
+      settings:
+        Key: HKEY_LOCAL_MACHINE\SOFTWARE\Policies\Microsoft\Windows\WindowsUpdate\AU
+        ValueName: NoAutoUpdate
+        ValueType: DWord
+        ValueData:
+          - '1'
+        Force: true
+    - resource: PSDscResources/Registry
+      id: updateNeverCheck
+      directives:
+        description: Windows Update set to never check by itself
+        securityContext: elevated
+      settings:
+        Key: HKEY_LOCAL_MACHINE\SOFTWARE\Policies\Microsoft\Windows\WindowsUpdate\AU
+        ValueName: AUOptions
+        ValueType: DWord
+        ValueData:
+          - '1'
+        Force: true
