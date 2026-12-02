@@ -99,12 +99,12 @@ properties:
           @{ Result = [string](& "$env:SystemRoot\System32\OpenSSH\sshd.exe" -T | Select-String '^passwordauthentication ') }
         TestScript: |
           (@(& "$env:SystemRoot\System32\OpenSSH\sshd.exe" -T) -contains 'passwordauthentication no') -and
-            -not (Select-String -Path C:\ProgramData\ssh\sshd_config -Pattern '^\s*PasswordAuthentication\s+yes')
+            -not (Select-String -Path C:\ProgramData\ssh\sshd_config -Pattern '^\s*PasswordAuthentication(\s+|\s*=\s*)yes')
         SetScript: |
           $f = 'C:\ProgramData\ssh\sshd_config'
           $sshd = "$env:SystemRoot\System32\OpenSSH\sshd.exe"
           $old = Get-Content $f
-          $new = @('PasswordAuthentication no') + ($old | Where-Object { $_ -notmatch '^\s*#?\s*PasswordAuthentication\s' })
+          $new = @('PasswordAuthentication no') + ($old | Where-Object { $_ -notmatch '^\s*#?\s*PasswordAuthentication(\s|=)' })
           Set-Content $f $new -Encoding ascii
           # Keep the old file if sshd rejects the new one.
           & $sshd -t

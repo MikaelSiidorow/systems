@@ -36,21 +36,29 @@ windows/ares/configure.sh apply phobos   # one area
 
 `test` exits non-zero on drift. `apply` changes only units that have drifted.
 
-On a fresh Windows, Hestia can't reach ares yet, so start on ares itself. In
-an admin PowerShell, from a copy of this directory:
+On a fresh Windows, Hestia can't reach ares yet, so start on ares itself. The
+files expect an administrator account named `User`, with its profile at
+`C:\Users\User`: Hestia logs in as `User`, and `phobos.dsc.yaml` writes that
+profile's `.wslconfig`. In an admin PowerShell, from a copy of this directory:
 
 ```powershell
 winget configure -f apps.dsc.yaml --accept-configuration-agreements  # includes Tailscale
 winget configure -f ssh.dsc.yaml --accept-configuration-agreements
 ```
 
-Then log Tailscale in to the tailnet, run `tailscale set --unattended` so it
+Then join the tailnet with `tailscale up --login-server=https://hs.miksu.app`
+and finish the registration it prints, run `tailscale set --unattended` so it
 stays connected without a Windows login, and check `tailscale ip -4`. Hestia
 expects ares at `100.64.0.27`: Headscale's ACL
 (`infra/nixos/hosts/olympus/headscale.nix`) and the shutdown button
 (`infra/nixos/hosts/hestia/ares-port.nix`) name that address, so update both
-if a new node got another one. Reboot without signing in and check that
-`ssh ares` works from Hestia, then run everything else from there.
+if a new node got another one.
+
+A reinstall also makes a new SSH host key, which Hestia rejects until its
+pin in `ares-port.nix` (`programs.ssh.knownHosts.ares`) matches
+`C:\ProgramData\ssh\ssh_host_ed25519_key.pub`; update it and deploy Hestia.
+Reboot without signing in and check that `ssh ares` works from Hestia, then
+run everything else from there.
 
 Prefer ready-made resources over `PSDscResources/Script`, and say in a
 comment why when a script is needed. The ones that work in winget's
