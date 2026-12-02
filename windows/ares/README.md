@@ -36,6 +36,16 @@ windows/ares/configure.sh apply phobos   # one area
 
 `test` exits non-zero on drift. `apply` changes only units that have drifted.
 
+On a fresh Windows, Hestia can't reach ares yet, so start on ares itself. In
+an admin PowerShell, from a copy of this directory:
+
+```powershell
+winget configure -f apps.dsc.yaml --accept-configuration-agreements  # includes Tailscale
+winget configure -f ssh.dsc.yaml --accept-configuration-agreements
+```
+
+Then log Tailscale in to the tailnet, and run everything else from Hestia.
+
 Prefer ready-made resources over `PSDscResources/Script`, and say in a
 comment why when a script is needed. The ones that work in winget's
 PowerShell 7 host include `PSDscResources/Service` and `Registry`,

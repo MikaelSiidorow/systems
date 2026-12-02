@@ -22,12 +22,13 @@ curl -fsSL -o "$tmp/winutil.ps1" \
   "https://github.com/ChrisTitusTech/winutil/releases/download/$tag/winutil.ps1"
 echo "$sha256  $tmp/winutil.ps1" | sha256sum -c --quiet
 
-dir='ares-winutil'
-ssh ares "if not exist $dir mkdir $dir"
+# A directory of its own per run, so overlapping runs don't clash.
+dir="ares-winutil-$(date +%s)-$$"
+ssh ares "mkdir $dir"
+trap 'rm -rf "$tmp"; ssh ares "rmdir /s /q $dir"' EXIT
 scp -q "$tmp/winutil.ps1" winutil.json "ares:$dir/"
 status=0
 # A file launch with -Config runs headless and exits non-zero on failure.
 ssh ares "powershell -NoProfile -ExecutionPolicy Bypass -File $dir\\winutil.ps1 -Config %USERPROFILE%\\$dir\\winutil.json" \
   || status=$?
-ssh ares "rmdir /s /q $dir"
 exit "$status"

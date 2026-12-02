@@ -53,12 +53,14 @@ properties:
             'command="shutdown /s /t 0",restrict ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIC9jJYnsTdohFawlV2N+8e/aMqOAqd6jcx7M3w+vh7Au hestia-ares-shutdown'
           )
           if (-not (Test-Path $f)) { return $false }
-          # sshd ignores the file unless only SYSTEM and Administrators can write it.
+          # sshd ignores the file unless only SYSTEM and Administrators can write
+          # it, and it reads it as SYSTEM: exactly those two, each full control.
           # Get-Acl and Set-Acl fail in winget's host; use .NET directly.
           $acl = [IO.FileSystemAclExtensions]::GetAccessControl([IO.FileInfo]$f)
-          $sids = $acl.GetAccessRules($true, $true, [Security.Principal.SecurityIdentifier]) | ForEach-Object { $_.IdentityReference.Value }
+          $rules = @($acl.GetAccessRules($true, $true, [Security.Principal.SecurityIdentifier]))
+          $grants = @($rules | Where-Object { $_.AccessControlType -eq 'Allow' -and ($_.FileSystemRights -band 'FullControl') -eq 'FullControl' } | ForEach-Object { $_.IdentityReference.Value } | Sort-Object -Unique)
           ((Get-Content $f) -join "`n") -ceq ($want -join "`n") -and $acl.AreAccessRulesProtected -and
-            -not ($sids | Where-Object { $_ -notin 'S-1-5-18', 'S-1-5-32-544' })
+            $rules.Count -eq 2 -and ($grants -join ',') -eq 'S-1-5-18,S-1-5-32-544'
         SetScript: |
           $f = 'C:\ProgramData\ssh\administrators_authorized_keys'
           $want = @(
@@ -74,10 +76,10 @@ properties:
             $acl.AddAccessRule((New-Object Security.AccessControl.FileSystemAccessRule $id, 'FullControl', 'Allow'))
           }
           [IO.FileSystemAclExtensions]::SetAccessControl([IO.FileInfo]$f, $acl)
-    # Key logins only. The stock file carries a commented-out
-    # `#PasswordAuthentication yes` near the top; replacing that line keeps
-    # the setting out of the trailing Match block. sshd reads the file at
-    # start: after a change, run `Restart-Service sshd`.
+    # Key logins only. The check asks sshd for its effective global setting,
+    # so a line inside a Match block doesn't count. The fix sets it once, at
+    # the top, then restarts sshd; open sessions, the one running the apply
+    # included, survive the restart.
     # FileContentDsc/ReplaceText fails in winget's PowerShell 7 host (it asks
     # for the 5.1-only "Byte" encoding).
     - resource: PSDscResources/Script
@@ -89,19 +91,22 @@ properties:
         securityContext: elevated
       settings:
         GetScript: |
-          @{ Result = (Select-String -Path C:\ProgramData\ssh\sshd_config -Pattern '^#?PasswordAuthentication ').Line -join "`n" }
+          @{ Result = [string](& "$env:SystemRoot\System32\OpenSSH\sshd.exe" -T | Select-String '^passwordauthentication ') }
         TestScript: |
-          $lines = @(Select-String -Path C:\ProgramData\ssh\sshd_config -Pattern '^#?PasswordAuthentication ')
-          $lines.Count -gt 0 -and -not ($lines.Line | Where-Object { $_ -ne 'PasswordAuthentication no' })
+          @(& "$env:SystemRoot\System32\OpenSSH\sshd.exe" -T) -contains 'passwordauthentication no'
         SetScript: |
           $f = 'C:\ProgramData\ssh\sshd_config'
-          $c = Get-Content $f
-          if ($c -match '^#?PasswordAuthentication ') {
-            $c = $c -replace '^#?PasswordAuthentication .*$', 'PasswordAuthentication no'
-          } else {
-            $c = @('PasswordAuthentication no') + $c
+          $sshd = "$env:SystemRoot\System32\OpenSSH\sshd.exe"
+          $old = Get-Content $f
+          $new = @('PasswordAuthentication no') + ($old | Where-Object { $_ -notmatch '^\s*#?\s*PasswordAuthentication\s' })
+          Set-Content $f $new -Encoding ascii
+          # Keep the old file if sshd rejects the new one.
+          & $sshd -t
+          if ($LASTEXITCODE) {
+            Set-Content $f $old -Encoding ascii
+            throw 'sshd -t rejected the new sshd_config'
           }
-          Set-Content $f $c -Encoding ascii
+          Restart-Service sshd
     # Only the tailnet reaches sshd, not the LAN.
     - resource: NetworkingDsc/Firewall
       id: sshdFirewall

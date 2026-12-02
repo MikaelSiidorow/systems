@@ -21,16 +21,19 @@ else
   set -- "${@/%/.dsc.yaml}"
 fi
 
-dir='ares-dsc'
-scp -q "$@" "ares:$dir/" 2>/dev/null || {
-  ssh ares "mkdir $dir" && scp -q "$@" "ares:$dir/"
-}
+# A directory of its own per run, so overlapping runs don't clash.
+dir="ares-dsc-$(date +%s)-$$"
+ssh ares "mkdir $dir"
+trap 'ssh ares "rmdir /s /q $dir"' EXIT
+scp -q "$@" "ares:$dir/"
 status=0
 for f in "$@"; do
   echo "== ${f%.dsc.yaml}"
-  # winget prints progress spinners and a disclaimer; keep the unit results.
+  # winget prints progress spinners and a disclaimer before the unit results;
+  # drop those, but print everything when it fails before the disclaimer.
   ssh ares "winget $verb -f $dir\\$f --accept-configuration-agreements --disable-interactivity" \
-    | tr -d '\r' | sed -n '/^You are responsible/,$p' | sed '1d;/^\s*$/d' || status=1
+    | tr -d '\r' \
+    | awk '/^You are responsible/ { found = 1; next } found && NF { print } { all = all $0 "\n" } END { if (!found) printf "%s", all }' \
+    || status=1
 done
-ssh ares "rmdir /s /q $dir"
 exit "$status"

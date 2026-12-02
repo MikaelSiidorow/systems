@@ -40,9 +40,9 @@ properties:
         # WSL stops an idle distribution; this holds a process open in it.
         TestScript: |
           $t = Get-ScheduledTask phobos -ErrorAction SilentlyContinue
-          [bool]($t -and $t.Actions.Count -eq 1 -and $t.Actions[0].Execute -eq 'wsl.exe' -and
+          [bool]($t -and $t.State -ne 'Disabled' -and $t.Actions.Count -eq 1 -and $t.Actions[0].Execute -eq 'wsl.exe' -and
             $t.Actions[0].Arguments -eq '-d phobos -- sleep infinity' -and
-            $t.Triggers.Count -eq 1 -and $t.Triggers[0].CimClass.CimClassName -eq 'MSFT_TaskBootTrigger' -and
+            $t.Triggers.Count -eq 1 -and $t.Triggers[0].CimClass.CimClassName -eq 'MSFT_TaskBootTrigger' -and $t.Triggers[0].Enabled -and
             $t.Principal.UserId -eq $env:USERNAME -and $t.Principal.LogonType -eq 'S4U' -and
             $t.Settings.ExecutionTimeLimit -eq 'PT0S' -and -not $t.Settings.DisallowStartIfOnBatteries -and
             -not $t.Settings.StopIfGoingOnBatteries)
