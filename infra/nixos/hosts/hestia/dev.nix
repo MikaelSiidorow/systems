@@ -27,6 +27,14 @@ in
     MemoryMax = "6G";
   };
 
+  # A crashed Playwright Chromium's core ran past systemd-coredump's 5 minute
+  # limit after writing 7.5G and taking 4.5G of memory, leaving a failed unit
+  # that fired NodeSystemdServiceFailed. Bigger cores are only logged now.
+  systemd.coredump.settings.Coredump = {
+    ProcessSizeMax = "2G";
+    ExternalSizeMax = "2G";
+  };
+
   # T3 starts terminals and agents itself, without a login shell.
   systemd.services.t3code = {
     path = [ pkgs.docker ];
