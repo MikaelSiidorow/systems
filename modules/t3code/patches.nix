@@ -29,8 +29,8 @@ in
     }
     {
       why = "One trace per provider turn instead of one per server lifetime (pingdotgg/t3code#31694).";
-      find = "start: fn(\"ProviderTurnStartService.start\")(function* (input) {";
-      replace = "start: fn(\"ProviderTurnStartService.start\", { root: true })(function* (input) { yield* t3pAnnotateCurrentSpan({ \"orchestration_v2.thread_id\": input.threadId, \"orchestration_v2.run_id\": input.runId });";
+      find = "fn(\"ProviderTurnStartService.start\")(function* (input) {";
+      replace = "fn(\"ProviderTurnStartService.start\", { root: true })(function* (input) { yield* t3pAnnotateCurrentSpan({ \"orchestration_v2.thread_id\": input.threadId, \"orchestration_v2.run_id\": input.runId });";
     }
     {
       # T3 reuses one Claude process per thread, which reads TRACEPARENT once,
@@ -88,9 +88,14 @@ in
       })
       [
         "NonBlockingSpawner.spawn"
-        "ClaudeAgentSdkQueryRunner.trackDescendants"
       ]
   ++ [
+    {
+      # 0.1.13 moved it from Effect.fn to a span on its poll loop.
+      why = "Stop tracing ClaudeAgentSdkQueryRunner.trackDescendants, which T3 runs constantly.";
+      find = ".pipe(withSpan(\"ClaudeAgentSdkQueryRunner.trackDescendants\"))";
+      replace = "";
+    }
     {
       # Its annotation would otherwise land on the caller, such as a turn span.
       why = "Stop tracing processRunner.runProcessCore, which T3 runs constantly.";
