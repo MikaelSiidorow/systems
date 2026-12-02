@@ -43,4 +43,12 @@
     ];
     tailscale0.allowedTCPPorts = [ 443 ];
   };
+  # Sites bound to the tailnet address stay off the LAN: Linux would accept
+  # that address on enp31s0 too, where 443 is open for Home Assistant.
+  networking.firewall.extraCommands = ''
+    iptables -I nixos-fw -i enp31s0 -d 100.64.0.3 -j nixos-fw-refuse
+  '';
+  networking.firewall.extraStopCommands = ''
+    iptables -D nixos-fw -i enp31s0 -d 100.64.0.3 -j nixos-fw-refuse || true
+  '';
 }

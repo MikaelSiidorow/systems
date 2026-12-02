@@ -110,6 +110,18 @@ in
             type = "A";
             value = "100.64.0.3";
           }
+          {
+            # Saha, served by Hestia's Caddy (hestia/saha-service.nix).
+            name = "saha.miksu.app";
+            type = "A";
+            value = "100.64.0.3";
+          }
+          {
+            # CLIProxyAPI's dashboard on Hestia (hestia/cli-proxy-api.nix).
+            name = "cliproxy.miksu.app";
+            type = "A";
+            value = "100.64.0.3";
+          }
         ];
       };
       prefixes = {
