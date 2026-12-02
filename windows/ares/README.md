@@ -17,7 +17,13 @@ Its setup is declared for `winget configure`, one file per area:
   Wake-on-LAN settings and the Ultimate Performance plan. The BIOS's
   Wake-on-LAN setting is outside its reach.
 
-Debloating stays with Chris Titus's winutil.
+Debloating stays with Chris Titus's winutil. [`winutil.json`](winutil.json) holds
+its tweaks and toggles, and `./winutil.sh` reruns them on ares from Hestia
+without its window, from a pinned release. The list was read back from
+ares's registry and files rather than exported, so tweaks that leave no
+trace (such as Store search results) may be missing; to add one, tick it and
+export from winutil's settings. Its tweaks are one-way scripts, so there is
+no drift check, and each run also cleans the disk and makes a restore point.
 
 From Hestia, check for drift without changing anything, or apply:
 
