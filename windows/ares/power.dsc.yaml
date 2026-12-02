@@ -63,3 +63,43 @@ properties:
       settings:
         IsSingleInstance: 'Yes'
         Name: Ultimate Performance
+    # Never sleep on mains power, so phobos stays up for agents while ares is
+    # on. (Hibernation is off entirely; see winutil.json.)
+    - resource: Microsoft.Windows.Developer/PowerPlanSetting
+      id: neverSleep
+      dependsOn:
+        - powerPlan
+      directives:
+        description: No sleep on mains power
+        allowPrerelease: true
+        securityContext: elevated
+      settings:
+        Name: SleepTimeout
+        PowerSource: PluggedIn
+        SettingValue: 0
+    # Updates are off on purpose: they come when installed by hand, not in
+    # the middle of a game or an agent's run.
+    - resource: PSDscResources/Registry
+      id: noAutoUpdate
+      directives:
+        description: Automatic Windows updates off
+        securityContext: elevated
+      settings:
+        Key: HKEY_LOCAL_MACHINE\SOFTWARE\Policies\Microsoft\Windows\WindowsUpdate\AU
+        ValueName: NoAutoUpdate
+        ValueType: DWord
+        ValueData:
+          - '1'
+        Force: true
+    - resource: PSDscResources/Registry
+      id: updateNeverCheck
+      directives:
+        description: Windows Update set to never check by itself
+        securityContext: elevated
+      settings:
+        Key: HKEY_LOCAL_MACHINE\SOFTWARE\Policies\Microsoft\Windows\WindowsUpdate\AU
+        ValueName: AUOptions
+        ValueType: DWord
+        ValueData:
+          - '1'
+        Force: true

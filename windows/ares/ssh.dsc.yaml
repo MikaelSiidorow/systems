@@ -74,3 +74,52 @@ properties:
             $acl.AddAccessRule((New-Object Security.AccessControl.FileSystemAccessRule $id, 'FullControl', 'Allow'))
           }
           [IO.FileSystemAclExtensions]::SetAccessControl([IO.FileInfo]$f, $acl)
+    # Key logins only. The stock file carries a commented-out
+    # `#PasswordAuthentication yes` near the top; replacing that line keeps
+    # the setting out of the trailing Match block. sshd reads the file at
+    # start: after a change, run `Restart-Service sshd`.
+    # FileContentDsc/ReplaceText fails in winget's PowerShell 7 host (it asks
+    # for the 5.1-only "Byte" encoding).
+    - resource: PSDscResources/Script
+      id: sshdNoPasswords
+      dependsOn:
+        - opensshServer
+      directives:
+        description: sshd refuses password logins
+        securityContext: elevated
+      settings:
+        GetScript: |
+          @{ Result = (Select-String -Path C:\ProgramData\ssh\sshd_config -Pattern '^#?PasswordAuthentication ').Line -join "`n" }
+        TestScript: |
+          $lines = @(Select-String -Path C:\ProgramData\ssh\sshd_config -Pattern '^#?PasswordAuthentication ')
+          $lines.Count -gt 0 -and -not ($lines.Line | Where-Object { $_ -ne 'PasswordAuthentication no' })
+        SetScript: |
+          $f = 'C:\ProgramData\ssh\sshd_config'
+          $c = Get-Content $f
+          if ($c -match '^#?PasswordAuthentication ') {
+            $c = $c -replace '^#?PasswordAuthentication .*$', 'PasswordAuthentication no'
+          } else {
+            $c = @('PasswordAuthentication no') + $c
+          }
+          Set-Content $f $c -Encoding ascii
+    # Only the tailnet reaches sshd, not the LAN.
+    - resource: NetworkingDsc/Firewall
+      id: sshdFirewall
+      dependsOn:
+        - opensshServer
+      directives:
+        description: SSH open to the tailnet only
+        securityContext: elevated
+      settings:
+        Name: OpenSSH-Server-In-TCP
+        Ensure: Present
+        Enabled: 'True'
+        Direction: Inbound
+        Action: Allow
+        Protocol: TCP
+        LocalPort:
+          - '22'
+        RemoteAddress:
+          - 100.64.0.0/10
+        Profile:
+          - Any

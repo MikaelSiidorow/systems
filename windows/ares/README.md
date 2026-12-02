@@ -11,10 +11,12 @@ Its setup is declared for `winget configure`, one file per area:
 - [`ssh.dsc.yaml`](ssh.dsc.yaml): the OpenSSH server and the keys allowed to
   log in as an administrator: Hestia's agents, tpad, and the forced-command
   key behind Home Assistant's "Shut down" button. Keys not listed are removed.
+  Also no password logins, and SSH open to the tailnet only.
 - [`phobos.dsc.yaml`](phobos.dsc.yaml): `.wslconfig` and phobos's keep-alive
   task.
 - [`power.dsc.yaml`](power.dsc.yaml): Fast Startup off, the network card's
-  Wake-on-LAN settings and the Ultimate Performance plan. The BIOS's
+  Wake-on-LAN settings, the Ultimate Performance plan with no sleep on mains
+  power, and automatic Windows updates off (on purpose). The BIOS's
   Wake-on-LAN setting is outside its reach.
 
 Debloating stays with Chris Titus's winutil. [`winutil.json`](winutil.json) holds
@@ -38,8 +40,10 @@ Prefer ready-made resources over `PSDscResources/Script`, and say in a
 comment why when a script is needed. The ones that work in winget's
 PowerShell 7 host include `PSDscResources/Service` and `Registry`,
 `FileContentDsc/IniSettingsFile`, `NetworkingDsc/NetAdapterAdvancedProperty`
-and `ComputerManagementDsc/PowerPlan`. The
-WindowsCapability and S4U scheduled task resources don't; the files say why.
+and `Firewall`, `ComputerManagementDsc/PowerPlan` and
+`Microsoft.Windows.Developer/PowerPlanSetting`. The WindowsCapability, S4U
+scheduled task and `FileContentDsc/ReplaceText` resources don't; the files
+say why.
 
 Left out: runtimes that apps pull in themselves, games managed by their
 launchers, and Store apps that winget can't find. The Visual Studio Build
