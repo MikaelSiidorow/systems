@@ -93,7 +93,10 @@ in
       cgroup-parent = "docker.slice";
     };
   };
-  # Below WSL's 24GB, so containers OOM before phobos does.
+  # Rootless BuildKit runs build steps in the daemon's own cgroup, so the
+  # daemon goes in the slice too.
+  systemd.user.services.docker.serviceConfig.Slice = "docker.slice";
+  # Below WSL's 24GB, so containers and builds OOM before phobos does.
   systemd.user.slices.docker.sliceConfig = {
     MemoryHigh = "8G";
     MemoryMax = "10G";
