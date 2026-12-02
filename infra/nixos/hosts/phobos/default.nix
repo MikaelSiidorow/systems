@@ -86,10 +86,15 @@ in
   virtualisation.docker.rootless = {
     enable = true;
     setSocketVariable = true;
-    daemon.settings.log-opts.max-size = "10m";
+    daemon.settings = {
+      log-opts.max-size = "10m";
+      # Containers run in their own scopes, outside docker.service, so a cap
+      # on the service wouldn't reach them; put them in a capped slice.
+      cgroup-parent = "docker.slice";
+    };
   };
-  # Cap containers below WSL's 24GB, so one OOMs before phobos does.
-  systemd.user.services.docker.serviceConfig = {
+  # Below WSL's 24GB, so containers OOM before phobos does.
+  systemd.user.slices.docker.sliceConfig = {
     MemoryHigh = "8G";
     MemoryMax = "10G";
   };
