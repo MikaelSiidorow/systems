@@ -44,7 +44,8 @@ winget configure -f apps.dsc.yaml --accept-configuration-agreements  # includes 
 winget configure -f ssh.dsc.yaml --accept-configuration-agreements
 ```
 
-Then log Tailscale in to the tailnet and check `tailscale ip -4`. Hestia
+Then log Tailscale in to the tailnet, run `tailscale set --unattended` so it
+stays connected without a Windows login, and check `tailscale ip -4`. Hestia
 expects ares at `100.64.0.27`: Headscale's ACL
 (`infra/nixos/hosts/olympus/headscale.nix`) and the shutdown button
 (`infra/nixos/hosts/hestia/ares-port.nix`) name that address, so update both

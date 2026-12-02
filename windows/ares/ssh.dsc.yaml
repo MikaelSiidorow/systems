@@ -22,14 +22,14 @@ properties:
           [bool](Get-Service sshd -ErrorAction SilentlyContinue)
         SetScript: |
           dism.exe /Online /Add-Capability /CapabilityName:OpenSSH.Server~~~~0.0.1.0 /NoRestart | Out-Null
-    # Start sshd only once the firewall rule is scoped to the tailnet and
-    # password logins are off: installing the capability opens port 22 to
-    # every network.
+    # Start sshd only once the firewall rule is scoped to the tailnet:
+    # installing the capability opens port 22 to every network. Its first
+    # start writes the default sshd_config and host keys that the
+    # password-login fix below needs.
     - resource: PSDscResources/Service
       id: sshd
       dependsOn:
         - sshdFirewall
-        - sshdNoPasswords
       directives:
         description: OpenSSH server started at boot
         securityContext: elevated
@@ -42,7 +42,8 @@ properties:
     - resource: PSDscResources/Script
       id: sshAdminKeys
       dependsOn:
-        - opensshServer
+        # Its first start creates C:\ProgramData\ssh.
+        - sshd
       directives:
         description: The only keys allowed to log in as an administrator
         securityContext: elevated
@@ -81,15 +82,15 @@ properties:
           }
           [IO.FileSystemAclExtensions]::SetAccessControl([IO.FileInfo]$f, $acl)
     # Key logins only. The check asks sshd for its effective global setting,
-    # so a line inside a Match block doesn't count. The fix sets it once, at
-    # the top, then restarts sshd; open sessions, the one running the apply
-    # included, survive the restart.
+    # and fails on any active `PasswordAuthentication yes`, such as one in a
+    # Match block. The fix sets it once, at the top, then restarts sshd; open
+    # sessions, the one running the apply included, survive the restart.
     # FileContentDsc/ReplaceText fails in winget's PowerShell 7 host (it asks
     # for the 5.1-only "Byte" encoding).
     - resource: PSDscResources/Script
       id: sshdNoPasswords
       dependsOn:
-        - sshdFirewall
+        - sshd
       directives:
         description: sshd refuses password logins
         securityContext: elevated
@@ -97,7 +98,8 @@ properties:
         GetScript: |
           @{ Result = [string](& "$env:SystemRoot\System32\OpenSSH\sshd.exe" -T | Select-String '^passwordauthentication ') }
         TestScript: |
-          @(& "$env:SystemRoot\System32\OpenSSH\sshd.exe" -T) -contains 'passwordauthentication no'
+          (@(& "$env:SystemRoot\System32\OpenSSH\sshd.exe" -T) -contains 'passwordauthentication no') -and
+            -not (Select-String -Path C:\ProgramData\ssh\sshd_config -Pattern '^\s*PasswordAuthentication\s+yes')
         SetScript: |
           $f = 'C:\ProgramData\ssh\sshd_config'
           $sshd = "$env:SystemRoot\System32\OpenSSH\sshd.exe"
