@@ -29,9 +29,11 @@ in
 
   # A crashed Playwright Chromium's core ran past systemd-coredump's 5 minute
   # limit after writing 7.5G and taking 4.5G of memory, leaving a failed unit
-  # that fired NodeSystemdServiceFailed. Bigger cores are only logged now.
+  # that fired NodeSystemdServiceFailed. Cores are now cut at 2G, and past 1G
+  # get no stack trace; keep the caps unequal, since a core cut to exactly
+  # ProcessSizeMax still gets one.
   systemd.coredump.settings.Coredump = {
-    ProcessSizeMax = "2G";
+    ProcessSizeMax = "1G";
     ExternalSizeMax = "2G";
   };
 
