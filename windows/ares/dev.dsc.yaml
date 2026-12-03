@@ -37,10 +37,10 @@ properties:
           $f = "$env:USERPROFILE\.ssh\config"
           @{ Result = [string](Get-Content $f -Raw -ErrorAction SilentlyContinue) }
         TestScript: |
-          $want = "Host hestia`n    User mikaelsiidorow`n"
+          $want = "Host hestia`n    HostName hestia.vpn.miksu.app`n    User mikaelsiidorow`n"
           $f = "$env:USERPROFILE\.ssh\config"
           (Test-Path $f) -and (((Get-Content $f -Raw) -replace "`r`n", "`n") -ceq $want)
         SetScript: |
-          $want = "Host hestia`n    User mikaelsiidorow`n"
+          $want = "Host hestia`n    HostName hestia.vpn.miksu.app`n    User mikaelsiidorow`n"
           New-Item -ItemType Directory -Force "$env:USERPROFILE\.ssh" | Out-Null
           [IO.File]::WriteAllText("$env:USERPROFILE\.ssh\config", $want)
