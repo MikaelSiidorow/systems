@@ -8,6 +8,9 @@ Its setup is declared for `winget configure`, one file per area:
 
 - [`apps.dsc.yaml`](apps.dsc.yaml): the apps, by presence only, since
   UniGetUI keeps them updated.
+- [`dev.dsc.yaml`](dev.dsc.yaml): remote development on Hestia: VS Code
+  with Remote-SSH, and a `hestia` SSH alias (`~/.ssh/config`), which Zed's
+  remote projects use too. Other extensions come from Settings Sync.
 - [`ssh.dsc.yaml`](ssh.dsc.yaml): the OpenSSH server and the keys allowed to
   log in as an administrator: Hestia's agents, tpad, and the forced-command
   key behind Home Assistant's "Shut down" button. Keys not listed are removed.
@@ -64,8 +67,9 @@ Prefer ready-made resources over `PSDscResources/Script`, and say in a
 comment why when a script is needed. The ones that work in winget's
 PowerShell 7 host include `PSDscResources/Service` and `Registry`,
 `FileContentDsc/IniSettingsFile`, `NetworkingDsc/NetAdapterAdvancedProperty`
-and `Firewall`, `ComputerManagementDsc/PowerPlan` and
-`Microsoft.Windows.Developer/PowerPlanSetting`. The WindowsCapability, S4U
+and `Firewall`, `ComputerManagementDsc/PowerPlan`,
+`Microsoft.Windows.Developer/PowerPlanSetting` and
+`Microsoft.VSCode.Dsc/VSCodeExtension`. The WindowsCapability, S4U
 scheduled task and `FileContentDsc/ReplaceText` resources don't; the files
 say why.
 
