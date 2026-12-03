@@ -44,12 +44,35 @@ in
     };
   };
 
+  # Gatus's push token, read from the same file Flux gives Gatus.
+  sops.secrets.gatus-backup-token = {
+    sopsFile = ../../../../k8s/gatus/gatus-backup-token.sops.yaml;
+    key = "stringData/token";
+  };
+  sops.templates."gatus-backup-header".content =
+    "Authorization: Bearer ${config.sops.placeholder.gatus-backup-token}";
+
   systemd.services.restic-backups-hestia = {
     after = [
       "postgresql.service"
       "tailscaled.service"
     ];
     requires = [ "postgresql.service" ];
+    # Report every run to Gatus, which alerts on Telegram on a failure or
+    # when no report arrives for 26 hours. A failed report doesn't fail the
+    # backup; the missing heartbeat catches it.
+    postStop = ''
+      if [ "$SERVICE_RESULT" = success ]; then
+        query="success=true"
+      else
+        query="success=false&error=$SERVICE_RESULT"
+      fi
+      # Bounded to about 40 s, well inside systemd's 90 s stop timeout.
+      ${pkgs.curl}/bin/curl -fsS --max-time 10 --retry 2 --retry-max-time 30 -o /dev/null -X POST \
+        -H @${config.sops.templates."gatus-backup-header".path} \
+        "https://status.miksu.app/api/v1/endpoints/backups_olympus-postgres/external?$query" \
+        || echo "Could not report the backup result to Gatus" >&2
+    '';
   };
 
   # The rest-server login is HTTP basic auth over plain HTTP, safe only inside

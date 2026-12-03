@@ -56,6 +56,11 @@ spec:
                 secretKeyRef:
                   name: gatus-telegram-token
                   key: bot-token
+            - name: GATUS_BACKUP_TOKEN
+              valueFrom:
+                secretKeyRef:
+                  name: gatus-backup-token
+                  key: token
       volumes:
         - name: config
           configMap:

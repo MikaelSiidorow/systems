@@ -20,6 +20,25 @@ data:
         default-alert:
           send-on-resolved: true
 
+    # Jobs push their own results here (docs/adr/0003-backups-with-restic.md).
+    # The heartbeat fails the endpoint, and alerts, when no result arrives in
+    # time, so a job that never runs is caught as well as one that fails.
+    external-endpoints:
+      - name: Olympus Postgres
+        group: Backups
+        token: ${GATUS_BACKUP_TOKEN}
+        heartbeat:
+          # Nightly at 01:00-01:10 UTC; two hours' slack. Gatus checks on a
+          # ticker of this interval, so a missing report alerts 26-52 hours
+          # after the last one. A shorter interval would show the endpoint
+          # red between nightly runs. Failed runs alert at once.
+          interval: 26h
+        alerts:
+          - type: telegram
+            enabled: true
+            failure-threshold: 1
+            success-threshold: 1
+
     endpoints:
       - name: Refinery
         group: Apps

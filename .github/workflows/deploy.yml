@@ -55,6 +55,8 @@ jobs:
               - 'infra/flake.nix'
               - 'infra/flake.lock'
               - 'infra/secrets/olympus.yaml'
+              # olympus's sops-nix reads Gatus's backup push token too.
+              - 'k8s/gatus/gatus-backup-token.sops.yaml'
               - '.github/workflows/deploy.yml'
               # How nixos-preview fetches Hestia's private inputs.
               - '.github/scripts/private-inputs.sh'
