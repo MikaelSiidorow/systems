@@ -75,8 +75,32 @@ in
   users.users.${username} = {
     shell = pkgs.zsh;
     openssh.authorizedKeys.keys = [ hestiaKey ];
+    # Keeps the user's rootless Docker up without a login; T3 runs as a
+    # system service.
+    linger = true;
   };
   users.users.root.openssh.authorizedKeys.keys = [ hestiaKey ];
+
+  # Dev stacks and heavy checks run here to keep load off Hestia. Rootless,
+  # as on Hestia, since the docker group would be root without a password.
+  virtualisation.docker.rootless = {
+    enable = true;
+    setSocketVariable = true;
+    daemon.settings = {
+      log-opts.max-size = "10m";
+      # Containers run in their own scopes, outside docker.service, so a cap
+      # on the service wouldn't reach them; put them in a capped slice.
+      cgroup-parent = "docker.slice";
+    };
+  };
+  # Rootless BuildKit runs build steps in the daemon's own cgroup, so the
+  # daemon goes in the slice too.
+  systemd.user.services.docker.serviceConfig.Slice = "docker.slice";
+  # Below WSL's 24GB, so containers and builds OOM before phobos does.
+  systemd.user.slices.docker.sliceConfig = {
+    MemoryHigh = "8G";
+    MemoryMax = "10G";
+  };
 
   environment.systemPackages = [
     t3code
@@ -91,6 +115,12 @@ in
       name = "Mikael Siidorow";
       email = "mikael@siidorow.com";
     };
+    # phobos has no SSH key for GitHub, only gh's HTTPS login, so fetch
+    # private git+ssh flake inputs (such as hirsi) over HTTPS instead.
+    config.url."https://github.com/".insteadOf = [
+      "ssh://git@github.com/"
+      "git@github.com:"
+    ];
   };
 
   # Loopback only. Hestia tunnels to it over SSH and serves it on the tailnet
@@ -109,8 +139,13 @@ in
       pkgs.gh
       pkgs.openssh
       pkgs.ripgrep
+      pkgs.docker
     ];
-    environment.HOME = "/home/${username}";
+    environment = {
+      HOME = "/home/${username}";
+      # T3 starts terminals and agents without a login shell.
+      DOCKER_HOST = "unix:///run/user/1000/docker.sock";
+    };
     serviceConfig = {
       User = username;
       WorkingDirectory = "/home/${username}";
