@@ -63,6 +63,19 @@ pin in `ares-port.nix` (`programs.ssh.knownHosts.ares`) matches
 Reboot without signing in and check that `ssh ares` works from Hestia, then
 run everything else from there.
 
+The other way, `dev.dsc.yaml` sets up the `hestia` alias but not the key
+behind it. Hestia authorizes ares's old `%USERPROFILE%\.ssh\id_ed25519` (the
+`ares` key in `infra/nixos/hosts/hestia/default.nix`): restore that key, or
+make a new one with `ssh-keygen -t ed25519`, replace the `ares` entry with
+its public key and deploy Hestia. Then check `ssh -o BatchMode=yes hestia`
+on ares.
+
+Remote development the other way, from ares to Hestia, needs ares's own SSH
+key, which a reinstall also loses. Make one with `ssh-keygen -t ed25519` on
+ares, replace the `ares` key in Hestia's `openssh.authorizedKeys.keys`
+(`infra/nixos/hosts/hestia/default.nix`) with its `.pub`, deploy Hestia, and
+check `ssh -o BatchMode=yes hestia` from ares.
+
 Prefer ready-made resources over `PSDscResources/Script`, and say in a
 comment why when a script is needed. The ones that work in winget's
 PowerShell 7 host include `PSDscResources/Service` and `Registry`,
