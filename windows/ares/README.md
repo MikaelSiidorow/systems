@@ -9,8 +9,9 @@ Its setup is declared for `winget configure`, one file per area:
 - [`apps.dsc.yaml`](apps.dsc.yaml): the apps, by presence only, since
   UniGetUI keeps them updated.
 - [`dev.dsc.yaml`](dev.dsc.yaml): remote development on Hestia: VS Code
-  with Remote-SSH, and a `hestia` SSH alias (`~/.ssh/config`), which Zed's
-  remote projects use too. Other extensions come from Settings Sync.
+  with Remote-SSH, and a `hestia` SSH alias, which Zed's remote projects use
+  too. It owns all of `~/.ssh/config`: add other hosts in `dev.dsc.yaml`, or
+  an apply replaces them. Other extensions come from Settings Sync.
 - [`ssh.dsc.yaml`](ssh.dsc.yaml): the OpenSSH server and the keys allowed to
   log in as an administrator: Hestia's agents, tpad, and the forced-command
   key behind Home Assistant's "Shut down" button. Keys not listed are removed.
@@ -70,12 +71,6 @@ make a new one with `ssh-keygen -t ed25519`, replace the `ares` entry with
 its public key and deploy Hestia. Then run `ssh hestia` on ares, and accept
 Hestia's host key only if its fingerprint matches
 `ssh-keygen -lf /etc/ssh/ssh_host_ed25519_key.pub` on Hestia.
-
-Remote development the other way, from ares to Hestia, needs ares's own SSH
-key, which a reinstall also loses. Make one with `ssh-keygen -t ed25519` on
-ares, replace the `ares` key in Hestia's `openssh.authorizedKeys.keys`
-(`infra/nixos/hosts/hestia/default.nix`) with its `.pub`, deploy Hestia, and
-check `ssh -o BatchMode=yes hestia` from ares.
 
 Prefer ready-made resources over `PSDscResources/Script`, and say in a
 comment why when a script is needed. The ones that work in winget's
