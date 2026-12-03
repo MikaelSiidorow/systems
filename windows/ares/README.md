@@ -67,8 +67,9 @@ The other way, `dev.dsc.yaml` sets up the `hestia` alias but not the key
 behind it. Hestia authorizes ares's old `%USERPROFILE%\.ssh\id_ed25519` (the
 `ares` key in `infra/nixos/hosts/hestia/default.nix`): restore that key, or
 make a new one with `ssh-keygen -t ed25519`, replace the `ares` entry with
-its public key and deploy Hestia. Then check `ssh -o BatchMode=yes hestia`
-on ares.
+its public key and deploy Hestia. Then run `ssh hestia` on ares, and accept
+Hestia's host key only if its fingerprint matches
+`ssh-keygen -lf /etc/ssh/ssh_host_ed25519_key.pub` on Hestia.
 
 Remote development the other way, from ares to Hestia, needs ares's own SSH
 key, which a reinstall also loses. Make one with `ssh-keygen -t ed25519` on
