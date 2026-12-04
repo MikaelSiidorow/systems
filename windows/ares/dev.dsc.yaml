@@ -39,7 +39,8 @@ properties:
         TestScript: |
           $want = "Host hestia`n    HostName hestia.vpn.miksu.app`n    HostKeyAlias hestia`n    User mikaelsiidorow`n"
           $f = "$env:USERPROFILE\.ssh\config"
-          (Test-Path $f) -and (((Get-Content $f -Raw) -replace "`r`n", "`n") -ceq $want)
+          # Bytes, not text: a BOM, which OpenSSH rejects, counts as drift.
+          (Test-Path $f) -and ([Convert]::ToBase64String([IO.File]::ReadAllBytes($f)) -ceq [Convert]::ToBase64String([Text.Encoding]::ASCII.GetBytes($want)))
         SetScript: |
           $want = "Host hestia`n    HostName hestia.vpn.miksu.app`n    HostKeyAlias hestia`n    User mikaelsiidorow`n"
           New-Item -ItemType Directory -Force "$env:USERPROFILE\.ssh" | Out-Null
