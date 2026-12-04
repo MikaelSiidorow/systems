@@ -53,7 +53,7 @@ in
 
     # Productivity
     obsidian
-    sweethome3d.application
+    sweethome3d
 
     # Cloud
     stripe-cli
