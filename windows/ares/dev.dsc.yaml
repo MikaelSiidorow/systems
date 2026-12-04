@@ -1,0 +1,47 @@
+# yaml-language-server: $schema=https://aka.ms/configuration-dsc-schema/0.2
+#
+# Remote development on Hestia from ares: VS Code with Remote-SSH, and the
+# SSH alias both it and Zed use. ares's ~/.ssh/id_ed25519 is already
+# authorized on Hestia (infra/nixos/hosts/hestia/default.nix), and Hestia's
+# nix-ld lets VS Code's downloaded server run there.
+properties:
+  configurationVersion: 0.2.0
+  resources:
+    # Here rather than in apps.dsc.yaml, since its extensions depend on it.
+    - resource: Microsoft.WinGet.DSC/WinGetPackage
+      id: Microsoft.VisualStudioCode
+      directives:
+        description: VS Code
+      settings:
+        id: Microsoft.VisualStudioCode
+        source: winget
+    # Only extensions needed to reach Hestia; Settings Sync can bring the rest.
+    - resource: Microsoft.VSCode.Dsc/VSCodeExtension
+      id: remoteSsh
+      dependsOn:
+        - Microsoft.VisualStudioCode
+      directives:
+        description: VS Code Remote-SSH extension
+        allowPrerelease: true
+      settings:
+        Name: ms-vscode-remote.remote-ssh
+        Exist: true
+    # No resource manages an SSH client config, so a script owns the whole
+    # file; hosts added by hand are drift and get replaced.
+    - resource: PSDscResources/Script
+      id: sshConfig
+      directives:
+        description: SSH alias for Hestia
+      settings:
+        GetScript: |
+          $f = "$env:USERPROFILE\.ssh\config"
+          @{ Result = [string](Get-Content $f -Raw -ErrorAction SilentlyContinue) }
+        TestScript: |
+          $want = "Host hestia`n    HostName hestia.vpn.miksu.app`n    HostKeyAlias hestia`n    User mikaelsiidorow`n"
+          $f = "$env:USERPROFILE\.ssh\config"
+          # Bytes, not text: a BOM, which OpenSSH rejects, counts as drift.
+          (Test-Path $f) -and ([Convert]::ToBase64String([IO.File]::ReadAllBytes($f)) -ceq [Convert]::ToBase64String([Text.Encoding]::ASCII.GetBytes($want)))
+        SetScript: |
+          $want = "Host hestia`n    HostName hestia.vpn.miksu.app`n    HostKeyAlias hestia`n    User mikaelsiidorow`n"
+          New-Item -ItemType Directory -Force "$env:USERPROFILE\.ssh" | Out-Null
+          [IO.File]::WriteAllText("$env:USERPROFILE\.ssh\config", $want)

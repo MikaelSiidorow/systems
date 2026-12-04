@@ -8,6 +8,10 @@ Its setup is declared for `winget configure`, one file per area:
 
 - [`apps.dsc.yaml`](apps.dsc.yaml): the apps, by presence only, since
   UniGetUI keeps them updated.
+- [`dev.dsc.yaml`](dev.dsc.yaml): remote development on Hestia: VS Code
+  with Remote-SSH, and a `hestia` SSH alias, which Zed's remote projects use
+  too. It owns all of `~/.ssh/config`: add other hosts in `dev.dsc.yaml`, or
+  an apply replaces them. Other extensions come from Settings Sync.
 - [`ssh.dsc.yaml`](ssh.dsc.yaml): the OpenSSH server and the keys allowed to
   log in as an administrator: Hestia's agents, tpad, and the forced-command
   key behind Home Assistant's "Shut down" button. Keys not listed are removed.
@@ -60,12 +64,21 @@ pin in `ares-port.nix` (`programs.ssh.knownHosts.ares`) matches
 Reboot without signing in and check that `ssh ares` works from Hestia, then
 run everything else from there.
 
+The other way, `dev.dsc.yaml` sets up the `hestia` alias but not the key
+behind it. Hestia authorizes ares's old `%USERPROFILE%\.ssh\id_ed25519` (the
+`ares` key in `infra/nixos/hosts/hestia/default.nix`): restore that key, or
+make a new one with `ssh-keygen -t ed25519`, replace the `ares` entry with
+its public key and deploy Hestia. Then run `ssh hestia` on ares, and accept
+Hestia's host key only if its fingerprint matches
+`ssh-keygen -lf /etc/ssh/ssh_host_ed25519_key.pub` on Hestia.
+
 Prefer ready-made resources over `PSDscResources/Script`, and say in a
 comment why when a script is needed. The ones that work in winget's
 PowerShell 7 host include `PSDscResources/Service` and `Registry`,
 `FileContentDsc/IniSettingsFile`, `NetworkingDsc/NetAdapterAdvancedProperty`
-and `Firewall`, `ComputerManagementDsc/PowerPlan` and
-`Microsoft.Windows.Developer/PowerPlanSetting`. The WindowsCapability, S4U
+and `Firewall`, `ComputerManagementDsc/PowerPlan`,
+`Microsoft.Windows.Developer/PowerPlanSetting` and
+`Microsoft.VSCode.Dsc/VSCodeExtension`. The WindowsCapability, S4U
 scheduled task and `FileContentDsc/ReplaceText` resources don't; the files
 say why.
 
