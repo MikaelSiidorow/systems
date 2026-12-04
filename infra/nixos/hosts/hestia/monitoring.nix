@@ -102,6 +102,22 @@ in
       }
     }
 
+    // Saha's own telemetry (saha-service.nix): its web app's spans and Hirsi's
+    // replicator's and syncer's spans and metrics. Apart from the agents' receiver, so it
+    // stays out of the archive and out of Saha's ingest, which hold agent
+    // sessions. Neither sends content: the app drops page queries and posts
+    // only numbers from the browser; Hirsi's spans hold positions and counts.
+    otelcol.receiver.otlp "services" {
+      http {
+        endpoint = "127.0.0.1:4320"
+      }
+
+      output {
+        metrics = [otelcol.processor.batch.default.input]
+        traces  = [otelcol.processor.batch.default.input]
+      }
+    }
+
     ${import ../../../../modules/agent-telemetry-alloy.nix "/var/lib/alloy/archive"}
 
     // T3 traces everything (~88k spans/h, mostly sqlite, git and housekeeping;

@@ -27,6 +27,9 @@ in
     # over, and new sessions join it.
     ingest.login = "dev";
     archive.keepDays = 90;
+    # Saha's own spans and Hirsi's, to the cluster's Tempo and Prometheus
+    # through Alloy's services receiver (monitoring.nix).
+    otlpEndpoint = "http://127.0.0.1:4320";
   };
   # A new token registers its hash again, or the exporter's next export with
   # it is refused (saha.nix restarts the exporter).
