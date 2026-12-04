@@ -96,7 +96,7 @@ in
     min-free = 10 * 1024 * 1024 * 1024;
     max-free = 50 * 1024 * 1024 * 1024;
   };
-  services.journald.extraConfig = "SystemMaxUse=1G";
+  services.journald.settings.Journal.SystemMaxUse = "1G";
   # Two weeks of generations stay for rollback. A weekly optimise also
   # dedupes the existing store, which auto-optimise-store would not.
   nix.gc = {
