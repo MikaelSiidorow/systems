@@ -15,8 +15,9 @@ Its setup is declared for `winget configure`, one file per area:
 - [`ssh.dsc.yaml`](ssh.dsc.yaml): the OpenSSH server and the keys allowed to
   log in as an administrator: Hestia's agents, tpad, and the forced-command
   keys behind Home Assistant's "Shut down" and "RGB off" buttons. Keys not
-  listed are removed. "RGB off" goes through the OpenRGB service, so its
-  device numbers (0 the GPU, 1 the board) follow OpenRGB's detection order.
+  listed are removed. "RGB off" goes through the OpenRGB service
+  (`apps.dsc.yaml`) and picks devices by name: `9070` the GPU, `B650E` the
+  board. New RGB hardware needs adding there.
   Also no password logins, and SSH open to the tailnet only.
 - [`phobos.dsc.yaml`](phobos.dsc.yaml): `.wslconfig` and phobos's keep-alive
   task.
