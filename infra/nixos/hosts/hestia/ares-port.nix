@@ -11,7 +11,9 @@ let
   # is shut while ares is off, so open it before sending the magic packet.
   # "Shut down gaming PC" publishes to shutdownTopic and runs a clean Windows
   # shutdown over SSH; the power watcher then closes the port as usual. On
-  # ares the key's authorized_keys entry forces `shutdown /s /t 0`.
+  # ares the key's authorized_keys entry forces `shutdown /s /t 0`. "RGB off"
+  # publishes to rgbOffTopic and turns the GPU and board lighting off the
+  # same way, with a key forced to run OpenRGB (windows/ares/ssh.dsc.yaml).
   router = "192.168.67.1";
   port = "lan1";
   onWatts = 20;
@@ -24,6 +26,7 @@ let
   staleSeconds = 300;
   wakeTopic = "hestia/ares/wake";
   shutdownTopic = "hestia/ares/shutdown";
+  rgbOffTopic = "hestia/ares/rgb-off";
   aresMac = "bc:fc:e7:8c:80:cf";
   # ares's tailnet address; Headscale lets Hestia reach its SSH port.
   aresTailnet = "100.64.0.27";
@@ -94,6 +97,15 @@ let
           || echo "failed to shut ares down" >&2
       }
 
+      rgb_off() {
+        echo "turning ares's RGB off"
+        timeout 60 ssh -o BatchMode=yes -o ConnectTimeout=5 \
+          -o IdentitiesOnly=yes -o WarnWeakCrypto=no \
+          -i ${config.sops.secrets.ares-rgb-off-ssh-key.path} \
+          User@${aresTailnet} </dev/null \
+          || echo "failed to turn ares's RGB off" >&2
+      }
+
       decide() {
         local now=$1 power=$2
         if [ -n "$power" ]; then
@@ -125,14 +137,15 @@ let
       # -R skips retained messages, so a stale command cannot fire on
       # (re)subscribe. Home Assistant's buttons publish the payload PRESS.
       exec 3< <(mosquitto_sub -h 127.0.0.1 -R -v -t zigbee2mqtt/pc_plug \
-        -t ${wakeTopic} -t ${shutdownTopic})
+        -t ${wakeTopic} -t ${shutdownTopic} -t ${rgbOffTopic})
       while true; do
         power=""
         if IFS= read -r -t 60 msg <&3; then
           case "$msg" in
             "${wakeTopic} PRESS") wake; continue ;;
             "${shutdownTopic} PRESS") shut_down; continue ;;
-            ${wakeTopic}* | ${shutdownTopic}*) continue ;;
+            "${rgbOffTopic} PRESS") rgb_off; continue ;;
+            ${wakeTopic}* | ${shutdownTopic}* | ${rgbOffTopic}*) continue ;;
           esac
           power=$(jq -r '.power // empty | floor' <<<"''${msg#* }" 2>/dev/null || true)
         elif (( $? <= 128 )); then
@@ -146,7 +159,7 @@ let
 in
 {
   systemd.services.ares-port = {
-    description = "Close Cerberus lan1 while ares is powered off, and wake or shut down ares";
+    description = "Close Cerberus lan1 while ares is powered off, and wake, shut down or turn off ares's RGB";
     wantedBy = [ "multi-user.target" ];
     after = [
       "mosquitto.service"
@@ -169,6 +182,7 @@ in
   };
 
   sops.secrets.ares-shutdown-ssh-key.sopsFile = ../../../secrets/ares.yaml;
+  sops.secrets.ares-rgb-off-ssh-key.sopsFile = ../../../secrets/ares.yaml;
 
   programs.ssh.knownHosts = {
     cerberus = {
