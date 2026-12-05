@@ -43,6 +43,7 @@ let
     text = ''
       applied=""
       applied_at=0
+      rgb_pid=""
       low_since=""
       last_seen=$(date +%s)
 
@@ -144,7 +145,17 @@ let
           case "$msg" in
             "${wakeTopic} PRESS") wake; continue ;;
             "${shutdownTopic} PRESS") shut_down; continue ;;
-            "${rgbOffTopic} PRESS") rgb_off; continue ;;
+            # In the background, one at a time, so a stuck OpenRGB can't
+            # hold up power readings or the other buttons.
+            "${rgbOffTopic} PRESS")
+              if [ -n "$rgb_pid" ] && kill -0 "$rgb_pid" 2>/dev/null; then
+                echo "ares's RGB off is already running"
+              else
+                rgb_off &
+                rgb_pid=$!
+              fi
+              continue
+              ;;
             ${wakeTopic}* | ${shutdownTopic}* | ${rgbOffTopic}*) continue ;;
           esac
           power=$(jq -r '.power // empty | floor' <<<"''${msg#* }" 2>/dev/null || true)

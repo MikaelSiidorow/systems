@@ -95,6 +95,20 @@ properties:
       settings:
         id: OpenRGB.OpenRGB
         source: winget
+    # OpenRGB's service holds the devices and serves its SDK on
+    # 127.0.0.1:6742, which Home Assistant's "RGB off" button drives
+    # (ssh.dsc.yaml).
+    - resource: PSDscResources/Service
+      id: openrgbService
+      dependsOn:
+        - OpenRGB.OpenRGB
+      directives:
+        description: OpenRGB service started at boot
+        securityContext: elevated
+      settings:
+        Name: OpenRGB
+        StartupType: Automatic
+        State: Running
     - resource: Microsoft.WinGet.DSC/WinGetPackage
       id: PrismLauncher.PrismLauncher
       settings:
