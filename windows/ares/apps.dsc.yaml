@@ -98,8 +98,9 @@ properties:
     # OpenRGB's service holds the devices and serves its SDK on
     # 127.0.0.1:6742, which Home Assistant's "RGB off" button drives
     # (ssh.dsc.yaml).
-    # The service is an optional MSI feature (OpenRGBRegisterService, install
-    # level 2), and WinGetPackage can't pass installer arguments.
+    # The service is an optional MSI feature (OpenRGBRegisterService), off by
+    # default, and WinGetPackage can't pass installer arguments. ADDLOCAL
+    # adds it to a new install and to an existing one alike.
     - resource: PSDscResources/Script
       id: openrgbServiceInstalled
       dependsOn:
@@ -113,7 +114,7 @@ properties:
         TestScript: |
           [bool](Get-Service OpenRGB -ErrorAction SilentlyContinue)
         SetScript: |
-          winget install --id OpenRGB.OpenRGB --exact --source winget --force --silent --custom INSTALLLEVEL=2 --accept-package-agreements --accept-source-agreements --disable-interactivity | Out-Null
+          winget install --id OpenRGB.OpenRGB --exact --source winget --force --silent --custom ADDLOCAL=OpenRGBApplication,OpenRGBRegisterService --accept-package-agreements --accept-source-agreements --disable-interactivity | Out-Null
           if (-not (Get-Service OpenRGB -ErrorAction SilentlyContinue)) { throw 'OpenRGB service still missing after reinstall' }
     - resource: PSDscResources/Service
       id: openrgbService
