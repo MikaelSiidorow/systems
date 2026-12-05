@@ -373,11 +373,11 @@
         "treefmt-nix": "treefmt-nix_2"
       },
       "locked": {
-        "lastModified": 1796400869,
-        "narHash": "sha256-beGYZ7fcixpyPi72W2xl60uQ2dEHfGLSlUbtP8PXBTk=",
+        "lastModified": 1796475092,
+        "narHash": "sha256-Q6ELuswx+EWxotS5k8FqbrvczEGzp8RkIU31howwOjg=",
         "ref": "refs/heads/main",
-        "rev": "f48c5709517b463c369fefbfbd1c0763f9d2c77b",
-        "revCount": 179,
+        "rev": "9267c82bfbf50bebf233c380796209d6c7a0cb07",
+        "revCount": 181,
         "type": "git",
         "url": "ssh://git@github.com/MikaelSiidorow/saha"
       },
