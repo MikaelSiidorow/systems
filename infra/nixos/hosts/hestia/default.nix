@@ -97,13 +97,15 @@ in
     max-free = 50 * 1024 * 1024 * 1024;
   };
   services.journald.extraConfig = "SystemMaxUse=1G";
-  # Two weeks of generations stay for rollback. A weekly optimise also
-  # dedupes the existing store, which auto-optimise-store would not.
+  # A week of generations stays for rollback. Agent dev shells and builds
+  # left ~45G of dead paths between weekly runs, so collect daily. A weekly
+  # optimise also dedupes the existing store, which auto-optimise-store
+  # would not.
   nix.gc = {
     automatic = true;
-    dates = "weekly";
+    dates = "daily";
     randomizedDelaySec = "1h";
-    options = "--delete-older-than 14d";
+    options = "--delete-older-than 7d";
   };
   nix.optimise = {
     automatic = true;

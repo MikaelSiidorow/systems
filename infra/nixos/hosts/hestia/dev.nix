@@ -17,7 +17,15 @@ in
   virtualisation.docker.rootless = {
     enable = true;
     setSocketVariable = true;
-    daemon.settings.log-opts.max-size = "10m";
+    daemon.settings = {
+      log-opts.max-size = "10m";
+      # Harness image rebuilds refilled ~20G of build cache within a day of a
+      # prune; BuildKit's own GC trims it after each build.
+      builder.gc = {
+        enabled = true;
+        defaultMaxUsedSpace = "10GB";
+      };
+    };
   };
 
   # Agent containers run here, outside t3code.service's memory cap, and have
