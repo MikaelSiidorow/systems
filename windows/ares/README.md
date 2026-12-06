@@ -19,8 +19,10 @@ Its setup is declared for `winget configure`, one file per area:
   (`apps.dsc.yaml`) and picks devices by name: `9070` the GPU, `B650E` the
   board. New RGB hardware needs adding there.
   Also no password logins, and SSH open to the tailnet only.
-- [`phobos.dsc.yaml`](phobos.dsc.yaml): `.wslconfig` and phobos's keep-alive
-  task.
+- [`phobos.dsc.yaml`](phobos.dsc.yaml): `.wslconfig`, phobos's keep-alive
+  task, and services split into their own processes, so a crash elsewhere
+  can't take WSL's network down. That's why winutil's SvcHostSplitting tweak
+  is left out.
 - [`power.dsc.yaml`](power.dsc.yaml): Fast Startup off, the network card's
   Wake-on-LAN settings, the Ultimate Performance plan with no sleep on mains
   power, and automatic Windows updates off (on purpose). The BIOS's
