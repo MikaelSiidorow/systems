@@ -1,0 +1,43 @@
+[project]
+name = "chief-of-staff"
+version = "0"
+description = "Verified pull request news for the chief-of-staff skill"
+requires-python = ">=3.14"
+dependencies = []
+
+# A script and its tests, not a package to install.
+[tool.uv]
+package = false
+
+[tool.ruff]
+line-length = 100
+
+[tool.ruff.lint]
+select = ["ALL"]
+ignore = [
+  "COM812", # the formatter owns trailing commas
+  "CPY", # the repo has one LICENSE, not a notice per file
+  "D1", # docstrings where there is a why; names and types say the rest
+  "S603", # `gh` and `git` are run with fixed argument lists, never a shell
+  "S607", # ...and found on PATH on purpose: each host installs its own
+  "T201", # the report is printed
+]
+
+[tool.ruff.lint.per-file-ignores]
+"test_*.py" = ["S101", "PLR2004", "EM101", "TRY003"] # asserts, literal expectations, fake errors
+
+[tool.ruff.lint.pydocstyle]
+convention = "pep257"
+
+[tool.ruff.lint.flake8-annotations]
+allow-star-arg-any = true # test factories pass overrides through
+
+[tool.ty.terminal]
+error-on-warning = true
+
+[dependency-groups]
+dev = [
+    "pytest>=9.2.0",
+    "ruff>=0.17.6",
+    "ty>=0.0.112",
+]

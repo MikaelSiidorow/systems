@@ -86,6 +86,8 @@ let
         sandbox = {
           # Go CLIs (gh, terraform, kubectl) need trustd to verify TLS on macOS.
           enableWeakerNetworkIsolation = true;
+          # chief-of-staff remembers what it last reported, across sessions.
+          filesystem.allowWrite = [ "~/.local/state/chief-of-staff" ];
           excludedCommands = [
             "git push *"
             "git pull *"
@@ -272,6 +274,17 @@ let
     text = builtins.readFile ./claude-code/bash-wait-guard.sh;
   };
 
+  # chief-of-staff's script, on PATH for every agent and on a pinned Python,
+  # since Hestia and Phobos have none. The skill itself is only its SKILL.md:
+  # the project's tests and lockfile stay out.
+  cos = pkgs.writeShellScriptBin "cos" ''
+    exec ${lib.getExe pkgs.python314} ${./skills/chief-of-staff/cos.py} "$@"
+  '';
+  chiefOfStaffSkill = pkgs.runCommand "chief-of-staff-skill" { } ''
+    mkdir $out
+    cp ${./skills/chief-of-staff/SKILL.md} $out/SKILL.md
+  '';
+
   codexPython = pkgs.python3.withPackages (ps: [ ps.tomlkit ]);
 
   codexSettingsMerge = pkgs.writeText "codex-config-merge.py" ''
@@ -353,6 +366,15 @@ let
       ];
     };
 
+    chief-of-staff = {
+      source = chiefOfStaffSkill;
+      agents = [
+        "codex"
+        "antigravity"
+        "claude-code"
+      ];
+    };
+
     dependency-prs = {
       source = ./skills/dependency-prs;
       agents = [
@@ -409,15 +431,6 @@ let
 
     modernize = {
       source = ./skills/modernize;
-      agents = [
-        "codex"
-        "antigravity"
-        "claude-code"
-      ];
-    };
-
-    morning-prs = {
-      source = ./skills/morning-prs;
       agents = [
         "codex"
         "antigravity"
@@ -562,6 +575,8 @@ in
   options.agents.keepTranscripts = lib.mkEnableOption "keeping Claude transcripts for ten years instead of 30 days";
 
   config.home = {
+    packages = [ cos ];
+
     file =
       skillFiles
       // {

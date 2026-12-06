@@ -30,7 +30,7 @@ Each skill in [`skills/`](skills/) is installed for Claude Code, Codex and, outs
 | [takeover](skills/takeover/SKILL.md) | Pick up a PR, branch or agent thread and finish it |
 | [rebase](skills/rebase/SKILL.md) | Rebase onto a fresh base and resolve conflicts |
 | [modernize](skills/modernize/SKILL.md) | Check an old PR still belongs, then bring it up to date |
-| [morning-prs](skills/morning-prs/SKILL.md) | Freshen my open PRs and say what needs me |
+| [chief-of-staff](skills/chief-of-staff/SKILL.md) | What is blocked on me: agent threads, my open PRs and reviews, as a brief or an hourly tick |
 | [dependency-prs](skills/dependency-prs/SKILL.md) | Triage and merge dependency bot PRs |
 | [grilling](skills/grilling/SKILL.md) | Stress-test a plan or decision |
 | [retro](skills/retro/SKILL.md) | Find improvements to the agent setup from a session or review |
@@ -41,3 +41,5 @@ Each skill in [`skills/`](skills/) is installed for Claude Code, Codex and, outs
 Some skills are adapted from other people's work under MIT: `babysit-pr`, `file-pr`, `full-send`, `full-stop`, `modernize` and `takeover` from Theo Browne; `grilling`, `retro` and `writing-for-agents` from Matt Pocock, plus parts of `file-pr`; `unslop` from Siqi Chen. Each one keeps its `LICENSE`. The rest are mine.
 
 To add a skill, create `skills/<name>/SKILL.md`, register it in the `skills` set in `config.nix`, and add a row above.
+
+`chief-of-staff` carries a script, [`cos.py`](skills/chief-of-staff/cos.py), as a small uv project in its folder. Nix puts it on PATH as `cos`, on a pinned Python, and ships the skill without the tests and lockfile. In that folder, check it with `uv run ruff check`, `uv run ruff format --check`, `uv run ty check` and `uv run pytest`.
