@@ -317,6 +317,13 @@ in
               icon = "mdi:power";
               command_topic = "hestia/ares/shutdown";
             }
+            {
+              name = "RGB off";
+              unique_id = "ares_rgb_off";
+              default_entity_id = "button.rgb_off_gaming_pc";
+              icon = "mdi:led-off";
+              command_topic = "hestia/ares/rgb-off";
+            }
           ];
 
       # Next bus distance changes every second while a bus is near.

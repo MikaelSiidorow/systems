@@ -114,8 +114,10 @@ sends ares a Wake-on-LAN packet. "Shut down gaming PC" publishes to
 `hestia/ares/shutdown`, and the service shuts Windows down over SSH with the
 `ares-shutdown-ssh-key` from `infra/secrets/ares.yaml`. On ares, that key's
 entry in `C:\ProgramData\ssh\administrators_authorized_keys` is pinned to
-`command="shutdown /s /t 0",restrict`, so it can do nothing else. Follow it
-with `journalctl -u ares-port`.
+`command="shutdown /s /t 0",restrict`, so it can do nothing else. "RGB off
+gaming PC" works the same way: `hestia/ares/rgb-off`, the
+`ares-rgb-off-ssh-key`, and an entry pinned to OpenRGB turning the GPU and
+board lighting off. Follow it with `journalctl -u ares-port`.
 
 ## Backups
 
