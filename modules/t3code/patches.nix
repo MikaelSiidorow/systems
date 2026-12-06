@@ -103,11 +103,6 @@ in
       replace = "t3pFnUntraced(function* (spawner, input) {";
     }
     {
-      why = "Name taskIds in the background-wait prompt; agents that skip the schema call t3_background_wait with taskId or nothing.";
-      find = "with its task ID before you end your turn";
-      replace = "with its task ID in \\`taskIds\\` (an array) before you end your turn";
-    }
-    {
       why = "Wake PR watches for new comments, not edits; review bots rewrite their summaries in place (pingdotgg/t3code#36046).";
       find = "const activeAt = (remark) => remark.editedAt ?? remark.createdAt;";
       replace = "const activeAt = (remark) => remark.createdAt;";
