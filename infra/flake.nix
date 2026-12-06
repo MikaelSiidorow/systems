@@ -8,7 +8,7 @@
     nixpkgs-unstable.url = "github:NixOS/nixpkgs/nixos-unstable";
 
     # Keep client and server together; Renovate updates both revision pins.
-    llm-agents.url = "github:numtide/llm-agents.nix/d029fc76ac85d2ac50c66975edbc2bda5a76f36c";
+    llm-agents.url = "github:numtide/llm-agents.nix/08b7e31f36a9e1edbbe03075e53bf384193cb41d";
 
     deploy-rs = {
       url = "github:serokell/deploy-rs";
