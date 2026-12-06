@@ -34,18 +34,19 @@ try {
   # A restore point first, and check it exists: Windows skips one silently
   # when another was made recently (power.dsc.yaml lifts that limit). Compare
   # sequence numbers, not counts: when the storage is full, a new point
-  # deletes the oldest.
-  function Newest { [uint32](Get-CimInstance -Namespace root/default -ClassName SystemRestore |
-    Measure-Object SequenceNumber -Maximum).Maximum }
+  # deletes the oldest. Get-CimInstance can't read this class (access
+  # denied); Get-ComputerRestorePoint can.
+  function Newest { [uint32](@(Get-ComputerRestorePoint) | Measure-Object SequenceNumber -Maximum).Maximum }
   $before = Newest
   $sr = Get-CimClass -Namespace root/default -ClassName SystemRestore
   $r = Invoke-CimMethod -CimClass $sr -MethodName CreateRestorePoint -Arguments @{
     Description = 'Before update.sh install'; RestorePointType = [uint32]12; EventType = [uint32]100
   }
-  if ($r.ReturnValue -ne 0 -or (Newest) -le $before) {
-    Say "No restore point was made (code $($r.ReturnValue)); not installing."; exit 1
+  $after = Newest
+  if ($r.ReturnValue -ne 0 -or $after -le $before) {
+    Say "No restore point was made (code $($r.ReturnValue), newest $before -> $after); not installing."; exit 1
   }
-  Say 'Restore point made.'
+  Say "Restore point $after made."
 
   foreach ($u in $wanted) { if (-not $u.EulaAccepted) { $u.AcceptEula() } }
   $dl = $session.CreateUpdateDownloader(); $dl.Updates = $wanted
