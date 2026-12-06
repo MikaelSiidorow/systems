@@ -42,7 +42,8 @@ try {
   $r = Invoke-CimMethod -CimClass $sr -MethodName CreateRestorePoint -Arguments @{
     Description = 'Before update.sh install'; RestorePointType = [uint32]12; EventType = [uint32]100
   }
-  $after = Newest
+  # The new point shows up a little after the call returns.
+  for ($i = 0; $i -lt 24 -and ($after = Newest) -le $before; $i++) { Start-Sleep 5 }
   if ($r.ReturnValue -ne 0 -or $after -le $before) {
     Say "No restore point was made (code $($r.ReturnValue), newest $before -> $after); not installing."; exit 1
   }
