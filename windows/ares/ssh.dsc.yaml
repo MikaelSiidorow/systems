@@ -56,7 +56,7 @@ properties:
             'ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIOHegJFqJw57FKfiH3wnYId7EwJA76JcuZvqmOFD+7Ot hestia->ares'
             'ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIBHSw1Hq0dCnEC2j78BqNKzP+hrn+MLppWELfHgVNCaG tpad'
             'command="shutdown /s /t 0",restrict ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIC9jJYnsTdohFawlV2N+8e/aMqOAqd6jcx7M3w+vh7Au hestia-ares-shutdown'
-            'command="start \"\" /wait \"C:\Program Files\OpenRGB\OpenRGB.exe\" --client 127.0.0.1:6742 -d 9070 -m Direct -c 000000 -d B650E -m Off",restrict ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAINzanb8wyk+yV8IOEC+67LRX+6nJ9VveM0da7Bg6MhJK hestia-ares-rgb-off'
+            'command="start \"\" /wait \"C:\Program Files\OpenRGB\OpenRGB.exe\" --client 127.0.0.1:6742 -d 9070 -m Direct -c 000000 & start \"\" /wait \"C:\Program Files\OpenRGB\OpenRGB.exe\" --client 127.0.0.1:6742 -d B650E -m Off",restrict ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAINzanb8wyk+yV8IOEC+67LRX+6nJ9VveM0da7Bg6MhJK hestia-ares-rgb-off'
           )
           if (-not (Test-Path $f)) { return $false }
           # sshd ignores the file unless only SYSTEM and Administrators can write
@@ -73,7 +73,7 @@ properties:
             'ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIOHegJFqJw57FKfiH3wnYId7EwJA76JcuZvqmOFD+7Ot hestia->ares'
             'ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIBHSw1Hq0dCnEC2j78BqNKzP+hrn+MLppWELfHgVNCaG tpad'
             'command="shutdown /s /t 0",restrict ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIC9jJYnsTdohFawlV2N+8e/aMqOAqd6jcx7M3w+vh7Au hestia-ares-shutdown'
-            'command="start \"\" /wait \"C:\Program Files\OpenRGB\OpenRGB.exe\" --client 127.0.0.1:6742 -d 9070 -m Direct -c 000000 -d B650E -m Off",restrict ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAINzanb8wyk+yV8IOEC+67LRX+6nJ9VveM0da7Bg6MhJK hestia-ares-rgb-off'
+            'command="start \"\" /wait \"C:\Program Files\OpenRGB\OpenRGB.exe\" --client 127.0.0.1:6742 -d 9070 -m Direct -c 000000 & start \"\" /wait \"C:\Program Files\OpenRGB\OpenRGB.exe\" --client 127.0.0.1:6742 -d B650E -m Off",restrict ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAINzanb8wyk+yV8IOEC+67LRX+6nJ9VveM0da7Bg6MhJK hestia-ares-rgb-off'
           )
           Set-Content $f $want -Encoding ascii
           $acl = New-Object Security.AccessControl.FileSecurity
