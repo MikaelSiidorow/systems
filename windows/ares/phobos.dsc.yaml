@@ -6,6 +6,23 @@
 properties:
   configurationVersion: 0.2.0
   resources:
+    # winutil's SvcHostSplitting raised this to 32 GB, above ares's RAM, so
+    # Windows packed the Host Network Service and ICS (WSL's NAT) into one
+    # svchost with User Manager. That svchost crashed daily, and WSL's switch
+    # port never came back, cutting phobos off the internet. Windows's
+    # default, 3.5 GB, gives each service its own process. Takes a reboot.
+    - resource: PSDscResources/Registry
+      id: svchostSplit
+      directives:
+        description: Services in separate svchost processes
+        securityContext: elevated
+      settings:
+        Key: HKEY_LOCAL_MACHINE\SYSTEM\CurrentControlSet\Control
+        ValueName: SvcHostSplitThresholdInKB
+        ValueType: DWord
+        ValueData:
+          - '3670016'
+        Force: true
     - resource: FileContentDsc/IniSettingsFile
       id: wslMemory
       directives:
