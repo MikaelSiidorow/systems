@@ -32,14 +32,17 @@ try {
   if ($Mode -eq 'list') { Say "$($wanted.Count) to install with: update.sh install"; exit 0 }
 
   # A restore point first, and check it exists: Windows skips one silently
-  # when another was made recently (power.dsc.yaml lifts that limit).
-  $before = @(Get-CimInstance -Namespace root/default -ClassName SystemRestore).Count
+  # when another was made recently (power.dsc.yaml lifts that limit). Compare
+  # sequence numbers, not counts: when the storage is full, a new point
+  # deletes the oldest.
+  function Newest { [uint32](Get-CimInstance -Namespace root/default -ClassName SystemRestore |
+    Measure-Object SequenceNumber -Maximum).Maximum }
+  $before = Newest
   $sr = Get-CimClass -Namespace root/default -ClassName SystemRestore
   $r = Invoke-CimMethod -CimClass $sr -MethodName CreateRestorePoint -Arguments @{
     Description = 'Before update.sh install'; RestorePointType = [uint32]12; EventType = [uint32]100
   }
-  $after = @(Get-CimInstance -Namespace root/default -ClassName SystemRestore).Count
-  if ($r.ReturnValue -ne 0 -or $after -le $before) {
+  if ($r.ReturnValue -ne 0 -or (Newest) -le $before) {
     Say "No restore point was made (code $($r.ReturnValue)); not installing."; exit 1
   }
   Say 'Restore point made.'
