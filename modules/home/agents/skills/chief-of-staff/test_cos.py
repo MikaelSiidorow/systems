@@ -1,0 +1,284 @@
+import json
+import subprocess
+from dataclasses import replace
+from datetime import UTC, datetime, timedelta
+from typing import TYPE_CHECKING, Any
+
+import pytest
+
+import cos
+
+if TYPE_CHECKING:
+    from collections.abc import Callable
+    from pathlib import Path
+
+NOW = datetime(2026, 1, 2, 12, 0, tzinfo=UTC)
+
+
+def at(hour: int) -> datetime:
+    return NOW.replace(hour=hour)
+
+
+def pr(**over: Any) -> cos.PullRequest:
+    base = cos.PullRequest(
+        number=1,
+        title="t",
+        url="u",
+        author="ann",
+        human=True,
+        draft=False,
+        additions=5,
+        deletions=2,
+        base="main",
+        head="head",
+        review_decision="REVIEW_REQUIRED",
+        requested=(),
+        requested_of_me=False,
+        reviewed=None,
+        reviews={},
+        pushed_at=at(11),
+        ready_at=at(7),
+        asked_at=None,
+        asked_me_at=None,
+    )
+    return replace(base, **over)
+
+
+def detail(
+    checks: str | None = "SUCCESS",
+    mergeable: str = "MERGEABLE",
+    merge_state: str = "CLEAN",
+    unresolved: int = 0,
+    gates: tuple[str, ...] = (),
+) -> cos.Detail:
+    failing = ("e2e",) if checks == "FAILURE" else ()
+    return cos.Detail(mergeable, merge_state, unresolved, cos.Checks(checks, failing, gates))
+
+
+class Fake:
+    """Stands in for GitHub: each commit's diff digest."""
+
+    def __init__(self, diffs: dict[str, str] | None = None) -> None:
+        self.diffs = diffs or {}
+
+    def diff(self, pr: cos.PullRequest, sha: str) -> str | None:  # noqa: ARG002
+        return self.diffs.get(sha)
+
+
+def context(old: dict[str, cos.Seen] | None = None, **fake: Any) -> cos.Context:
+    return cos.Context(me="me", old=old or {}, live=Fake(**fake), now=NOW)
+
+
+def review(p: cos.PullRequest, **fake: Any) -> tuple[cos.Seen, cos.ReviewRow] | None:
+    return cos.review_item(p, context(**fake))
+
+
+def found(p: cos.PullRequest, **fake: Any) -> tuple[cos.Seen, cos.ReviewRow]:
+    item = review(p, **fake)
+    assert item
+    return item
+
+
+def group(p: cos.PullRequest, d: cos.Detail, was: cos.Seen | None = None) -> tuple[str, list[str]]:
+    seen, _ = cos.mine_item(p, d, was, NOW)
+    return seen["group"], seen["reasons"]
+
+
+def run_events(
+    old: dict[str, cos.Seen], prs: list[cos.PullRequest], details: dict[int, cos.Detail]
+) -> tuple[dict[str, cos.Seen], list[cos.Row]]:
+    items, rows = cos.build(prs, details, (), context(old))
+    return items, cos.events(old, items, rows)
+
+
+def changed(name: str, patch: str = "", sha: str = "", src: str = "") -> dict[str, str]:
+    entry = {"filename": name, "status": "renamed" if src else "modified", "previous_filename": src}
+    return entry | ({"patch": patch} if patch else {}) | ({"sha": sha} if sha else {})
+
+
+def test_diff_identity() -> None:
+    moved = cos.diff_identity(
+        [changed("a.py", "@@ -1,2 +1,3 @@ def f():\n a = 1\n-c = 3\n+c = 30")]
+    )
+    # The patch moved, and upstream changed a context line: still the same diff.
+    rebased = cos.diff_identity(
+        [changed("a.py", "@@ -9,2 +9,3 @@ def g():\n a = 2\n-c = 3\n+c = 30")]
+    )
+    assert moved == rebased
+    assert moved != cos.diff_identity(
+        [changed("a.py", "@@ -1,2 +1,3 @@ def f():\n a = 1\n-c = 3\n+c = 4")]
+    )
+    image = cos.diff_identity([changed("logo.png", sha="b1")])
+    assert image
+    assert image != cos.diff_identity([changed("logo.png", sha="b2")])
+    assert cos.diff_identity([changed("logo.png")]) is None
+    renamed = cos.diff_identity([changed("c", sha="b1", src="a")])
+    assert renamed != cos.diff_identity([changed("c", sha="b1", src="b")])
+    assert cos.diff_identity([changed(f"{n}.py", "+x") for n in range(cos.COMPARE_LIMIT)]) is None
+
+
+def test_requested_and_updated() -> None:
+    asked = pr(requested_of_me=True, asked_me_at=at(9), reviewed="old")
+    seen, row = found(asked, diffs={"old": "d1", "head": "d2"})
+    assert (row["why"], row["wait"]) == ("requested", "3h")
+
+    def fp(p: cos.PullRequest, **diffs: str) -> str:
+        return found(p, diffs={"old": "d1", **diffs})[0]["fp"]
+
+    # News again: a new request, or a push that changes the diff; a merge from main is not.
+    assert fp(replace(asked, asked_me_at=at(10)), head="d2") != seen["fp"]
+    assert fp(replace(asked, head="new"), new="d3") != seen["fp"]
+    assert fp(replace(asked, head="merged"), merged="d2") == seen["fp"]
+    # Since my review: my own approval, or a head that moved without the diff, is no update.
+    assert review(pr(reviewed="head")) is None
+    assert review(pr(reviewed="old"), diffs={"old": "d1", "head": "d1"}) is None
+    updated = found(pr(reviewed="old"), diffs={"old": "d1", "head": "d2"})
+    assert updated[1]["why"] == "updated since your review"
+    assert found(pr(reviewed="gone"), diffs={"head": "d2"})[0]["fp"] == "updated:gone:d2"
+
+
+def test_awaiting_review() -> None:
+    seen, row = found(pr())
+    assert (row["why"], row["wait"], seen["fp"]) == ("awaiting review", "5h", "awaiting")
+    assert review(pr(draft=True)) is None
+    assert review(pr(human=False)) is None
+    assert review(pr(review_decision="APPROVED")) is None
+    assert review(pr(review_decision="CHANGES_REQUESTED")) is None
+    # A repo that requires no review: any standing verdict settles it.
+    assert review(pr(review_decision=None))
+    assert review(pr(review_decision=None, reviews={"bob": "APPROVED"})) is None
+
+
+def test_check_verdict(monkeypatch: pytest.MonkeyPatch) -> None:
+    def rows(*found: tuple[str, str, str, str]) -> None:
+        keys = ("name", "bucket", "state", "workflow")
+        out = json.dumps([dict(zip(keys, r, strict=True)) for r in found])
+        done = subprocess.CompletedProcess([], 8, out, "")
+        monkeypatch.setattr(cos.subprocess, "run", lambda *_, **__: done)
+
+    gates = [
+        ("Claude Approvals", "fail", "ACTION_REQUIRED", ""),
+        ("team-approval", "pending", "PENDING", ""),
+        ("deploy", "pending", "WAITING", "Deploy"),
+    ]
+    waiting = ("Claude Approvals", "deploy", "team-approval")
+    rows(*gates, ("test", "pass", "SUCCESS", "CI"), ("lint", "skipping", "SKIPPED", "CI"))
+    assert cos.check_verdict("o/n", 1, "FAILURE") == cos.Checks("SUCCESS", (), waiting)
+    rows(*gates, ("test", "pending", "IN_PROGRESS", "CI"), ("queued", "pending", "PENDING", "CI"))
+    assert cos.check_verdict("o/n", 1, "PENDING").state == "PENDING"
+    rows(*gates, ("lint", "fail", "FAILURE", "CI"), ("e2e", "cancel", "CANCELLED", "CI"))
+    assert cos.check_verdict("o/n", 1, "FAILURE") == cos.Checks("FAILURE", ("e2e", "lint"), waiting)
+    assert cos.check_verdict("o/n", 1, "SUCCESS") == cos.Checks("SUCCESS")
+
+
+def test_groups() -> None:
+    assert group(pr(review_decision="APPROVED"), detail()) == ("ready", [])
+    assert group(pr(review_decision=None), detail(None)) == ("ready", [])
+    assert group(pr(review_decision=None, requested=("bob",)), detail())[0] == "waiting"
+    assert group(pr(review_decision="APPROVED"), detail("PENDING"))[0] == "waiting"
+    assert group(pr(review_decision="APPROVED"), detail(gates=("Snapshots",)))[0] == "waiting"
+    red = detail("FAILURE", "CONFLICTING", unresolved=2)
+    reasons = ["conflicts", "checks failing", "changes requested", "unresolved threads"]
+    assert group(pr(review_decision="CHANGES_REQUESTED"), red) == ("attention", reasons)
+    objection = pr(review_decision=None, reviews={"bob": "CHANGES_REQUESTED"})
+    assert group(objection, detail()) == ("attention", ["changes requested"])
+    # A draft waits on its agent while CI runs or fails, then on me.
+    assert group(pr(draft=True), detail("PENDING")) == ("wip", ["draft"])
+    assert group(pr(draft=True), detail("FAILURE")) == ("wip", ["draft"])
+    done = ("attention", ["draft looks done"])
+    assert group(pr(draft=True), detail(gates=("team-approval",))) == done
+    assert group(pr(draft=True), detail(mergeable="CONFLICTING")) == (
+        "attention",
+        ["draft", "conflicts"],
+    )
+    # GitHub answers UNKNOWN while it recomputes: the last answer stands.
+    was, _ = cos.mine_item(pr(), detail(mergeable="CONFLICTING"), None, NOW)
+    assert group(pr(), detail(mergeable="UNKNOWN"), was) == ("attention", ["conflicts"])
+
+
+def test_a_review_is_news_once() -> None:
+    wanted = [pr(requested_of_me=True)]
+    items, first = run_events({}, wanted, {})
+    assert (len(first), run_events(items, wanted, {})[1]) == (1, [])
+
+
+def test_news_on_my_pr() -> None:
+    mine = [pr(author="me")]
+    assert run_events({}, mine, {1: detail()})[1] == []  # new, but only waiting
+    assert len(run_events({}, mine, {1: detail("FAILURE")})[1]) == 1
+    waiting, _ = run_events({}, mine, {1: detail()})
+    assert run_events(waiting, mine, {1: detail(merge_state="BEHIND")})[1] == []
+    approved = [pr(author="me", review_decision="APPROVED", reviews={"bob": "APPROVED"})]
+    ready, out = run_events(waiting, approved, {1: detail()})
+    assert out[0]["kind"] == "mine"
+    assert (out[0]["was"]["group"], out[0]["new_reviews"]) == ("waiting", ["bob: APPROVED"])
+    assert "bob" not in json.dumps(ready)
+    assert len(run_events(ready, approved, {1: detail(merge_state="BEHIND")})[1]) == 1
+    red = cos.Detail("MERGEABLE", "CLEAN", 1, cos.Checks("FAILURE", ("lint",)))
+    flagged, _ = run_events({}, mine, {1: red})
+    assert len(run_events(flagged, mine, {1: replace(red, unresolved=2)})[1]) == 1
+    redder = replace(red, checks=cos.Checks("FAILURE", ("lint", "tests")))
+    assert len(run_events(flagged, mine, {1: redder})[1]) == 1
+    draft = [pr(author="me", draft=True)]
+    building, _ = run_events({}, draft, {1: detail("PENDING")})
+    assert run_events(building, draft, {1: detail("FAILURE")})[1] == []
+
+
+def snapshot(run: str, items: dict[str, cos.Seen] | None = None) -> cos.Snapshot:
+    return {"run": run, "at": cos.iso(NOW), "items": items or {}}
+
+
+def test_ack_and_gaps() -> None:
+    state: cos.State = {}
+    first = cos.begin("o/n", state, NOW)
+    assert first.get("first_run")
+    state["pending"] = snapshot(first["run"])
+    cos.ack(state, first["run"])
+    assert (state.get("last_ok"), state.get("missed")) == ("2026-01-02T12:00:00Z", 0)
+    # A scan's snapshot goes stale once a newer scan starts, even one that fails.
+    tick = cos.begin("o/n", state, NOW)
+    state["pending"] = snapshot(tick["run"])
+    cos.begin("o/n", state, NOW + timedelta(hours=1))
+    with pytest.raises(SystemExit):
+        cos.ack(state, tick["run"])
+    report = cos.begin("o/n", state, NOW + timedelta(hours=2))
+    assert report.get("gap") == {"last_ok": "2026-01-02T12:00:00Z", "runs_not_acked": 2}
+    assert report["silent"] == {"after": "2026-01-02T11:15:00Z", "before": "2026-01-02T13:15:00Z"}
+
+
+def test_dismissal_expires() -> None:
+    items, _ = run_events({}, [pr(number=7, requested_of_me=True)], {})
+    state: cos.State = {"baseline": snapshot("base", items)}
+    cos.dismiss(state, 7, 2, "not mine", NOW)
+    assert state.get("baseline") == snapshot("base")  # news again once it ends
+    assert "7" in cos.live_dismissals(state, NOW + timedelta(days=1))
+    assert cos.live_dismissals(state, NOW + timedelta(days=3)) == {}
+
+
+def fake_scan(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path, meanwhile: Callable[[cos.State], object]
+) -> tuple[Path, cos.Report]:
+    """Scan one requested PR, calling `meanwhile(state)` while it fetches."""
+    path = tmp_path / "state.json"
+
+    def fetch_prs(*_: object) -> list[cos.PullRequest]:
+        with cos.locked(path) as state:
+            meanwhile(state)
+        return [pr(requested_of_me=True)]
+
+    monkeypatch.setattr(cos, "gh", lambda *_: "me\n")
+    monkeypatch.setattr(cos, "fetch_prs", fetch_prs)
+    return path, cos.scan("o/n", path, NOW, show_all=True)
+
+
+def test_dismiss_during_a_scan(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
+    path, report = fake_scan(monkeypatch, tmp_path, lambda state: cos.dismiss(state, 1, 1, "", NOW))
+    assert (report.get("reviews"), list(report.get("dismissed", {}))) == ([], ["1"])
+    with cos.locked(path) as state:
+        assert state.get("pending") == snapshot(report["run"])
+
+
+def test_a_newer_scan_supersedes(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
+    path, report = fake_scan(monkeypatch, tmp_path, lambda state: cos.begin("o/n", state, NOW))
+    with cos.locked(path) as state:
+        assert (state.get("latest") != report["run"], state.get("pending")) == (True, None)
