@@ -255,7 +255,7 @@ def graphql(query: str, **variables: str | None) -> dict[str, Any]:
     return data
 
 
-def parse_pr(node: dict[str, Any], me: str, default: str) -> PullRequest:
+def parse_pr(node: dict[str, Any], me: str, default: str | None) -> PullRequest:
     def is_me(reviewer: dict[str, str] | None) -> bool:
         return (reviewer or {}).get("login") == me
 
@@ -302,7 +302,7 @@ def fetch_prs(repo: str, me: str) -> list[PullRequest]:
     cursor: str | None = None
     while True:
         found = graphql(PRS, owner=owner, name=name, me=me, cursor=cursor)
-        default = found["repository"]["defaultBranchRef"]["name"]
+        default = (found["repository"]["defaultBranchRef"] or {}).get("name")  # None when empty
         page = found["repository"]["pullRequests"]
         prs += [parse_pr(node, me, default) for node in page["nodes"]]
         if not page["pageInfo"]["hasNextPage"]:
