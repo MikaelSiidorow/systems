@@ -40,11 +40,12 @@ REVIEWER = "requestedReviewer { ... on User { login } ... on Team { slug } }"
 PRS = """
 query($owner: String!, $name: String!, $me: String!, $cursor: String) {
   repository(owner: $owner, name: $name) {
+    defaultBranchRef { name }
     pullRequests(states: OPEN, first: 30, after: $cursor) {
       pageInfo { hasNextPage endCursor }
       nodes {
         number title url isDraft createdAt additions deletions
-        baseRefOid headRefOid reviewDecision
+        baseRefName baseRefOid headRefOid reviewDecision
         baseRef { target { oid } }
         author { kind: __typename login }
         reviewRequests(first: 100) { nodes { REVIEWER } }
@@ -93,9 +94,11 @@ class PullRequest:
     additions: int
     deletions: int
     base: str  # the base branch's tip now
+    stacked: bool  # based on another PR's branch, not the default one
     head: str
     review_decision: str | None
     requested: tuple[str, ...]  # logins and team slugs asked to review right now
+    teams: tuple[str, ...]  # the team slugs among them
     requested_of_me: bool
     reviewed: str | None  # the commit my last review was on
     reviews: dict[str, str]  # each human reviewer's standing verdict
@@ -221,6 +224,8 @@ class Lookup(Protocol):
 
     def diff(self, pr: PullRequest, sha: str) -> str | None: ...
 
+    def in_team(self, team: str) -> bool: ...
+
 
 @dataclass(frozen=True)
 class Context:
@@ -250,7 +255,7 @@ def graphql(query: str, **variables: str | None) -> dict[str, Any]:
     return data
 
 
-def parse_pr(node: dict[str, Any], me: str) -> PullRequest:
+def parse_pr(node: dict[str, Any], me: str, default: str) -> PullRequest:
     def is_me(reviewer: dict[str, str] | None) -> bool:
         return (reviewer or {}).get("login") == me
 
@@ -270,9 +275,11 @@ def parse_pr(node: dict[str, Any], me: str) -> PullRequest:
         additions=node["additions"],
         deletions=node["deletions"],
         base=node["baseRef"]["target"]["oid"] if node["baseRef"] else node["baseRefOid"],
+        stacked=node["baseRefName"] != default,
         head=node["headRefOid"],
         review_decision=node["reviewDecision"],
         requested=tuple(name for r in requests if (name := r.get("login") or r.get("slug"))),
+        teams=tuple(r["slug"] for r in requests if "slug" in r),
         requested_of_me=any(is_me(r) for r in requests),
         reviewed=(mine[0]["commit"] or {}).get("oid") if mine else None,
         reviews={
@@ -295,8 +302,9 @@ def fetch_prs(repo: str, me: str) -> list[PullRequest]:
     cursor: str | None = None
     while True:
         found = graphql(PRS, owner=owner, name=name, me=me, cursor=cursor)
+        default = found["repository"]["defaultBranchRef"]["name"]
         page = found["repository"]["pullRequests"]
-        prs += [parse_pr(node, me) for node in page["nodes"]]
+        prs += [parse_pr(node, me, default) for node in page["nodes"]]
         if not page["pageInfo"]["hasNextPage"]:
             return prs
         cursor = page["pageInfo"]["endCursor"]
@@ -404,8 +412,10 @@ def diff_identity(files: list[dict[str, Any]]) -> str | None:
 class Live:
     """The real `Lookup`."""
 
-    def __init__(self, repo: str) -> None:
+    def __init__(self, repo: str, me: str) -> None:
         self.repo = repo
+        self.me = me
+        self.teams: dict[str, bool] = {}
 
     def diff(self, pr: PullRequest, sha: str) -> str | None:
         """Digest the PR's own diff at `sha`, or None if it cannot be known.
@@ -418,6 +428,22 @@ class Live:
         except GhError:
             return None  # as when a force-push took the commit away
         return diff_identity(compared["files"])
+
+    def in_team(self, team: str) -> bool:
+        """Say whether I am in the repo owner's team, asking GitHub once per scan.
+
+        An answer it withholds (a 403 without `read:org`) counts as no.
+        """
+        if team not in self.teams:
+            owner = self.repo.split("/")[0]
+            try:
+                state = gh(
+                    "api", f"orgs/{owner}/teams/{team}/memberships/{self.me}", "-q", ".state"
+                )
+            except GhError:
+                state = ""
+            self.teams[team] = state.strip() == "active"
+        return self.teams[team]
 
 
 def when(stamp: str) -> datetime:
@@ -443,6 +469,12 @@ def awaits_review(pr: PullRequest) -> bool:
     if pr.review_decision is None:  # the repo requires no review: any verdict counts
         return not pr.reviews
     return pr.review_decision == "REVIEW_REQUIRED"
+
+
+def asked_others(pr: PullRequest, ctx: Context) -> bool:
+    """Say whether someone else is asked to review: a person, or a team I am not in."""
+    users = [name for name in pr.requested if name not in pr.teams]
+    return any(name != ctx.me for name in users) or not all(map(ctx.live.in_team, pr.teams))
 
 
 def changed_since_review(pr: PullRequest, ctx: Context) -> str | None:
@@ -474,7 +506,8 @@ def review_item(pr: PullRequest, ctx: Context) -> tuple[Seen, ReviewRow] | None:
             return None
         fp = f"updated:{pr.reviewed}:{changed}"
         why, since = "updated since your review", pr.pushed_at
-    elif pr.human and awaits_review(pr):
+    elif pr.human and not pr.stacked and awaits_review(pr) and not asked_others(pr, ctx):
+        # A stack is reviewed as one, so it shows once, through its bottom PR.
         why, fp, since = "awaiting review", "awaiting", pr.ready_at
     else:
         return None
@@ -724,7 +757,7 @@ def scan(repo: str, path: Path, now: datetime, *, show_all: bool) -> Report:
     me = gh("api", "user", "-q", ".login").strip()
     prs = fetch_prs(repo, me)
     details = fetch_details(repo, [pr.number for pr in prs if pr.author == me])
-    ctx = Context(me=me, old=old["items"] if old else {}, live=Live(repo), now=now)
+    ctx = Context(me=me, old=old["items"] if old else {}, live=Live(repo, me), now=now)
     items, rows = build(prs, details, dismissed, ctx)
     with locked(path) as state:
         dismissed = live_dismissals(state, now)  # with any made while this scan fetched
