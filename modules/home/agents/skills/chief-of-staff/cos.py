@@ -86,7 +86,7 @@ query($owner: String!, $name: String!) {
     pullRequest(number: NUMBER) {
       reviewThreads(first: 100) {
         totalCount
-        nodes { path comments(first: 100) { nodes { author { login } createdAt } } }
+        nodes { path comments(first: 100) { totalCount nodes { author { login } createdAt } } }
       }
     }
   }
@@ -486,7 +486,8 @@ class Live:
         except GhError:
             return None
         page = found["repository"]["pullRequest"]["reviewThreads"]
-        if page["totalCount"] > len(page["nodes"]):
+        pages = [page, *(t["comments"] for t in page["nodes"])]
+        if any(p["totalCount"] > len(p["nodes"]) for p in pages):
             return None
         return [
             Thread(
@@ -564,10 +565,11 @@ def changed_since_review(pr: PullRequest, ctx: Context) -> str | None:
 def unit(path: str) -> str:
     """Name the unit a file belongs to, so a test goes with its file.
 
-    `a/b.ts`, `a/b.test.ts`, `a/b_test.go` and `a/test_b.py` are all `a/b`.
+    `a/b.ts`, `a/b.test.ts`, `a/b_test.go` and `a/test_b.py` are all `a/b`;
+    `a/b.server.ts` stays `a/b.server`.
     """
     folder, _, name = path.rpartition("/")
-    return f"{folder}/{name.split('.')[0].removesuffix('_test').removeprefix('test_')}"
+    return f"{folder}/{re.sub(r'^test_|(?:[._]test|\.spec)$', '', name.rsplit('.', 1)[0])}"
 
 
 def suggestions_applied(pr: PullRequest, ctx: Context) -> bool:

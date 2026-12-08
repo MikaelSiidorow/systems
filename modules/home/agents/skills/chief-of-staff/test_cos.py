@@ -187,6 +187,23 @@ def test_suggestions_applied() -> None:
     assert why(threads=(cos.Thread("src/a.ts", (("ann", at(10)),)),)) == updated
 
 
+def test_review_threads(monkeypatch: pytest.MonkeyPatch) -> None:
+    def thread(comments: int) -> dict[str, Any]:
+        first = {"author": None, "createdAt": "2026-01-02T10:00:00Z"}
+        return {"path": "src/a.ts", "comments": {"totalCount": comments, "nodes": [first]}}
+
+    def answer(*threads: dict[str, Any]) -> None:
+        page = {"totalCount": len(threads), "nodes": list(threads)}
+        found = {"repository": {"pullRequest": {"reviewThreads": page}}}
+        monkeypatch.setattr(cos, "graphql", lambda *_, **__: found)
+
+    live = cos.Live("acme/app", "me")
+    answer(thread(1))
+    assert live.threads(pr()) == [cos.Thread("src/a.ts", (("ghost", at(10)),))]
+    answer(thread(101))  # comments past the first page: unknown
+    assert live.threads(pr()) is None
+
+
 def test_unit() -> None:
     names = [
         "src/a.ts",
@@ -197,6 +214,9 @@ def test_unit() -> None:
         "t/test_a.py",
     ]
     assert [cos.unit(n) for n in names] == ["src/a", "src/a", "src/a", "pkg/a", "pkg/a", "t/a"]
+    # Only the extension and a test marker go: a server file is not its client.
+    assert cos.unit("src/a.server.ts") != cos.unit("src/a.client.ts")
+    assert cos.unit("src/a.server.test.ts") == cos.unit("src/a.server.ts")
 
 
 def test_awaiting_review() -> None:
