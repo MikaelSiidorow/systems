@@ -562,14 +562,16 @@ def changed_since_review(pr: PullRequest, ctx: Context) -> str | None:
     return after or pr.head
 
 
-def unit(path: str) -> str:
-    """Name the unit a file belongs to, so a test goes with its file.
+def tested(path: str) -> str:
+    """Name the file a test tests, or return the path when it is no test.
 
-    `a/b.ts`, `a/b.test.ts`, `a/b_test.go` and `a/test_b.py` are all `a/b`;
-    `a/b.server.ts` stays `a/b.server`.
+    `a/b.test.ts`, `a/b.spec.ts`, `a/b_test.go` and `a/test_b.py` test `a/b.ts`,
+    `a/b.go` and `a/b.py`; `a/b.css` is just itself.
     """
-    folder, _, name = path.rpartition("/")
-    return f"{folder}/{re.sub(r'^test_|(?:[._]test|\.spec)$', '', name.rsplit('.', 1)[0] or name)}"
+    head, sep, name = path.rpartition("/")
+    stem, dot, ext = name.rpartition(".")
+    source = re.sub(r"^test_|(?:[._]test|\.spec)$", "", stem)
+    return f"{head}{sep}{source}{dot}{ext}" if stem and source != stem else path
 
 
 def suggestions_applied(pr: PullRequest, ctx: Context) -> bool:
@@ -594,7 +596,8 @@ def suggestions_applied(pr: PullRequest, ctx: Context) -> bool:
     if not all(any(who == pr.author and at > since for who, at in t.comments) for t in active):
         return False
     changed = {n for n in before.keys() | after.keys() if before.get(n) != after.get(n)}
-    return {unit(n) for n in changed} <= {unit(t.path) for t in active}
+    paths = {t.path for t in active}
+    return all(n in paths or tested(n) in paths for n in changed)
 
 
 def review_item(pr: PullRequest, ctx: Context) -> tuple[Seen, ReviewRow] | None:

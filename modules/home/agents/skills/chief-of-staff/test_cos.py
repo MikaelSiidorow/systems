@@ -181,6 +181,7 @@ def test_suggestions_applied() -> None:
     assert why(replace(approved, requested_of_me=True, asked_me_at=at(11))) == "requested"
     # A file no thread is on, news left unanswered, or threads unknown.
     assert why(files=files | {"head": files["head"] | {"src/b.ts": "b2"}}) == updated
+    assert why(files=files | {"head": files["head"] | {"src/a.css": "c1"}}) == updated
     assert why(threads=(*threads, cos.Thread("src/a.ts", (("claude", at(11)),)))) == updated
     assert why(threads=None) == updated
     # The author's own thread answers nothing.
@@ -204,20 +205,18 @@ def test_review_threads(monkeypatch: pytest.MonkeyPatch) -> None:
     assert live.threads(pr()) is None
 
 
-def test_unit() -> None:
-    names = [
+def test_tested() -> None:
+    tests = ["src/a.test.ts", "src/a.spec.ts", "pkg/a_test.go", "t/test_a.py", "a.server.test.ts"]
+    assert [cos.tested(n) for n in tests] == [
         "src/a.ts",
-        "src/a.test.ts",
-        "src/a.spec.ts",
+        "src/a.ts",
         "pkg/a.go",
-        "pkg/a_test.go",
-        "t/test_a.py",
+        "t/a.py",
+        "a.server.ts",
     ]
-    assert [cos.unit(n) for n in names] == ["src/a", "src/a", "src/a", "pkg/a", "pkg/a", "t/a"]
-    # Only the extension and a test marker go: a server file is not its client.
-    assert cos.unit("src/a.server.ts") != cos.unit("src/a.client.ts")
-    assert cos.unit("src/a.server.test.ts") == cos.unit("src/a.server.ts")
-    assert cos.unit(".gitignore") != cos.unit(".gitattributes")
+    # Anything else is just itself, so a sibling never rides on its component's thread.
+    for n in ["src/a.css", "src/a.server.ts", ".gitignore", "Makefile"]:
+        assert cos.tested(n) == n
 
 
 def test_awaiting_review() -> None:
