@@ -37,6 +37,7 @@ def pr(**over: Any) -> cos.PullRequest:
         teams=(),
         requested_of_me=False,
         reviewed=None,
+        reviewed_at=None,
         reviews={},
         pushed_at=at(11),
         ready_at=at(7),
@@ -58,14 +59,28 @@ def detail(
 
 
 class Fake:
-    """Stands in for GitHub: each commit's diff digest, and the teams I am in."""
+    """Stands in for GitHub: each commit's diff, the PR's review threads, the teams I am in."""
 
-    def __init__(self, diffs: dict[str, str] | None = None, teams: tuple[str, ...] = ()) -> None:
+    def __init__(
+        self,
+        diffs: dict[str, str] | None = None,
+        teams: tuple[str, ...] = (),
+        files: dict[str, dict[str, str]] | None = None,
+        threads: tuple[cos.Thread, ...] | None = (),
+    ) -> None:
         self.diffs = diffs or {}
         self.teams = teams
+        self.file_digests = files or {}
+        self.review_threads = threads
 
     def diff(self, pr: cos.PullRequest, sha: str) -> str | None:  # noqa: ARG002
         return self.diffs.get(sha)
+
+    def files(self, pr: cos.PullRequest, sha: str) -> dict[str, str] | None:  # noqa: ARG002
+        return self.file_digests.get(sha)
+
+    def threads(self, pr: cos.PullRequest) -> list[cos.Thread] | None:  # noqa: ARG002
+        return None if self.review_threads is None else list(self.review_threads)
 
     def in_team(self, team: str) -> bool:
         return team in self.teams
@@ -141,6 +156,67 @@ def test_requested_and_updated() -> None:
     updated = found(pr(reviewed="old"), diffs={"old": "d1", "head": "d2"})
     assert updated[1]["why"] == "updated since your review"
     assert found(pr(reviewed="gone"), diffs={"head": "d2"})[0]["fp"] == "updated:gone:d2"
+
+
+def test_suggestions_applied() -> None:
+    # I approved at 9:00. The author answered my thread and a bot's, and changed
+    # only the file they are on and its test: the PR waits on its author.
+    approved = pr(reviewed="old", reviewed_at=at(9), reviews={"me": "APPROVED"})
+    threads = (
+        cos.Thread("src/a.ts", (("me", at(8)), ("ann", at(10)))),
+        cos.Thread("src/a.ts", (("claude", at(7)), ("ann", at(10)))),
+    )
+    files = {
+        "old": {"src/a.ts": "a1", "src/b.ts": "b1"},
+        "head": {"src/a.ts": "a2", "src/a.test.ts": "t1", "src/b.ts": "b1"},
+    }
+    applied = {"diffs": {"old": "d1", "head": "d2"}, "files": files, "threads": threads}
+    assert review(approved, **applied) is None
+
+    def why(p: cos.PullRequest = approved, **over: Any) -> str:
+        return found(p, **applied | over)[1]["why"]
+
+    updated = "updated since your review"
+    assert why(replace(approved, reviews={"me": "CHANGES_REQUESTED"})) == updated
+    assert why(replace(approved, requested_of_me=True, asked_me_at=at(11))) == "requested"
+    # A file no thread is on, news left unanswered, or threads unknown.
+    assert why(files=files | {"head": files["head"] | {"src/b.ts": "b2"}}) == updated
+    assert why(files=files | {"head": files["head"] | {"src/a.css": "c1"}}) == updated
+    assert why(threads=(*threads, cos.Thread("src/a.ts", (("claude", at(11)),)))) == updated
+    assert why(threads=None) == updated
+    # The author's own thread answers nothing.
+    assert why(threads=(cos.Thread("src/a.ts", (("ann", at(10)),)),)) == updated
+
+
+def test_review_threads(monkeypatch: pytest.MonkeyPatch) -> None:
+    def thread(comments: int) -> dict[str, Any]:
+        first = {"author": None, "createdAt": "2026-01-02T10:00:00Z"}
+        return {"path": "src/a.ts", "comments": {"totalCount": comments, "nodes": [first]}}
+
+    def answer(*threads: dict[str, Any]) -> None:
+        page = {"totalCount": len(threads), "nodes": list(threads)}
+        found = {"repository": {"pullRequest": {"reviewThreads": page}}}
+        monkeypatch.setattr(cos, "graphql", lambda *_, **__: found)
+
+    live = cos.Live("acme/app", "me")
+    answer(thread(1))
+    assert live.threads(pr()) == [cos.Thread("src/a.ts", (("ghost", at(10)),))]
+    answer(thread(101))  # comments past the first page: unknown
+    assert live.threads(pr()) is None
+
+
+def test_tested() -> None:
+    tests = ["src/a.test.ts", "src/a.spec.ts", "pkg/a_test.go", "t/test_a.py", "a.server.test.ts"]
+    assert [cos.tested(n) for n in tests] == [
+        "src/a.ts",
+        "src/a.ts",
+        "pkg/a.go",
+        "t/a.py",
+        "a.server.ts",
+    ]
+    # Anything else is just itself, so a sibling never rides on its component's thread.
+    for n in ["src/a.css", "src/a.server.ts", ".gitignore", "Makefile"]:
+        assert cos.tested(n) == n
 
 
 def test_awaiting_review() -> None:

@@ -50,7 +50,7 @@ query($owner: String!, $name: String!, $me: String!, $cursor: String) {
         reviewRequests(first: 100) { nodes { REVIEWER } }
         mine: reviews(author: $me, last: 1,
             states: [APPROVED, CHANGES_REQUESTED, COMMENTED, DISMISSED]) {
-          nodes { commit { oid } }
+          nodes { submittedAt commit { oid } }
         }
         latestOpinionatedReviews(first: 100) {
           nodes { state author { kind: __typename login } }
@@ -79,6 +79,20 @@ MINE = """
     }
 """
 
+# Asked only for a PR I approved that changed since: did it just answer review threads?
+THREADS = """
+query($owner: String!, $name: String!) {
+  repository(owner: $owner, name: $name) {
+    pullRequest(number: NUMBER) {
+      reviewThreads(first: 100) {
+        totalCount
+        nodes { path comments(first: 100) { totalCount nodes { author { login } createdAt } } }
+      }
+    }
+  }
+}
+"""
+
 
 @dataclass(frozen=True)
 class PullRequest:
@@ -100,6 +114,7 @@ class PullRequest:
     teams: tuple[str, ...]  # the team slugs among them
     requested_of_me: bool
     reviewed: str | None  # the commit my last review was on
+    reviewed_at: datetime | None
     reviews: dict[str, str]  # each human reviewer's standing verdict
     pushed_at: datetime
     ready_at: datetime
@@ -112,6 +127,12 @@ class Checks:
     state: str | None  # None when the PR has no checks
     failing: tuple[str, ...] = ()
     gates: tuple[str, ...] = ()  # checks waiting on a person, not on CI
+
+
+@dataclass(frozen=True)
+class Thread:
+    path: str
+    comments: tuple[tuple[str, datetime], ...]  # (author, when), oldest first
 
 
 @dataclass(frozen=True)
@@ -223,6 +244,10 @@ class Lookup(Protocol):
 
     def diff(self, pr: PullRequest, sha: str) -> str | None: ...
 
+    def files(self, pr: PullRequest, sha: str) -> dict[str, str] | None: ...
+
+    def threads(self, pr: PullRequest) -> list[Thread] | None: ...
+
     def in_team(self, team: str) -> bool: ...
 
 
@@ -281,6 +306,7 @@ def parse_pr(node: dict[str, Any], me: str, heads: Collection[str]) -> PullReque
         teams=tuple(r["slug"] for r in requests if "slug" in r),
         requested_of_me=any(is_me(r) for r in requests),
         reviewed=(mine[0]["commit"] or {}).get("oid") if mine else None,
+        reviewed_at=when(mine[0]["submittedAt"]) if mine else None,
         reviews={
             r["author"]["login"]: r["state"]
             for r in node["latestOpinionatedReviews"]["nodes"]
@@ -387,8 +413,8 @@ def digest(*parts: object) -> str:
     return hashlib.sha256(json.dumps(parts).encode()).hexdigest()[:16]
 
 
-def diff_identity(files: list[dict[str, Any]]) -> str | None:
-    """Digest a PR's own diff, or None when the API did not return all of it.
+def file_entries(files: list[dict[str, Any]]) -> dict[str, tuple[str, str, str, str]] | None:
+    """Key each file of a PR's own diff by name, or None when the API did not return all of it.
 
     Only added and removed lines count, so a patch that moved, or whose context
     lines changed upstream, compares equal. A file with no patch (binary, or too
@@ -396,7 +422,7 @@ def diff_identity(files: list[dict[str, Any]]) -> str | None:
     """
     if len(files) >= COMPARE_LIMIT:
         return None
-    entries: list[tuple[str, str, str, str]] = []
+    entries: dict[str, tuple[str, str, str, str]] = {}
     for f in files:
         if "patch" in f:
             lines = f["patch"].splitlines()
@@ -405,8 +431,19 @@ def diff_identity(files: list[dict[str, Any]]) -> str | None:
             content = f["sha"]
         else:
             return None
-        entries.append((f["filename"], f.get("previous_filename", ""), f["status"], content))
-    return digest(sorted(entries))
+        entries[f["filename"]] = (
+            f["filename"],
+            f.get("previous_filename", ""),
+            f["status"],
+            content,
+        )
+    return entries
+
+
+def diff_identity(files: list[dict[str, Any]]) -> str | None:
+    """Digest a PR's own diff, or None when the API did not return all of it."""
+    entries = file_entries(files)
+    return None if entries is None else digest(sorted(entries.values()))
 
 
 class Live:
@@ -416,18 +453,52 @@ class Live:
         self.repo = repo
         self.me = me
         self.teams: dict[str, bool] = {}
+        self.compared: dict[tuple[str, str], list[dict[str, Any]] | None] = {}
 
-    def diff(self, pr: PullRequest, sha: str) -> str | None:
-        """Digest the PR's own diff at `sha`, or None if it cannot be known.
+    def compare(self, pr: PullRequest, sha: str) -> list[dict[str, Any]] | None:
+        """List the PR's own files at `sha`, or None if they cannot be known.
 
         The diff is taken against the merge base with the base branch's tip, so a
         merge from that branch or a clean rebase moves the head without changing it.
         """
+        if (pr.base, sha) not in self.compared:
+            try:
+                found = json.loads(gh("api", f"repos/{self.repo}/compare/{pr.base}...{sha}"))
+                self.compared[pr.base, sha] = found["files"]
+            except GhError:
+                self.compared[pr.base, sha] = None  # as when a force-push took the commit away
+        return self.compared[pr.base, sha]
+
+    def diff(self, pr: PullRequest, sha: str) -> str | None:
+        files = self.compare(pr, sha)
+        return None if files is None else diff_identity(files)
+
+    def files(self, pr: PullRequest, sha: str) -> dict[str, str] | None:
+        files = self.compare(pr, sha)
+        entries = None if files is None else file_entries(files)
+        return None if entries is None else {n: digest(e) for n, e in entries.items()}
+
+    def threads(self, pr: PullRequest) -> list[Thread] | None:
+        """Read the PR's review threads, or None when GitHub does not give them all."""
+        owner, name = self.repo.split("/")
         try:
-            compared = json.loads(gh("api", f"repos/{self.repo}/compare/{pr.base}...{sha}"))
+            found = graphql(THREADS.replace("NUMBER", str(pr.number)), owner=owner, name=name)
         except GhError:
-            return None  # as when a force-push took the commit away
-        return diff_identity(compared["files"])
+            return None
+        page = found["repository"]["pullRequest"]["reviewThreads"]
+        pages = [page, *(t["comments"] for t in page["nodes"])]
+        if any(p["totalCount"] > len(p["nodes"]) for p in pages):
+            return None
+        return [
+            Thread(
+                t["path"],
+                tuple(
+                    ((c["author"] or {}).get("login", "ghost"), when(c["createdAt"]))
+                    for c in t["comments"]["nodes"]
+                ),
+            )
+            for t in page["nodes"]
+        ]
 
     def in_team(self, team: str) -> bool:
         """Say whether I am in the repo owner's team, asking GitHub once per scan.
@@ -491,6 +562,44 @@ def changed_since_review(pr: PullRequest, ctx: Context) -> str | None:
     return after or pr.head
 
 
+def tested(path: str) -> str:
+    """Name the file a test tests, or return the path when it is no test.
+
+    `a/b.test.ts`, `a/b.spec.ts`, `a/b_test.go` and `a/test_b.py` test `a/b.ts`,
+    `a/b.go` and `a/b.py`; `a/b.css` is just itself.
+    """
+    head, sep, name = path.rpartition("/")
+    stem, dot, ext = name.rpartition(".")
+    source = re.sub(r"^test_|(?:[._]test|\.spec)$", "", stem)
+    return f"{head}{sep}{source}{dot}{ext}" if stem and source != stem else path
+
+
+def suggestions_applied(pr: PullRequest, ctx: Context) -> bool:
+    """Say whether the pushes since my approval only answer review threads.
+
+    Each thread someone else started that has news since my review needs the
+    author's reply since then, and each file changed since needs one of those
+    threads on it or on the file it tests.
+    """
+    since = pr.reviewed_at
+    if pr.reviews.get(ctx.me) != "APPROVED" or not pr.reviewed or not since:
+        return False
+    threads = ctx.live.threads(pr)
+    before, after = ctx.live.files(pr, pr.reviewed), ctx.live.files(pr, pr.head)
+    if threads is None or before is None or after is None:
+        return False
+    active = [
+        t
+        for t in threads
+        if t.comments and t.comments[0][0] != pr.author and any(at > since for _, at in t.comments)
+    ]
+    if not all(any(who == pr.author and at > since for who, at in t.comments) for t in active):
+        return False
+    changed = {n for n in before.keys() | after.keys() if before.get(n) != after.get(n)}
+    paths = {t.path for t in active}
+    return all(n in paths or tested(n) in paths for n in changed)
+
+
 def review_item(pr: PullRequest, ctx: Context) -> tuple[Seen, ReviewRow] | None:
     """Say what someone else's PR wants from me, if anything, checked live."""
     if pr.requested_of_me:
@@ -502,7 +611,7 @@ def review_item(pr: PullRequest, ctx: Context) -> tuple[Seen, ReviewRow] | None:
         return None
     elif pr.reviewed:
         changed = changed_since_review(pr, ctx)
-        if not changed:
+        if not changed or suggestions_applied(pr, ctx):  # then it waits on its author
             return None
         fp = f"updated:{pr.reviewed}:{changed}"
         why, since = "updated since your review", pr.pushed_at
