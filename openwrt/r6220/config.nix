@@ -50,7 +50,7 @@ in
 
     uci.settings = {
       # dnsmasq remains the LAN resolver but sends every upstream query to the
-      # local Mullvad DoH proxy. The canary domains discourage automatic
+      # local Quad9 DoH proxy. The canary domains discourage automatic
       # browser DoH and iCloud Private Relay from bypassing router DNS.
       dhcp = {
         dnsmasq = [
@@ -344,9 +344,9 @@ in
           force_ip_family = "auto";
         };
 
-        "https-dns-proxy".mullvad = {
-          bootstrap_dns = "194.242.2.2";
-          resolver_url = "https://base.dns.mullvad.net/dns-query";
+        "https-dns-proxy".quad9 = {
+          bootstrap_dns = "9.9.9.9,149.112.112.112";
+          resolver_url = "https://dns.quad9.net/dns-query";
           listen_port = "5053";
         };
       };

@@ -107,7 +107,7 @@ ping -c 2 192.168.67.2
 curl --fail --max-time 10 https://example.com >/dev/null
 ```
 
-Also confirm Mullvad DNS, hardware flow offloading, both Mythos radios, and the
+Also confirm Quad9 DNS, hardware flow offloading, both Mythos radios, and the
 absence of `/overlay/upper.prev`, `/overlay/upper.dead`, and
 `/etc/init.d/config_generation` on each router.
 

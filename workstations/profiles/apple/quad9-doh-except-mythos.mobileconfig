@@ -11,11 +11,13 @@
 				<string>HTTPS</string>
 				<key>ServerAddresses</key>
 				<array>
-					<string>2a07:e340::4</string>
-					<string>194.242.2.4</string>
+					<string>9.9.9.9</string>
+					<string>149.112.112.112</string>
+					<string>2620:fe::fe</string>
+					<string>2620:fe::9</string>
 				</array>
 				<key>ServerURL</key>
-				<string>https://base.dns.mullvad.net/dns-query</string>
+				<string>https://dns.quad9.net/dns-query</string>
 			</dict>
 			<key>OnDemandEnabled</key>
 			<integer>1</integer>
@@ -55,9 +57,9 @@
 				</dict>
 			</array>
 			<key>PayloadDescription</key>
-			<string>Mullvad Encrypted DNS base (HTTPS), disabled on Mythos Wi-Fi; tailnet names use the VPN's DNS</string>
+			<string>Quad9 DNS over HTTPS, disabled on Mythos Wi-Fi; tailnet names use the VPN's DNS</string>
 			<key>PayloadDisplayName</key>
-			<string>Mullvad Base DoH (except Mythos)</string>
+			<string>Quad9 DoH (except Mythos)</string>
 			<key>PayloadIdentifier</key>
 			<string>com.apple.dnsSettings.managed.150E1B5F-0EA6-4741-9CF2-6F5C5AADB789</string>
 			<key>PayloadType</key>
@@ -71,9 +73,9 @@
 		</dict>
 	</array>
 	<key>PayloadDescription</key>
-	<string>Uses Mullvad Base DNS over HTTPS except on the Mythos Wi-Fi network, where DHCP-provided DNS is used. Tailnet names (ts.net, vpn.miksu.app, home.arpa) bypass it so Tailscale and Headscale DNS can answer them.</string>
+	<string>Uses Quad9 DNS over HTTPS except on the Mythos Wi-Fi network, where DHCP-provided DNS is used. Tailnet names (ts.net, vpn.miksu.app, home.arpa) bypass it so Tailscale and Headscale DNS can answer them.</string>
 	<key>PayloadDisplayName</key>
-	<string>Mullvad Base DoH (except Mythos)</string>
+	<string>Quad9 DoH (except Mythos)</string>
 	<key>PayloadIdentifier</key>
 	<string>net.mikaelsiidorow.encrypted-dns.https.base.7F980B86-1BDF-4FD7-B916-C6503636F431</string>
 	<key>PayloadRemovalDisallowed</key>
