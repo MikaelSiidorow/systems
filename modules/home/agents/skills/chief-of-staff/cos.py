@@ -40,12 +40,11 @@ REVIEWER = "requestedReviewer { ... on User { login } ... on Team { slug } }"
 PRS = """
 query($owner: String!, $name: String!, $me: String!, $cursor: String) {
   repository(owner: $owner, name: $name) {
-    defaultBranchRef { name }
     pullRequests(states: OPEN, first: 30, after: $cursor) {
       pageInfo { hasNextPage endCursor }
       nodes {
         number title url isDraft createdAt additions deletions
-        baseRefName baseRefOid headRefOid reviewDecision
+        baseRefName baseRefOid headRefName headRefOid isCrossRepository reviewDecision
         baseRef { target { oid } }
         author { kind: __typename login }
         reviewRequests(first: 100) { nodes { REVIEWER } }
@@ -94,7 +93,7 @@ class PullRequest:
     additions: int
     deletions: int
     base: str  # the base branch's tip now
-    stacked: bool  # based on another PR's branch, not the default one
+    stacked: bool  # based on another open PR's branch: a stack's upper layer
     head: str
     review_decision: str | None
     requested: tuple[str, ...]  # logins and team slugs asked to review right now
@@ -255,7 +254,7 @@ def graphql(query: str, **variables: str | None) -> dict[str, Any]:
     return data
 
 
-def parse_pr(node: dict[str, Any], me: str, default: str | None) -> PullRequest:
+def parse_pr(node: dict[str, Any], me: str, heads: Collection[str]) -> PullRequest:
     def is_me(reviewer: dict[str, str] | None) -> bool:
         return (reviewer or {}).get("login") == me
 
@@ -275,7 +274,7 @@ def parse_pr(node: dict[str, Any], me: str, default: str | None) -> PullRequest:
         additions=node["additions"],
         deletions=node["deletions"],
         base=node["baseRef"]["target"]["oid"] if node["baseRef"] else node["baseRefOid"],
-        stacked=node["baseRefName"] != default,
+        stacked=node["baseRefName"] in heads,
         head=node["headRefOid"],
         review_decision=node["reviewDecision"],
         requested=tuple(name for r in requests if (name := r.get("login") or r.get("slug"))),
@@ -298,16 +297,17 @@ def parse_pr(node: dict[str, Any], me: str, default: str | None) -> PullRequest:
 
 def fetch_prs(repo: str, me: str) -> list[PullRequest]:
     owner, name = repo.split("/")
-    prs: list[PullRequest] = []
+    nodes: list[dict[str, Any]] = []
     cursor: str | None = None
     while True:
-        found = graphql(PRS, owner=owner, name=name, me=me, cursor=cursor)
-        default = (found["repository"]["defaultBranchRef"] or {}).get("name")  # None when empty
-        page = found["repository"]["pullRequests"]
-        prs += [parse_pr(node, me, default) for node in page["nodes"]]
-        if not page["pageInfo"]["hasNextPage"]:
-            return prs
-        cursor = page["pageInfo"]["endCursor"]
+        page = graphql(PRS, owner=owner, name=name, me=me, cursor=cursor)["repository"]
+        nodes += page["pullRequests"]["nodes"]
+        if not page["pullRequests"]["pageInfo"]["hasNextPage"]:
+            break
+        cursor = page["pullRequests"]["pageInfo"]["endCursor"]
+    # A fork's branch names are its own, so only this repo's PRs can be a stack's base.
+    heads = {n["headRefName"] for n in nodes if not n["isCrossRepository"]}
+    return [parse_pr(node, me, heads) for node in nodes]
 
 
 def waits_on_a_person(row: dict[str, str]) -> bool:

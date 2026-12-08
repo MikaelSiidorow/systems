@@ -187,10 +187,45 @@ def test_team_membership(monkeypatch: pytest.MonkeyPatch) -> None:
     ]
 
 
-def test_stack_layers() -> None:
+def test_stack_layers(monkeypatch: pytest.MonkeyPatch) -> None:
     # A layer above the bottom PR is reviewed with its stack, unless I am asked.
     assert review(pr(stacked=True)) is None
     assert found(pr(stacked=True, requested_of_me=True))[1]["why"] == "requested"
+
+    def node(number: int, base: str, head: str, *, fork: bool = False) -> dict[str, Any]:
+        return {
+            "number": number,
+            "title": "t",
+            "url": "u",
+            "author": {"kind": "User", "login": "ann"},
+            "isDraft": False,
+            "createdAt": "2026-01-02T07:00:00Z",
+            "additions": 1,
+            "deletions": 0,
+            "baseRef": None,
+            "baseRefName": base,
+            "baseRefOid": "b",
+            "headRefName": head,
+            "headRefOid": "h",
+            "isCrossRepository": fork,
+            "reviewDecision": None,
+            "reviewRequests": {"nodes": []},
+            "mine": {"nodes": []},
+            "latestOpinionatedReviews": {"nodes": []},
+            "commits": {"nodes": [{"commit": {"committedDate": "2026-01-02T11:00:00Z"}}]},
+            "timelineItems": {"nodes": []},
+        }
+
+    nodes = [
+        node(1, "main", "feature-a"),
+        node(2, "feature-a", "feature-b"),  # on #1
+        node(3, "release", "backport"),  # no PR has `release` as its head
+        node(4, "main", "main", fork=True),  # a fork's `main` is not this repo's
+    ]
+    page = {"pullRequests": {"pageInfo": {"hasNextPage": False}, "nodes": nodes}}
+    monkeypatch.setattr(cos, "graphql", lambda *_, **__: {"repository": page})
+    stacked = {p.number: p.stacked for p in cos.fetch_prs("acme/app", "me")}
+    assert stacked == {1: False, 2: True, 3: False, 4: False}
 
 
 def test_check_verdict(monkeypatch: pytest.MonkeyPatch) -> None:
