@@ -93,7 +93,7 @@ hermes.home.arpa
 hestia.home.arpa
 ```
 
-Keep Mullvad DoH as the global resolver; only `home.arpa` should use the split
+Keep Quad9 DoH as the global resolver; only `home.arpa` should use the split
 DNS route. Restrict access to the advertised subnet with Headscale policy
 grants before treating the setup as complete.
 

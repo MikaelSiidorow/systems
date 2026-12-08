@@ -83,7 +83,7 @@ in
         base_domain = "vpn.miksu.app";
         override_local_dns = true;
         nameservers.global = [
-          "https://base.dns.mullvad.net/dns-query"
+          "https://dns.quad9.net/dns-query"
         ];
         nameservers.split."home.arpa" = [
           "192.168.67.1"
