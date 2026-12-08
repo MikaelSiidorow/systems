@@ -569,7 +569,7 @@ def unit(path: str) -> str:
     `a/b.server.ts` stays `a/b.server`.
     """
     folder, _, name = path.rpartition("/")
-    return f"{folder}/{re.sub(r'^test_|(?:[._]test|\.spec)$', '', name.rsplit('.', 1)[0])}"
+    return f"{folder}/{re.sub(r'^test_|(?:[._]test|\.spec)$', '', name.rsplit('.', 1)[0] or name)}"
 
 
 def suggestions_applied(pr: PullRequest, ctx: Context) -> bool:

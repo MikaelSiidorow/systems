@@ -217,6 +217,7 @@ def test_unit() -> None:
     # Only the extension and a test marker go: a server file is not its client.
     assert cos.unit("src/a.server.ts") != cos.unit("src/a.client.ts")
     assert cos.unit("src/a.server.test.ts") == cos.unit("src/a.server.ts")
+    assert cos.unit(".gitignore") != cos.unit(".gitattributes")
 
 
 def test_awaiting_review() -> None:
