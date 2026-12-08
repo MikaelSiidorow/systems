@@ -37,7 +37,7 @@ A PR without a thread gets one from `t3_thread_launch` on its branch: `workspace
 
 ## 2. Reviews for you
 
-`why` is `requested`, `updated since your review`, or `awaiting review`: a human's PR that no reviewer has settled and nobody else is asked to review (a team of mine counts as me), stack layers left out. One line each: title, link, author, `size`, `wait`, `why`; requested and updated first, then awaiting review, longest `wait` first. Offer `review-pr`.
+`why` is `requested`, `updated since your review` (not when I approved and the new commits only answer review threads: then it waits on its author), or `awaiting review`: a human's PR that no reviewer has settled and nobody else is asked to review (a team of mine counts as me), stack layers left out. One line each: title, link, author, `size`, `wait`, `why`; requested and updated first, then awaiting review, longest `wait` first. Offer `review-pr`.
 
 ## Report
 
