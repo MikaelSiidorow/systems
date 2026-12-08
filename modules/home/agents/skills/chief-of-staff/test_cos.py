@@ -30,9 +30,11 @@ def pr(**over: Any) -> cos.PullRequest:
         additions=5,
         deletions=2,
         base="main",
+        stacked=False,
         head="head",
         review_decision="REVIEW_REQUIRED",
         requested=(),
+        teams=(),
         requested_of_me=False,
         reviewed=None,
         reviews={},
@@ -56,13 +58,17 @@ def detail(
 
 
 class Fake:
-    """Stands in for GitHub: each commit's diff digest."""
+    """Stands in for GitHub: each commit's diff digest, and the teams I am in."""
 
-    def __init__(self, diffs: dict[str, str] | None = None) -> None:
+    def __init__(self, diffs: dict[str, str] | None = None, teams: tuple[str, ...] = ()) -> None:
         self.diffs = diffs or {}
+        self.teams = teams
 
     def diff(self, pr: cos.PullRequest, sha: str) -> str | None:  # noqa: ARG002
         return self.diffs.get(sha)
+
+    def in_team(self, team: str) -> bool:
+        return team in self.teams
 
 
 def context(old: dict[str, cos.Seen] | None = None, **fake: Any) -> cos.Context:
@@ -147,6 +153,79 @@ def test_awaiting_review() -> None:
     # A repo that requires no review: any standing verdict settles it.
     assert review(pr(review_decision=None))
     assert review(pr(review_decision=None, reviews={"bob": "APPROVED"})) is None
+
+
+def test_someone_else_is_asked() -> None:
+    assert review(pr(requested=("bob",))) is None
+    team = pr(requested=("reviewers",), teams=("reviewers",))
+    assert review(team) is None
+    # A team I am in counts as me, unless someone else is asked too.
+    assert found(team, teams=("reviewers",))[1]["why"] == "awaiting review"
+    both = pr(requested=("bob", "reviewers"), teams=("reviewers",))
+    assert review(both, teams=("reviewers",)) is None
+
+
+def test_team_membership(monkeypatch: pytest.MonkeyPatch) -> None:
+    asked: list[str] = []
+    answers = {"reviewers": "active\n", "ops": "pending\n"}
+
+    def gh(*args: str) -> str:
+        asked.append(args[1])
+        team = args[1].split("/")[3]
+        if team not in answers:
+            raise cos.GhError("HTTP 403: Must have admin rights to Repository.")
+        return answers[team]
+
+    monkeypatch.setattr(cos, "gh", gh)
+    live = cos.Live("acme/app", "me")
+    teams = ("reviewers", "reviewers", "ops", "security")
+    assert [live.in_team(t) for t in teams] == [True, True, False, False]
+    assert asked == [
+        "orgs/acme/teams/reviewers/memberships/me",
+        "orgs/acme/teams/ops/memberships/me",
+        "orgs/acme/teams/security/memberships/me",
+    ]
+
+
+def test_stack_layers(monkeypatch: pytest.MonkeyPatch) -> None:
+    # A layer above the bottom PR is reviewed with its stack, unless I am asked.
+    assert review(pr(stacked=True)) is None
+    assert found(pr(stacked=True, requested_of_me=True))[1]["why"] == "requested"
+
+    def node(number: int, base: str, head: str, *, fork: bool = False) -> dict[str, Any]:
+        return {
+            "number": number,
+            "title": "t",
+            "url": "u",
+            "author": {"kind": "User", "login": "ann"},
+            "isDraft": False,
+            "createdAt": "2026-01-02T07:00:00Z",
+            "additions": 1,
+            "deletions": 0,
+            "baseRef": None,
+            "baseRefName": base,
+            "baseRefOid": "b",
+            "headRefName": head,
+            "headRefOid": "h",
+            "isCrossRepository": fork,
+            "reviewDecision": None,
+            "reviewRequests": {"nodes": []},
+            "mine": {"nodes": []},
+            "latestOpinionatedReviews": {"nodes": []},
+            "commits": {"nodes": [{"commit": {"committedDate": "2026-01-02T11:00:00Z"}}]},
+            "timelineItems": {"nodes": []},
+        }
+
+    nodes = [
+        node(1, "main", "feature-a"),
+        node(2, "feature-a", "feature-b"),  # on #1
+        node(3, "release", "backport"),  # no PR has `release` as its head
+        node(4, "main", "main", fork=True),  # a fork's `main` is not this repo's
+    ]
+    page = {"pullRequests": {"pageInfo": {"hasNextPage": False}, "nodes": nodes}}
+    monkeypatch.setattr(cos, "graphql", lambda *_, **__: {"repository": page})
+    stacked = {p.number: p.stacked for p in cos.fetch_prs("acme/app", "me")}
+    assert stacked == {1: False, 2: True, 3: False, 4: False}
 
 
 def test_check_verdict(monkeypatch: pytest.MonkeyPatch) -> None:
