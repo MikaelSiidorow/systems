@@ -85,14 +85,16 @@ flux_synced() {
   ks=$(jq -r '.items[] | [
       .metadata.name,
       ((.status.conditions // [] | map(select(.type == "Ready")) | .[0].status) // "Unknown"),
-      (.status.lastAppliedRevision // ""),
-      ((.status.conditions // [] | map(select(.type == "Ready")) | .[0].message) // "")
+      (.spec.sourceRef.name // "-"),
+      (if (.status.observedGeneration // 0) < (.metadata.generation // 0) then "stale" else "current" end),
+      ((.status.lastAppliedRevision // "") | if . == "" then "-" else . end),
+      ((.status.conditions // [] | map(select(.type == "Ready")) | .[0].message) // "-" | if . == "" then "-" else . end)
     ] | @tsv' <<<"$ks_json") || return 1
   if [ -z "$ks" ]; then
     echo "Flux: no Kustomizations yet"
     return 1
   fi
-  root_rev=$(awk -F '\t' '$1 == "flux-system" && $2 == "True" { sub(/^.*@sha1:/, "", $3); print $3 }' <<<"$ks")
+  root_rev=$(awk -F '\t' '$1 == "flux-system" && $2 == "True" { sub(/^.*@sha1:/, "", $5); print $5 }' <<<"$ks")
   if [[ ! "$root_rev" =~ ^[0-9a-f]{40}$ ]]; then
     echo "flux-system: not ready at a commit revision yet"
     return 1
@@ -122,11 +124,25 @@ flux_synced() {
       bad=1
     fi
   done <<<"$expected"
-  while IFS=$'\t' read -r name ready revision message; do
+  while IFS=$'\t' read -r name ready source_ref gen_state revision message; do
     rev=${revision##*@sha1:}
     if [ "$ready" != True ]; then
       echo "$name: Ready=$ready ($message)"
       bad=1
+    elif [ "$gen_state" != current ]; then
+      echo "$name: observedGeneration behind metadata.generation"
+      bad=1
+    elif [ "$source_ref" != flux-system ]; then
+      if [ "$revision" = "-" ]; then
+        echo "$name: empty revision"
+        bad=1
+      else
+        expected_commit=$(kubectl -n flux-system get gitrepository "$source_ref" -o jsonpath='{.spec.ref.commit}' 2>/dev/null || true)
+        if [ -n "$expected_commit" ] && [ "$rev" != "$expected_commit" ]; then
+          echo "$name: at ${rev:0:7}, waiting for ${expected_commit:0:7}"
+          bad=1
+        fi
+      fi
     elif [[ "$rev" =~ ^[0-9a-f]{40}$ ]]; then
       git cat-file -e "$rev^{commit}" 2>/dev/null || git fetch -q origin main || true
       if ! git merge-base --is-ancestor "$sha" "$rev" 2>/dev/null; then

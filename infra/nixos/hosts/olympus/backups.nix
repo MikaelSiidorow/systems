@@ -3,6 +3,18 @@
 { config, pkgs, ... }:
 let
   rejectOffTailnet = "-d 100.64.0.3/32 -p tcp --dport 8000 ! -o tailscale0 -j REJECT --reject-with tcp-reset";
+  reportToGatus = endpoint: ''
+    if [ "$SERVICE_RESULT" = success ]; then
+      query="success=true"
+    else
+      query="success=false&error=$SERVICE_RESULT"
+    fi
+    # Bounded to about 40 s, well inside systemd's 90 s stop timeout.
+    ${pkgs.curl}/bin/curl -fsS --max-time 10 --retry 2 --retry-max-time 30 -o /dev/null -X POST \
+      -H @${config.sops.templates."gatus-backup-header".path} \
+      "https://status.miksu.app/api/v1/endpoints/${endpoint}/external?$query" \
+      || echo "Could not report the backup result to Gatus" >&2
+  '';
 in
 {
   sops.secrets.restic-password = { };
@@ -44,6 +56,32 @@ in
     };
   };
 
+  services.restic.backups.hestia-katalyst = {
+    repository = "rest:http://100.64.0.3:8000/olympus/";
+    passwordFile = config.sops.secrets.restic-password.path;
+    environmentFile = config.sops.templates."restic-rest-server.env".path;
+    initialize = true;
+    # Resolve the local-path PV directory dynamically so a recreated PVC stays covered.
+    dynamicFilesFrom = ''
+      #!${pkgs.runtimeShell}
+      set -euo pipefail
+      shopt -s nullglob
+      dirs=(/var/lib/rancher/k3s/storage/pvc-*_katalyst_rustfs-data)
+      if [ "''${#dirs[@]}" -eq 0 ]; then
+        echo "No katalyst rustfs-data PVC directory found under /var/lib/rancher/k3s/storage" >&2
+        exit 1
+      fi
+      printf '%s\n' "''${dirs[@]}"
+    '';
+    extraBackupArgs = [ "--tag=katalyst-rustfs" ];
+    pruneOpts = [ ];
+    timerConfig = {
+      OnCalendar = "*-*-* 01:15:00 UTC";
+      RandomizedDelaySec = "10m";
+      Persistent = true;
+    };
+  };
+
   # Gatus's push token, read from the same file Flux gives Gatus.
   sops.secrets.gatus-backup-token = {
     sopsFile = ../../../../k8s/gatus/gatus-backup-token.sops.yaml;
@@ -61,18 +99,15 @@ in
     # Report every run to Gatus, which alerts on Telegram on a failure or
     # when no report arrives for 26 hours. A failed report doesn't fail the
     # backup; the missing heartbeat catches it.
-    postStop = ''
-      if [ "$SERVICE_RESULT" = success ]; then
-        query="success=true"
-      else
-        query="success=false&error=$SERVICE_RESULT"
-      fi
-      # Bounded to about 40 s, well inside systemd's 90 s stop timeout.
-      ${pkgs.curl}/bin/curl -fsS --max-time 10 --retry 2 --retry-max-time 30 -o /dev/null -X POST \
-        -H @${config.sops.templates."gatus-backup-header".path} \
-        "https://status.miksu.app/api/v1/endpoints/backups_olympus-postgres/external?$query" \
-        || echo "Could not report the backup result to Gatus" >&2
-    '';
+    postStop = reportToGatus "backups_olympus-postgres";
+  };
+
+  systemd.services.restic-backups-hestia-katalyst = {
+    after = [
+      "k3s.service"
+      "tailscaled.service"
+    ];
+    postStop = reportToGatus "backups_olympus-katalyst";
   };
 
   # The rest-server login is HTTP basic auth over plain HTTP, safe only inside
