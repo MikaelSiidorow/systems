@@ -28,3 +28,17 @@ A handful of inline comments at most, blockers and shoulds with file:line, each 
 ## Report in chat
 
 Recommendation (approve / approve with comments / request changes) and why; risk and reversibility in a line each; claims verified or not, with what you ran; **needs your eyes** (product or UX calls, domain knowledge, anything unverified) or "skim is enough"; unrelated changes; the inline comments; anything worth testing by hand.
+
+End with the review body for the user to paste, in a fenced `markdown` block: two short paragraphs in their voice that add only what the PR and ticket don't already say. Open with a short verdict ("Looks good!", "Approving, looks safe: …", "Good stuff! 🚀") and at most one thing you verified; when requesting changes, say what breaks and who it hits. The 🤖 paragraph says what is left and whether it blocks, plus any follow-up ticket idea:
+
+```markdown
+Looks good! Both new tests fail on main. 💎
+
+🤖 One should inline, not blocking: an existing account still gets the welcome email again. Two fresh reviews found nothing else blocking.
+```
+
+```markdown
+Requesting changes: the new CSV export skips the team check, so anyone signed in can download another team's member list by changing the id in the URL.
+
+🤖 There's a fix inline, plus one should on a test for a foreign team id. Nothing has shipped yet, so landing the fix before merge is enough.
+```
