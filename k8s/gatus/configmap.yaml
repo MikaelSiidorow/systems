@@ -39,6 +39,17 @@ data:
             failure-threshold: 1
             success-threshold: 1
 
+      - name: Olympus Katalyst
+        group: Backups
+        token: ${GATUS_BACKUP_TOKEN}
+        heartbeat:
+          interval: 26h
+        alerts:
+          - type: telegram
+            enabled: true
+            failure-threshold: 1
+            success-threshold: 1
+
     endpoints:
       - name: Refinery
         group: Apps

@@ -64,7 +64,7 @@ if [[ -d k8s/clusters/olympus ]]; then
     else
       yq 'del(.sops)' "$overlay/base.yaml" >"$out/flux-$name.yaml"
     fi
-  done < <(yq -r 'select(.kind == "Kustomization" and .apiVersion == "kustomize.toolkit.fluxcd.io/v1") | [.metadata.name, .spec.path] | @tsv' "$out/flux-cluster.yaml")
+  done < <(yq -r 'select(.kind == "Kustomization" and .apiVersion == "kustomize.toolkit.fluxcd.io/v1" and .spec.sourceRef.name == "flux-system") | [.metadata.name, .spec.path] | @tsv' "$out/flux-cluster.yaml")
 
   # Render each Flux HelmRelease's chart with its values, the way
   # helm-controller installs it.
