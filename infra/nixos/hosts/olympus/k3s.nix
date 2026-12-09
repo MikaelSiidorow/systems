@@ -17,6 +17,11 @@ in
     ];
   };
 
+  # k3s was the largest process on the host: 1.5GB resident for ~700Mi of
+  # live heap, because Go's default GOGC=100 lets the heap double before
+  # collecting. 50 caps it at 1.5x live for a little more GC CPU.
+  systemd.services.k3s.environment.GOGC = "50";
+
   # k3s applies only the Flux bootstrap; Flux deploys everything else from
   # k8s/ (docs/adr/0001-nixos-bootstraps-only-flux.md).
   systemd.tmpfiles.rules = [
