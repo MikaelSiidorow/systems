@@ -28,3 +28,11 @@ A handful of inline comments at most, blockers and shoulds with file:line, each 
 ## Report in chat
 
 Recommendation (approve / approve with comments / request changes) and why; risk and reversibility in a line each; claims verified or not, with what you ran; **needs your eyes** (product or UX calls, domain knowledge, anything unverified) or "skim is enough"; unrelated changes; the inline comments; anything worth testing by hand.
+
+End with the review body for the user to paste, in a fenced `markdown` block. It stays in chat. Two short plain paragraphs: first "Thanks, looks good!" and what the PR now does and why that is safe, in behaviour rather than file names (say so when the tests fail without the fix); then, starting with 🤖, what is left and whether it blocks, plus any follow-up ticket idea. For request changes, write a one-paragraph "changes requested" note in the same voice instead.
+
+```markdown
+Thanks, looks good! Another project's note id now fails authorization the same way `addMapNote` does, a retry on the same item still returns the note, and both new tests would fail on main. ✅
+
+🤖 One should inline, not blocking: a soft-deleted project's note can still be read if the caller also passes that project's report item id. The batch mutations have the same gap on main, so that could be its own ticket.
+```
