@@ -1,0 +1,70 @@
+# Idempotent bootstrap creating Katalyst's two rustfs buckets and their
+# bucket-scoped S3 users. Flux replaces the Job when the script changes and
+# recreates it after the TTL.
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: rustfs-setup
+  namespace: katalyst
+  annotations:
+    kustomize.toolkit.fluxcd.io/force: enabled
+spec:
+  backoffLimit: 3
+  ttlSecondsAfterFinished: 3600
+  template:
+    spec:
+      restartPolicy: Never
+      automountServiceAccountToken: false
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 65532
+        runAsGroup: 65532
+        seccompProfile:
+          type: RuntimeDefault
+      containers:
+        - name: setup
+          image: curlimages/curl:8.23.0@sha256:3fb7e13e5d179a845c97d78204f3f1064d1907037f26a3ebf91710571151fd93
+          command: [sh, /setup/rustfs-setup.sh]
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop: [ALL]
+          volumeMounts:
+            - name: setup
+              mountPath: /setup
+              readOnly: true
+            - name: admin
+              mountPath: /admin
+              readOnly: true
+            - name: users
+              mountPath: /users
+              readOnly: true
+            - name: tmp
+              mountPath: /tmp
+      volumes:
+        - name: setup
+          configMap:
+            name: rustfs-setup
+        - name: admin
+          secret:
+            secretName: rustfs-admin
+        - name: users
+          projected:
+            sources:
+              - secret:
+                  name: katalyst-control-plane-bucket
+                  items:
+                    - key: AWS_ACCESS_KEY_ID
+                      path: katalyst-cluster/access-key
+                    - key: AWS_SECRET_ACCESS_KEY
+                      path: katalyst-cluster/secret-key
+              - secret:
+                  name: katalyst-threads-bucket
+                  items:
+                    - key: access-key
+                      path: katalyst-threads/access-key
+                    - key: secret-key
+                      path: katalyst-threads/secret-key
+        - name: tmp
+          emptyDir: {}

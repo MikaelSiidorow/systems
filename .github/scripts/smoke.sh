@@ -86,7 +86,8 @@ flux_synced() {
       .metadata.name,
       ((.status.conditions // [] | map(select(.type == "Ready")) | .[0].status) // "Unknown"),
       (.status.lastAppliedRevision // ""),
-      ((.status.conditions // [] | map(select(.type == "Ready")) | .[0].message) // "")
+      ((.status.conditions // [] | map(select(.type == "Ready")) | .[0].message) // ""),
+      (.spec.sourceRef.name // "")
     ] | @tsv' <<<"$ks_json") || return 1
   if [ -z "$ks" ]; then
     echo "Flux: no Kustomizations yet"
@@ -122,11 +123,16 @@ flux_synced() {
       bad=1
     fi
   done <<<"$expected"
-  while IFS=$'\t' read -r name ready revision message; do
+  while IFS=$'\t' read -r name ready revision message source_ref; do
     rev=${revision##*@sha1:}
     if [ "$ready" != True ]; then
       echo "$name: Ready=$ready ($message)"
       bad=1
+    elif [ "$source_ref" != flux-system ]; then
+      if [ -z "$revision" ]; then
+        echo "$name: empty revision"
+        bad=1
+      fi
     elif [[ "$rev" =~ ^[0-9a-f]{40}$ ]]; then
       git cat-file -e "$rev^{commit}" 2>/dev/null || git fetch -q origin main || true
       if ! git merge-base --is-ancestor "$sha" "$rev" 2>/dev/null; then

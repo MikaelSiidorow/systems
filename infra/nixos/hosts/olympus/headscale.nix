@@ -38,6 +38,12 @@ let
           dst = [ "tag:infra:4318" ];
         }
         {
+          # Hestia reaches tailnet-only HTTPS services on olympus (Katalyst).
+          action = "accept";
+          src = [ "tag:home-subnet-router" ];
+          dst = [ "tag:infra:443" ];
+        }
+        {
           # Agents on Hestia read their own telemetry through Grafana.
           action = "accept";
           src = [ "tag:telemetry-reader" ];
@@ -96,6 +102,12 @@ in
           }
           {
             name = "grafana.miksu.app";
+            type = "A";
+            value = "100.64.0.1";
+          }
+          {
+            # Personal Katalyst Cell, tailnet-only via olympus's Traefik (k8s/katalyst/).
+            name = "katalyst.miksu.app";
             type = "A";
             value = "100.64.0.1";
           }

@@ -1,0 +1,20 @@
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+resources:
+  - namespace.yaml
+  - katalyst-deploy-key.sops.yaml
+  - ghcr-pull.sops.yaml
+  - rustfs-admin.sops.yaml
+  - katalyst-control-plane-bucket.sops.yaml
+  - katalyst-threads-bucket.sops.yaml
+  - katalyst-control-plane-cluster-key.sops.yaml
+  - katalyst-control-plane-vars.sops.yaml
+  - rustfs.yaml
+  - rustfs-setup.yaml
+  - config.yaml
+  - ingress.yaml
+configMapGenerator:
+  - name: rustfs-setup
+    namespace: katalyst
+    files:
+      - rustfs-setup.sh
