@@ -29,10 +29,10 @@ A handful of inline comments at most, blockers and shoulds with file:line, each 
 
 Recommendation (approve / approve with comments / request changes) and why; risk and reversibility in a line each; claims verified or not, with what you ran; **needs your eyes** (product or UX calls, domain knowledge, anything unverified) or "skim is enough"; unrelated changes; the inline comments; anything worth testing by hand.
 
-End with the review body for the user to paste, in a fenced `markdown` block. It stays in chat. Two short plain paragraphs in the user's voice, adding only what the PR and ticket don't already say. The first is the verdict, plus at most one sentence you verified (the tests fail without the fix) or, when requesting changes, what breaks and who it hits. The second starts with 🤖 and says what is left, how many and whether it blocks, plus any follow-up ticket idea. For example:
+End with the review body for the user to paste, in a fenced `markdown` block. It stays in chat. Two short plain paragraphs in the user's voice, adding only what the PR and ticket don't already say. The first is a short verdict ("Looks good!", "Approving, looks safe: …", "Good stuff!", often with 💎 or 🚀), plus at most one sentence you verified (the tests fail without the fix) or, when requesting changes, what breaks and who it hits. The second starts with 🤖 and says what is left, how many and whether it blocks, plus any follow-up ticket idea. For example:
 
 ```markdown
-Thanks, looks good! Both new tests fail on main. ✅
+Looks good! Both new tests fail on main. 💎
 
 🤖 One should inline, not blocking: an existing account still gets the welcome email again. Two fresh reviews found nothing else blocking.
 ```
