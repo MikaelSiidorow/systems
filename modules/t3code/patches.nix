@@ -18,6 +18,8 @@ in
     t3pCurrentSpan = "Effect.js:currentSpan";
     t3pAnnotateCurrentSpan = "Effect.js:annotateCurrentSpan";
     t3pFnUntraced = "Effect.js:fnUntraced";
+    t3pDays = "Duration.js:days";
+    t3pAdd = "DateTime.js:add";
   };
 
   patches = [
@@ -101,6 +103,34 @@ in
       why = "Stop tracing processRunner.runProcessCore, which T3 runs constantly.";
       find = "fn(\"processRunner.runProcessCore\")(function* (spawner, input) {\n\tyield* annotateCurrentSpan(\"process.command\", commandName(input.command));";
       replace = "t3pFnUntraced(function* (spawner, input) {";
+    }
+    # Paired browsers and apps get a fixed 30-day session; only linked
+    # environments and DPoP clients renew theirs. Make 30-day-or-longer
+    # sessions slide like linked environments: the stored row holds the
+    # deadline instead of the token's exp, and each use pushes it out to its
+    # original length again, at most once a day. Shorter sessions (`t3 auth
+    # session issue --ttl 1h`) keep their fixed expiry.
+    {
+      why = "Let long sessions keep their deadline in the session row, not the token.";
+      find = "const rowHoldsDeadline = claims.plk === 1;";
+      replace = "const t3pSlideMillis = claims.plk !== 1 && claims.rnw !== 1 && claims.jkt === void 0 && claims.exp - claims.iat >= 2592000000 ? claims.exp - claims.iat : void 0; const rowHoldsDeadline = claims.plk === 1 || t3pSlideMillis !== void 0;";
+    }
+    {
+      why = "Extend a long session on use, at most once a day.";
+      find = "expiresAt: rowHoldsDeadline ? row.value.expiresAt : expiresAt.value,";
+      replace = "expiresAt: t3pSlid?._tag === \"Some\" ? t3pSlid.value : rowHoldsDeadline ? row.value.expiresAt : expiresAt.value,";
+    }
+    {
+      why = "Compute the slid deadline before verify returns.";
+      find = "return {\n\t\t\tsessionId: claims.sid,\n\t\t\ttoken,\n";
+      replace = "const t3pSlid = t3pSlideMillis === void 0 ? void 0 : yield* extend(claims.sid, t3pAdd(observedAt, { milliseconds: t3pSlideMillis }), t3pDays(1));\n\t\treturn {\n\t\t\tsessionId: claims.sid,\n\t\t\ttoken,\n";
+    }
+    {
+      # The browser drops its cookie at the cookie's own expiry, so re-send
+      # it with the slid deadline whenever the app checks its session.
+      why = "Refresh the browser's session cookie expiry, not only legacy cookies'.";
+      find = "credential?.source === \"legacy-cookie\" && result.authenticated";
+      replace = "(credential?.source === \"legacy-cookie\" || credential?.source === \"cookie\") && result.authenticated";
     }
     {
       why = "Wake PR watches for new comments, not edits; review bots rewrite their summaries in place (pingdotgg/t3code#36046).";
