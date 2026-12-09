@@ -38,7 +38,8 @@ let
           dst = [ "tag:infra:4318" ];
         }
         {
-          # Hestia reaches tailnet-only HTTPS services on olympus (Katalyst).
+          # Hestia is a single tailnet node; allow it to reach tailnet-only
+          # HTTPS services on olympus (Katalyst, Grafana, Flux UI).
           action = "accept";
           src = [ "tag:home-subnet-router" ];
           dst = [ "tag:infra:443" ];

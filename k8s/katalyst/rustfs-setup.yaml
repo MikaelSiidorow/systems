@@ -1,6 +1,6 @@
 # Idempotent bootstrap creating Katalyst's two rustfs buckets and their
-# bucket-scoped S3 users. Flux replaces the Job when the script changes and
-# recreates it after the TTL.
+# bucket-scoped S3 users. Flux replaces the Job whenever the hashed script
+# ConfigMap changes (kustomize.toolkit.fluxcd.io/force: enabled).
 apiVersion: batch/v1
 kind: Job
 metadata:
@@ -10,8 +10,12 @@ metadata:
     kustomize.toolkit.fluxcd.io/force: enabled
 spec:
   backoffLimit: 3
-  ttlSecondsAfterFinished: 3600
+  activeDeadlineSeconds: 600
   template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: rustfs-setup
+        app.kubernetes.io/part-of: katalyst
     spec:
       restartPolicy: Never
       automountServiceAccountToken: false
