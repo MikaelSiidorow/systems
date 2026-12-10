@@ -67,6 +67,13 @@ in
   };
   networking.firewall.interfaces.tailscale0.allowedTCPPorts = [ 3773 ];
 
+  # Shared memory cap for T3 agent services (t3code + katalystd): agents run
+  # solvers and builds that took the 15G host to OOM and starved zigbee2mqtt.
+  systemd.slices.t3-agents.sliceConfig = {
+    MemoryHigh = "9G";
+    MemoryMax = "11G";
+  };
+
   systemd.services.t3code = {
     description = "T3 Code agent server";
     wantedBy = [ "multi-user.target" ];
@@ -92,11 +99,7 @@ in
       UMask = "0077";
       # Headless startup prints a pairing credential; keep it out of the journal.
       StandardOutput = "null";
-      # Agents run solvers and builds that took the 15G host to OOM and
-      # starved zigbee2mqtt. Throttle them first, and on OOM kill only the
-      # offending process rather than every agent session.
-      MemoryHigh = "9G";
-      MemoryMax = "11G";
+      Slice = "t3-agents.slice";
       OOMPolicy = "continue";
     };
   };
