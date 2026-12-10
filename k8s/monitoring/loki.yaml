@@ -92,6 +92,11 @@ spec:
       enabled: false
     chunksCache:
       enabled: false
+    # The rules come from the mounted ConfigMap above, so the rules sidecar
+    # only cost ~77Mi watching for labelled ConfigMaps that never appear.
+    sidecar:
+      rules:
+        enabled: false
     extraObjects:
       - apiVersion: v1
         kind: ConfigMap
