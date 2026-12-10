@@ -16,19 +16,28 @@ case "$mode" in
 esac
 
 # Windows Update won't download or install for an SSH session, so the script
-# runs as a one-off SYSTEM task, in a directory of its own per run.
-dir="C:\\ProgramData\\ares-update-$(date +%s)-$$"
+# runs as a one-off SYSTEM task, in a directory of its own per run. It sits
+# in User's Temp, which only User, Administrators and SYSTEM can write:
+# local users can create files in a new ProgramData directory.
+dir="C:\\Users\\User\\AppData\\Local\\Temp\\ares-update-$(date +%s)-$$"
 task="ares-update-$$"
 ssh ares "mkdir $dir"
 trap 'ssh ares "schtasks /Delete /TN $task /F >nul 2>&1 & rmdir /s /q $dir"' EXIT
 scp -q update.ps1 "ares:/${dir//\\//}/update.ps1"
 ssh ares "schtasks /Create /TN $task /RU SYSTEM /SC ONCE /ST 00:00 /RL HIGHEST /F /TR \"powershell -NoProfile -ExecutionPolicy Bypass -File $dir\\update.ps1 -Mode $mode\" >nul && schtasks /Run /TN $task >nul"
 
-# Searching takes a minute or two; installing can take much longer.
+# Searching takes a minute or two; installing can take much longer. Wait
+# for the task itself to stop, up to 3 hours, then show its log.
 echo "Running on ares ($mode)..."
-until ssh ares "type $dir\\update.log 2>nul" | tr -d "\r" | grep -qx "==done=="; do
+sleep 10
+for ((i = 0; i < 1080; i++)); do
+  ssh ares "schtasks /Query /TN $task /FO CSV /NH" | grep -q '"Running"' || break
   sleep 10
 done
-ssh ares "type $dir\\update.log" | tr -d "\r" | grep -vx "==done=="
+ssh ares "type $dir\\update.log 2>nul" | tr -d "\r" | grep -vx "==done==" || true
+if ! ssh ares "type $dir\\update.log 2>nul" | tr -d "\r" | grep -qx "==done=="; then
+  echo "update.ps1 didn't finish (still running or failed to start)" >&2
+  exit 1
+fi
 result=$(ssh ares "powershell -NoProfile -Command (Get-ScheduledTaskInfo $task).LastTaskResult" | tr -d '\r')
 exit "$result"
