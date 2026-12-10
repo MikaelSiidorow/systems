@@ -74,6 +74,24 @@ environments, on both sides), so agents on Hestia can start threads here. The
 link expires after 30 days; relink from Hestia's T3 settings. phobos's T3 has
 its own projects, cloned under `~/git` like on Hestia.
 
+## Katalyst
+
+`katalystd.service` runs alongside `t3code.service` on loopback port `3775`
+with state in `~/.katalyst-t3`. Because phobos does not use `sops-nix`, it
+reads `/etc/katalyst/phobos.env` (root-owned `0400`, with
+`KATALYST_CONTROL_PLANE_URL`, `KATALYST_MACHINE_ID`, and
+`KATALYST_MACHINE_TOKEN`) provisioned over `ssh root@phobos` after enrolling
+the machine. Until that file exists, `ConditionPathExists` skips starting the
+unit cleanly.
+
+After provisioning `/etc/katalyst/phobos.env`, start the service as root and
+register each local repository you want routed here in `~/.katalyst-t3`:
+
+```bash
+ssh root@phobos 'systemctl start katalystd'
+ssh phobos 't3 project add --base-dir ~/.katalyst-t3 ~/git/<repo>'
+```
+
 ## Install or reinstall
 
 On a fresh Windows, apply ares's winget configuration and run
@@ -100,4 +118,6 @@ Every install, first or not, generates a new SSH host key, and Hestia rejects
 it until its pin is updated: replace `programs.ssh.knownHosts.phobos` in
 `hestia/phobos-t3.nix` with the output of
 `ssh ares wsl -d phobos -- cat /etc/ssh/ssh_host_ed25519_key.pub` and deploy
-Hestia. Then log `gh` in (see GitHub) and link phobos in Hestia's T3.
+Hestia. Then log `gh` in (see GitHub), link phobos in Hestia's T3, and
+re-provision `/etc/katalyst/phobos.env` plus `~/.katalyst-t3` projects (see
+Katalyst).
