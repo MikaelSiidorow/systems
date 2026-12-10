@@ -30,7 +30,10 @@ let
 in
 {
   # NixOS inside WSL2 on ares, the Windows gaming PC. See README.md.
-  imports = [ inputs.home-manager.nixosModules.home-manager ];
+  imports = [
+    inputs.home-manager.nixosModules.home-manager
+    inputs.katalyst.nixosModules.katalystd
+  ];
 
   wsl = {
     enable = true;
@@ -157,6 +160,34 @@ in
       StandardOutput = "null";
     };
   };
+
+  # Runs alongside t3code.service (:3774, ~/.t3) on its own port and state dir.
+  # Provision /etc/katalyst/phobos.env as root (0400) before starting.
+  services.katalystd = {
+    enable = true;
+    user = username;
+    environmentFile = "/etc/katalyst/phobos.env";
+    t3Bin = "${t3code}/bin/t3";
+    t3Url = "http://127.0.0.1:3775";
+    t3Home = "/home/${username}/.katalyst-t3";
+    capabilities = [
+      "linux"
+      "amd64"
+      "docker"
+    ];
+    extraPath = [
+      claude
+      codex
+      pkgs.gh
+      pkgs.openssh
+      pkgs.ripgrep
+      pkgs.docker
+    ];
+    extraEnvironment.DOCKER_HOST = "unix:///run/user/1000/docker.sock";
+  };
+
+  # Stay skipped on a fresh WSL image until /etc/katalyst/phobos.env is provisioned.
+  systemd.services.katalystd.unitConfig.ConditionPathExists = "/etc/katalyst/phobos.env";
 
   # The same shell and agent setup as Hestia (see hestia/home.nix), without
   # telemetry: Hestia's Alloy isn't reachable from here.
