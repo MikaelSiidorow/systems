@@ -31,8 +31,10 @@ ssh ares "schtasks /Create /TN $task /RU SYSTEM /SC ONCE /ST 00:00 /RL HIGHEST /
 echo "Running on ares ($mode)..."
 sleep 10
 for ((i = 0; i < 1080; i++)); do
-  ssh ares "schtasks /Query /TN $task /FO CSV /NH" | grep -q '"Running"' || break
   sleep 10
+  # A failed query (SSH dropped) isn't the task stopping: ask again.
+  status=$(ssh ares "schtasks /Query /TN $task /FO CSV /NH") || continue
+  [[ $status == *'"Running"'* ]] || break
 done
 ssh ares "type $dir\\update.log 2>nul" | tr -d "\r" | grep -vx "==done==" || true
 if ! ssh ares "type $dir\\update.log 2>nul" | tr -d "\r" | grep -qx "==done=="; then

@@ -35,6 +35,8 @@ nothing; `./update.sh install` makes a restore point, checks that it exists,
 installs only that list and leaves the reboot to you. Drivers, previews and
 feature upgrades are never taken. If an update breaks Windows, boot into
 safe mode or recovery and restore the "Before update.sh install" point.
+It needs System Protection on for C: (`Enable-ComputerRestore C:\` after a
+reinstall), and refuses to install without a restore point.
 
 Debloating stays with Chris Titus's winutil. [`winutil.json`](winutil.json) holds
 its tweaks and toggles, and `./winutil.sh` reruns them on ares from Hestia

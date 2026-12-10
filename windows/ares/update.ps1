@@ -15,11 +15,16 @@ try {
   $found = $searcher.Search("IsInstalled=0 and IsHidden=0 and Type='Software'").Updates
 
   # Only security and critical fixes. Never feature upgrades or previews.
+  # Classifications by ID: their names are localized.
+  $security = '0fa1201d-4330-4fa8-8ae9-b877473b6441'
+  $critical = 'e6cf1350-c01b-414d-a61f-263d14d133b4'
+  $upgrades = '3689bdc8-b205-4af4-8d4a-a63924c5e9d5'
   $wanted = New-Object -ComObject Microsoft.Update.UpdateColl
   foreach ($u in $found) {
     $cats = @($u.Categories | ForEach-Object { $_.Name })
-    $fix = $cats -contains 'Security Updates' -or $cats -contains 'Critical Updates'
-    $skip = $cats -contains 'Upgrades' -or $u.Title -match 'Preview'
+    $ids = @($u.Categories | ForEach-Object { $_.CategoryID })
+    $fix = $ids -contains $security -or $ids -contains $critical
+    $skip = $ids -contains $upgrades -or $u.Title -match 'Preview'
     $kb = ($u.KBArticleIDs | ForEach-Object { "KB$_" }) -join ','
     if ($fix -and -not $skip) {
       [void]$wanted.Add($u)
@@ -45,7 +50,8 @@ try {
   # The new point shows up a little after the call returns.
   for ($i = 0; $i -lt 24 -and ($after = Newest) -le $before; $i++) { Start-Sleep 5 }
   if ($r.ReturnValue -ne 0 -or $after -le $before) {
-    Say "No restore point was made (code $($r.ReturnValue), newest $before -> $after); not installing."; exit 1
+    Say "No restore point was made (code $($r.ReturnValue), newest $before -> $after); not installing."
+    Say 'Is System Protection on for C:? Turn it on with: Enable-ComputerRestore C:\'; exit 1
   }
   Say "Restore point $after made."
 
