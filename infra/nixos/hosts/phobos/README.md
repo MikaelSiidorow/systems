@@ -84,6 +84,14 @@ reads `/etc/katalyst/phobos.env` (root-owned `0400`, with
 the machine. Until that file exists, `ConditionPathExists` skips starting the
 unit cleanly.
 
+After provisioning `/etc/katalyst/phobos.env`, start the service as root and
+register each local repository you want routed here in `~/.katalyst-t3`:
+
+```bash
+ssh root@phobos 'systemctl start katalystd'
+ssh phobos 't3 project add --base-dir ~/.katalyst-t3 ~/git/<repo>'
+```
+
 ## Install or reinstall
 
 On a fresh Windows, apply ares's winget configuration and run
@@ -110,4 +118,6 @@ Every install, first or not, generates a new SSH host key, and Hestia rejects
 it until its pin is updated: replace `programs.ssh.knownHosts.phobos` in
 `hestia/phobos-t3.nix` with the output of
 `ssh ares wsl -d phobos -- cat /etc/ssh/ssh_host_ed25519_key.pub` and deploy
-Hestia. Then log `gh` in (see GitHub) and link phobos in Hestia's T3.
+Hestia. Then log `gh` in (see GitHub), link phobos in Hestia's T3, and
+re-provision `/etc/katalyst/phobos.env` plus `~/.katalyst-t3` projects (see
+Katalyst).
