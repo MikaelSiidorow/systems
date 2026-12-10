@@ -7,7 +7,9 @@ without exposing management ports to the internet.
 
 T3's Claude and Codex providers use Hestia's CLIProxyAPI. Terminal `claude`
 uses your direct login; `claude-hestia` uses the proxy. Provider changes apply
-to new sessions.
+to new sessions. `katalystd.service` runs in parallel (in a shared `t3-agents`
+memory slice) via `inputs.katalyst.nixosModules.katalystd`, using the machine
+token in `infra/secrets/katalyst-hestia.yaml`.
 
 The CLIProxyAPI management dashboard is available at
 <https://cliproxy.miksu.app/management.html> over the tailnet. API clients

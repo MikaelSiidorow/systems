@@ -46,6 +46,9 @@
     # Saha (nixosModules.default): its own nixpkgs, which has the pnpm and
     # Node it builds with. Private, so over SSH.
     saha.url = "git+ssh://git@github.com/MikaelSiidorow/saha";
+
+    # Katalyst (nixosModules.katalystd). Private, so over SSH.
+    katalyst.url = "git+ssh://git@github.com/KatalystSoftware/katalyst";
   };
 
   outputs =

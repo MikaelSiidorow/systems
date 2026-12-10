@@ -37,6 +37,7 @@ in
     ./dev.nix
     ./gpu.nix
     ./t3code.nix
+    ./katalystd.nix
     ./home.nix
     ./phobos-t3.nix
     ./home-assistant.nix
