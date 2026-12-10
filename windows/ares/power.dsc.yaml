@@ -103,3 +103,69 @@ properties:
         ValueData:
           - '1'
         Force: true
+    # Updates go in only through update.sh, and only security fixes. Even with
+    # automatic updates off, Windows Update installed a driver on its own;
+    # drivers from it are a common way an update breaks a PC.
+    - resource: PSDscResources/Registry
+      id: noDriversFromUpdate
+      directives:
+        description: No drivers through Windows Update
+        securityContext: elevated
+      settings:
+        Key: HKEY_LOCAL_MACHINE\SOFTWARE\Policies\Microsoft\Windows\WindowsUpdate
+        ValueName: ExcludeWUDriversInQualityUpdate
+        ValueType: DWord
+        ValueData:
+          - '1'
+        Force: true
+    # Stay on 25H2: Windows Update offers the 26H2 upgrade.
+    - resource: PSDscResources/Registry
+      id: targetReleaseOn
+      directives:
+        description: Pin the Windows release
+        securityContext: elevated
+      settings:
+        Key: HKEY_LOCAL_MACHINE\SOFTWARE\Policies\Microsoft\Windows\WindowsUpdate
+        ValueName: TargetReleaseVersion
+        ValueType: DWord
+        ValueData:
+          - '1'
+        Force: true
+    - resource: PSDscResources/Registry
+      id: targetProduct
+      directives:
+        description: Pinned product, Windows 11
+        securityContext: elevated
+      settings:
+        Key: HKEY_LOCAL_MACHINE\SOFTWARE\Policies\Microsoft\Windows\WindowsUpdate
+        ValueName: ProductVersion
+        ValueType: String
+        ValueData:
+          - Windows 11
+        Force: true
+    - resource: PSDscResources/Registry
+      id: targetRelease
+      directives:
+        description: Pinned release, 25H2
+        securityContext: elevated
+      settings:
+        Key: HKEY_LOCAL_MACHINE\SOFTWARE\Policies\Microsoft\Windows\WindowsUpdate
+        ValueName: TargetReleaseVersionInfo
+        ValueType: String
+        ValueData:
+          - 25H2
+        Force: true
+    # update.sh makes a restore point before installing; Windows otherwise
+    # skips one when another was made in the last 24 hours.
+    - resource: PSDscResources/Registry
+      id: restorePointsAnyTime
+      directives:
+        description: Restore points without a rate limit
+        securityContext: elevated
+      settings:
+        Key: HKEY_LOCAL_MACHINE\SOFTWARE\Microsoft\Windows NT\CurrentVersion\SystemRestore
+        ValueName: SystemRestorePointCreationFrequency
+        ValueType: DWord
+        ValueData:
+          - '0'
+        Force: true
