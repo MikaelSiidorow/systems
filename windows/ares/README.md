@@ -25,8 +25,18 @@ Its setup is declared for `winget configure`, one file per area:
   is left out.
 - [`power.dsc.yaml`](power.dsc.yaml): Fast Startup off, the network card's
   Wake-on-LAN settings, the Ultimate Performance plan with no sleep on mains
-  power, and automatic Windows updates off (on purpose). The BIOS's
-  Wake-on-LAN setting is outside its reach.
+  power, and automatic Windows updates off (on purpose), with no drivers
+  through Windows Update and Windows pinned to 25H2. The BIOS's Wake-on-LAN
+  setting is outside its reach.
+
+Windows security fixes go in only when asked, from Hestia:
+`./update.sh` lists the pending security and critical updates and changes
+nothing; `./update.sh install` makes a restore point, checks that it exists,
+installs only that list and leaves the reboot to you. Drivers, previews and
+feature upgrades are never taken. If an update breaks Windows, boot into
+safe mode or recovery and restore the "Before update.sh install" point.
+It needs System Protection on for C: (`Enable-ComputerRestore C:\` after a
+reinstall), and refuses to install without a restore point.
 
 Debloating stays with Chris Titus's winutil. [`winutil.json`](winutil.json) holds
 its tweaks and toggles, and `./winutil.sh` reruns them on ares from Hestia
