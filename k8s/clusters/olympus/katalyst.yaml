@@ -8,7 +8,7 @@ metadata:
 spec:
   url: ssh://git@github.com/KatalystSoftware/katalyst
   ref:
-    commit: "fe7d0eb7dd5a74cc29005d4b5322433abb18a85d"
+    commit: "6c3449e3e20d329f1aceb29b9404a7fe0c1d589b"
   interval: 10m
   secretRef:
     name: katalyst-deploy-key
@@ -75,8 +75,8 @@ spec:
     - ../components/private-registry
   images:
     - name: ghcr.io/katalystsoftware/katalyst-control-plane
-      newTag: 0.1087.0
-      digest: sha256:27cf3440cc1ffa106a06e3ffab04e01369e4e788fba679e780f71d8d9b044c47
+      newTag: 0.1095.0
+      digest: sha256:bd4afed9166f1761d11bc7521a0b650fa7567bb9976c1b4f9c93c02ac85cf78c
   prune: true
   deletionPolicy: Orphan
   patches:
