@@ -172,11 +172,11 @@
         "t3code": "t3code"
       },
       "locked": {
-        "lastModified": 1796916586,
-        "narHash": "sha256-rNW5rD/oaC3GZChLlMjU1QXVeU+ZoWxT6xaLP66m2N0=",
+        "lastModified": 1796932459,
+        "narHash": "sha256-ZwcrfO9zw6WLzYlUujKRTpiJ1PmHfovs47baDbZzVwo=",
         "ref": "refs/heads/main",
-        "rev": "330d4f80fcb2cef22bfbe5fc0c34be3cf8e85d6d",
-        "revCount": 1099,
+        "rev": "7d4792b8910d7e2fd0821b19685748c1d36d1e4b",
+        "revCount": 1135,
         "type": "git",
         "url": "ssh://git@github.com/KatalystSoftware/katalyst"
       },

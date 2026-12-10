@@ -162,11 +162,11 @@ in
   };
 
   # Runs alongside t3code.service (:3774, ~/.t3) on its own port and state dir.
-  # Provision /etc/katalyst/phobos.env as root (0400) before starting.
+  # Provision /etc/katalyst/phobos.token as root (0400) before starting.
   services.katalystd = {
     enable = true;
     user = username;
-    environmentFile = "/etc/katalyst/phobos.env";
+    tokenFile = "/etc/katalyst/phobos.token";
     t3Bin = "${t3code}/bin/t3";
     t3Url = "http://127.0.0.1:3775";
     t3Home = "/home/${username}/.katalyst-t3";
@@ -183,11 +183,15 @@ in
       pkgs.ripgrep
       pkgs.docker
     ];
-    extraEnvironment.DOCKER_HOST = "unix:///run/user/1000/docker.sock";
+    extraEnvironment = {
+      DOCKER_HOST = "unix:///run/user/1000/docker.sock";
+      KATALYST_CONTROL_PLANE_URL = "https://katalyst.miksu.app";
+      KATALYST_MACHINE_ID = "phobos";
+    };
   };
 
-  # Stay skipped on a fresh WSL image until /etc/katalyst/phobos.env is provisioned.
-  systemd.services.katalystd.unitConfig.ConditionPathExists = "/etc/katalyst/phobos.env";
+  # Stay skipped on a fresh WSL image until /etc/katalyst/phobos.token is provisioned.
+  systemd.services.katalystd.unitConfig.ConditionPathExists = "/etc/katalyst/phobos.token";
 
   # The same shell and agent setup as Hestia (see hestia/home.nix), without
   # telemetry: Hestia's Alloy isn't reachable from here.
