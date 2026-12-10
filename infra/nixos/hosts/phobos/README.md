@@ -74,6 +74,16 @@ environments, on both sides), so agents on Hestia can start threads here. The
 link expires after 30 days; relink from Hestia's T3 settings. phobos's T3 has
 its own projects, cloned under `~/git` like on Hestia.
 
+## Katalyst
+
+`katalystd.service` runs alongside `t3code.service` on loopback port `3775`
+with state in `~/.katalyst-t3`. Because phobos does not use `sops-nix`, it
+reads `/etc/katalyst/phobos.env` (root-owned `0400`, with
+`KATALYST_CONTROL_PLANE_URL`, `KATALYST_MACHINE_ID`, and
+`KATALYST_MACHINE_TOKEN`) provisioned over `ssh root@phobos` after enrolling
+the machine. Until that file exists, `ConditionPathExists` skips starting the
+unit cleanly.
+
 ## Install or reinstall
 
 On a fresh Windows, apply ares's winget configuration and run
