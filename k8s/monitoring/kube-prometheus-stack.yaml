@@ -247,11 +247,12 @@ spec:
             sourceLabels: [__name__, le]
             regex: (csi_operations|storage_operation_duration)_seconds_bucket;(0.25|2.5|15|25|120|600)(\.0)?
           # k3s runs the control plane in one process, so the kubelet's
-          # /metrics also serves apiserver and etcd metrics: ~63k series
-          # duplicating the apiserver job, about 40% of Prometheus's head.
+          # /metrics also serves the apiserver job's metrics. Drop the
+          # copies no dashboard reads from this job; rest_client_* stays
+          # because the kubelet dashboard does.
           - action: drop
             sourceLabels: [__name__]
-            regex: (apiserver|etcd)_.+
+            regex: (apiserver|etcd|workqueue|scheduler|kine|lasso|kubeproxy)_.+
     kubeApiServer:
       serviceMonitor:
         metricRelabelings:
@@ -262,11 +263,20 @@ spec:
           - action: drop
             sourceLabels: [__name__, le]
             regex: apiserver_watch_events_dispatch_duration_seconds_bucket;(0\.0005|0\.005|0\.025|0\.05|0\.25|0\.5|2\.5)
-          # Histograms no chart rule or dashboard reads: ~25k series, about
-          # a quarter of the head. The SLO rules use the _sli_ buckets.
+          # Histograms no remaining rule reads: ~26k series, about a quarter
+          # of the head. The _sli_ buckets fed only the SLO rules below.
           - action: drop
             sourceLabels: [__name__]
-            regex: apiserver_(request_duration_seconds|request_body_size_bytes|response_sizes|watch_list_duration_seconds|watch_cache_read_wait_seconds|watch_events_sizes)_bucket|etcd_request_duration_seconds_bucket
+            regex: apiserver_(request_duration_seconds|request_sli_duration_seconds|request_body_size_bytes|response_sizes|watch_list_duration_seconds|watch_cache_read_wait_seconds|watch_events_sizes)_bucket|etcd_request_duration_seconds_bucket
+    # Apiserver SLO burn-rate alerts are noise on one node, and these were
+    # the heaviest rule groups, re-reading 30d of buckets each evaluation.
+    # The apiserver dashboard's availability panels go blank without them.
+    defaultRules:
+      rules:
+        kubeApiserverAvailability: false
+        kubeApiserverBurnrate: false
+        kubeApiserverHistogram: false
+        kubeApiserverSlos: false
     kubeEtcd:
       enabled: false
     kubeScheduler:
