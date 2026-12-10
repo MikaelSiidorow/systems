@@ -125,7 +125,7 @@ flux_synced() {
     fi
   done <<<"$expected"
   while IFS=$'\t' read -r name ready source_ref gen_state revision message; do
-    rev=${revision##*@sha1:}
+    rev=${revision##*sha1:}
     if [ "$ready" != True ]; then
       echo "$name: Ready=$ready ($message)"
       bad=1
