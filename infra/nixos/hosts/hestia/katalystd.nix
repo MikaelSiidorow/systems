@@ -44,8 +44,8 @@
     after = [ "cli-proxy-api.service" ];
   };
 
-  systemd.services.katalystd.serviceConfig = {
-    Slice = "t3-agents.slice";
-    OOMPolicy = "continue";
-  };
+  # Share the 9G/11G slice with t3code, keeping systemd's default OOMPolicy=stop
+  # so an OOM kill of the spawned `t3 serve` child restarts the whole unit instead
+  # of leaving katalystd heartbeating with a dead local server.
+  systemd.services.katalystd.serviceConfig.Slice = "t3-agents.slice";
 }
