@@ -437,3 +437,91 @@ def test_a_newer_scan_supersedes(monkeypatch: pytest.MonkeyPatch, tmp_path: Path
     path, report = fake_scan(monkeypatch, tmp_path, lambda state: cos.begin("o/n", state, NOW))
     with cos.locked(path) as state:
         assert (state.get("latest") != report["run"], state.get("pending")) == (True, None)
+
+
+ME = 501
+HOUR = 3600
+
+
+def proc(
+    pid: int, ppid: int = 1, age: int = 2 * HOUR, args: str = "./fuzz", uid: int = ME
+) -> cos.Process:
+    return cos.Process(pid=pid, ppid=ppid, uid=uid, age=age, args=args)
+
+
+def table(*procs: cos.Process) -> dict[int, cos.Process]:
+    init = proc(1, ppid=0, args="/sbin/launchd", uid=0)
+    shell = proc(10, ppid=5, args="/bin/zsh")  # a terminal's
+    return {p.pid: p for p in (init, shell, *procs)}
+
+
+def test_ps_elapsed_time() -> None:
+    assert [cos.seconds(t) for t in ("05:03", "01:02:03", "2-01:00:00")] == [303, 3723, 176400]
+
+
+def test_sandbox_hides_processes() -> None:
+    masked = {pid: replace(p, args=f"({p.name})") for pid, p in table(proc(20), proc(21)).items()}
+    bwrap = table(proc(20)) | {1: proc(1, ppid=0, args="bwrap --unshare-pid")}
+    assert [cos.hidden(t, ME) for t in (table(proc(20)), masked, bwrap)] == [False, True, True]
+
+
+def test_candidates_are_old_orphans_of_mine() -> None:
+    procs = table(
+        proc(20),  # orphaned, old: kept
+        proc(21, age=60),  # too young
+        proc(22, uid=0),  # not mine
+        proc(23, ppid=10),  # its shell still runs
+        proc(24, args="git fsmonitor--daemon run --detach"),  # meant to stay
+        proc(30, args="/usr/lib/systemd/systemd --user"),
+        proc(31, ppid=30),  # Linux: adopted by the user's systemd
+    )
+    assert cos.candidates(procs, ME, timedelta(hours=1)) == [20, 30, 31]
+
+
+def test_leftovers_group_by_owner_directory_and_program() -> None:
+    procs = table(proc(20, age=3 * HOUR), proc(21, age=HOUR), proc(22), proc(23))
+    thread = {"T3CODE_THREAD_ID": "t1", "CLAUDE_CODE_SESSION_ID": "s1"}
+    envs = {20: thread, 21: thread, 22: {"CODEX_THREAD_ID": "c1"}, 23: {}}
+    dirs = {20: "/w", 21: "/w", 22: "/x"}
+    found = cos.leftovers(procs, envs, dirs, NOW)
+    assert [(f["thread"], f["session"], f["cwd"], f["pids"], f["age"]) for f in found] == [
+        ("t1", "s1", "/w", [20, 21], "3h"),
+        (None, "c1", "/x", [22], "2h"),
+    ]
+
+
+def test_leftovers_show_the_work_under_a_shell() -> None:
+    wrapper = "bash -c " + "x" * 300
+    procs = table(proc(20, args=wrapper), proc(21, ppid=20, args="./fuzz 1 2"))
+    [found] = cos.leftovers(procs, {20: {"T3CODE_THREAD_ID": "t"}}, {}, NOW)
+    assert found["commands"] == ["./fuzz 1 2", wrapper[: cos.SHOWN_WIDTH]]
+
+
+def test_descendants() -> None:
+    procs = table(proc(20), proc(21, ppid=20), proc(22, ppid=21), proc(23))
+    assert sorted(cos.descendants([20], procs)) == [20, 21, 22]
+
+
+def fake_orphans(monkeypatch: pytest.MonkeyPatch, stopped: list[list[int]]) -> None:
+    procs = table(proc(20), proc(21, ppid=20), proc(22))
+    monkeypatch.setattr(cos, "processes", lambda: procs)
+    monkeypatch.setattr(cos.os, "getuid", lambda: ME)
+    monkeypatch.setattr(cos, "agent_env", lambda _: {20: {"T3CODE_THREAD_ID": "t"}, 22: {}})
+    monkeypatch.setattr(cos, "cwds", lambda _: {20: "/w"})
+    monkeypatch.setattr(cos, "stop", lambda pids: stopped.append(sorted(pids)) or {})
+
+
+def test_kill_stops_leftovers_and_their_children(monkeypatch: pytest.MonkeyPatch) -> None:
+    stopped: list[list[int]] = []
+    fake_orphans(monkeypatch, stopped)
+    assert [f["pids"] for f in cos.orphans(timedelta(hours=1), None, NOW)["leftovers"]] == [[20]]
+    cos.orphans(timedelta(hours=1), [20], NOW)
+    assert stopped == [[20, 21]]
+
+
+def test_kill_leaves_other_processes_alone(monkeypatch: pytest.MonkeyPatch) -> None:
+    stopped: list[list[int]] = []
+    fake_orphans(monkeypatch, stopped)
+    with pytest.raises(SystemExit, match=r"\[22\]"):
+        cos.orphans(timedelta(hours=1), [20, 22], NOW)
+    assert stopped == []

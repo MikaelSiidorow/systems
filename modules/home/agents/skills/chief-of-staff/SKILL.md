@@ -12,6 +12,8 @@ cos --repo OWNER/NAME scan          # tick: PR events since the last ack, as JSO
 cos --repo OWNER/NAME scan --all    # brief: also every review waiting and every PR of mine
 cos --repo OWNER/NAME ack <run>     # after posting the report: that scan becomes the baseline
 cos --repo OWNER/NAME dismiss <pr> [--days 7] [--reason "..."]   # a PR I call not mine
+cos orphans                         # agent processes left running past an hour, as JSON
+cos orphans --kill <pid>...         # stop those and their children
 ```
 
 Scan each GitHub repo in `t3_project_list` (its `repositoryIdentity.displayName`). `cos` has checked every event against live GitHub state: relay it as it is. Open the report with each `gap` ("web: last good run 09:00, 2 runs lost") and each failed scan's error, so a broken run reads as broken. A repo's `first_run` has no events: give its brief.
@@ -32,6 +34,8 @@ A brief also acts; a tick only reports, since every push reruns CI and pings rev
 
 - **Freshen** only where staying behind risks breakage: a PR with conflicts, or a `behind` one whose base has since changed one of its files (the PR's `files` against those of `gh api repos/<repo>/compare/<headRefOid>...<baseRefName>`). Send "run `rebase`".
 - **Dispatch** each agent-can-handle PR once I say go: send "run `address-review`".
+
+**Leftover processes.** An agent's command can detach work that outlives it and keeps burning CPU. Run `cos orphans` outside the sandbox, which hides other processes (inside it, `cos` exits saying so). Each leftover is a Needs you line: `name`, how many `pids`, `age`, `cwd` and its thread's link (`thread` is a T3 thread ID; with only `session`, name the session), ending "Stop them?". A brief stops the ones I say yes to with `cos orphans --kill <pids>` and reports any that `survived`; a tick reports only leftovers with `age` `1h`, the ones that crossed the hour since the last tick.
 
 A PR without a thread gets one from `t3_thread_launch` on its branch: `workspaceStrategy: {type: "existing_worktree", worktreePath}` when `git worktree list` shows the branch; else `{type: "worktree", baseRef: "origin/<branch>", branch: "<branch>", startFromOrigin: true}` when no local branch has that name (T3 runs the thread in the project root when it does; there, omit `branch` and tell the thread to push with `git push origin HEAD:<branch>`).
 

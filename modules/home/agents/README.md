@@ -30,7 +30,7 @@ Each skill in [`skills/`](skills/) is installed for Claude Code, Codex and, outs
 | [takeover](skills/takeover/SKILL.md) | Pick up a PR, branch or agent thread and finish it |
 | [rebase](skills/rebase/SKILL.md) | Rebase onto a fresh base and resolve conflicts |
 | [modernize](skills/modernize/SKILL.md) | Check an old PR still belongs, then bring it up to date |
-| [chief-of-staff](skills/chief-of-staff/SKILL.md) | What is blocked on me: agent threads, my open PRs and reviews, as a brief or an hourly tick |
+| [chief-of-staff](skills/chief-of-staff/SKILL.md) | What is blocked on me: agent threads, my open PRs and reviews, and agent processes left running, as a brief or an hourly tick |
 | [dependency-prs](skills/dependency-prs/SKILL.md) | Triage and merge dependency bot PRs |
 | [grilling](skills/grilling/SKILL.md) | Stress-test a plan or decision |
 | [retro](skills/retro/SKILL.md) | Find improvements to the agent setup from a session or review |
