@@ -111,6 +111,7 @@ jobs:
       - name: Fetch the private inputs with it
         env:
           GH_TOKEN: ${{ steps.inputs-token.outputs.token }}
+          KATALYST_DEPLOY_KEY: ${{ secrets.KATALYST_DEPLOY_KEY }}
         run: ./pr/.github/scripts/private-inputs.sh
       - name: Build base config
         id: build-base
