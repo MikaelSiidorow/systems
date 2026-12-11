@@ -279,7 +279,9 @@ let
   # the project's tests and lockfile stay out. On Linux, `cos orphans` reads
   # processes with procps; on macOS it uses the system's ps and lsof.
   cos = pkgs.writeShellScriptBin "cos" ''
-    ${lib.optionalString pkgs.stdenv.isLinux "export PATH=${lib.makeBinPath [ pkgs.procps ]}:$PATH"}
+    ${lib.optionalString pkgs.stdenv.hostPlatform.isLinux "export PATH=${
+      lib.makeBinPath [ pkgs.procps ]
+    }:$PATH"}
     exec ${lib.getExe pkgs.python314} ${./skills/chief-of-staff/cos.py} "$@"
   '';
   chiefOfStaffSkill = pkgs.runCommand "chief-of-staff-skill" { } ''
@@ -331,7 +333,7 @@ let
           agents;
       # Antigravity is only installed on tpad and Hestia, not the Mac.
       hostAgents =
-        if pkgs.stdenv.isDarwin then
+        if pkgs.stdenv.hostPlatform.isDarwin then
           builtins.filter (agent: agent != "antigravity") effectiveAgents
         else
           effectiveAgents;
@@ -593,10 +595,10 @@ in
           executable = true;
         };
       }
-      // lib.optionalAttrs (!pkgs.stdenv.isDarwin) {
+      // lib.optionalAttrs (!pkgs.stdenv.hostPlatform.isDarwin) {
         ".gemini/AGENTS.md".source = ./shared/AGENTS.md;
       }
-      // lib.optionalAttrs (!pkgs.stdenv.isDarwin && telemetry != null) {
+      // lib.optionalAttrs (!pkgs.stdenv.hostPlatform.isDarwin && telemetry != null) {
         ".gemini/config/hooks.json".source = antigravityHooks;
       };
 
@@ -621,7 +623,7 @@ in
       fi
     '';
 
-    activation.antigravitySettings = lib.mkIf (!pkgs.stdenv.isDarwin) (
+    activation.antigravitySettings = lib.mkIf (!pkgs.stdenv.hostPlatform.isDarwin) (
       lib.hm.dag.entryAfter [ "writeBoundary" ] ''
         agy_settings="$HOME/.gemini/antigravity-cli/settings.json"
         if [ -L "$agy_settings" ]; then
@@ -649,7 +651,7 @@ in
     # it. Link the instructions and hooks too. A new instance gets them on the
     # next switch. T3 rewrites the profile's settings each session, so the
     # settings baseline stays CLI-only.
-    activation.antigravityT3Profiles = lib.mkIf (!pkgs.stdenv.isDarwin) (
+    activation.antigravityT3Profiles = lib.mkIf (!pkgs.stdenv.hostPlatform.isDarwin) (
       lib.hm.dag.entryAfter [ "linkGeneration" ] ''
         for profile in "$HOME"/.t3/*/providers/antigravity/*/; do
           [ -d "$profile" ] || continue
