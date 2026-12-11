@@ -23,6 +23,7 @@ in
 
   # otelcol.storage.file and otelcol.exporter.file are public preview.
   services.alloy.extraFlags = [ "--stability.level=public-preview" ];
+  services.alloy.checkConfigFlags = [ "--stability.level=public-preview" ];
 
   environment.etc."alloy/config.alloy".text = ''
     prometheus.exporter.unix "host" {
