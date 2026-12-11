@@ -41,8 +41,8 @@ in
     pkgs-unstable.vesktop
     # telegram-desktop - using flatpak instead due to graphics driver issues
 
-    # bitwarden-desktop is temporarily omitted: nixos-26.05 packages it with
-    # Electron 39, which nixpkgs marks as EOL/insecure.
+    # Password manager
+    bitwarden-desktop
 
     # Gaming
     steam-system # Pop!_OS Steam with an isolated system-toolchain environment
