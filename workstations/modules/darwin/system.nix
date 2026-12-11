@@ -8,7 +8,7 @@
 let
   t3code = import ../../../modules/t3code {
     inherit pkgs inputs;
-    codex = inputs.codex-cli-nix.packages.${pkgs.stdenv.hostPlatform.system}.default;
+    codex = import ../../../modules/codex-native.nix { inherit pkgs; };
     # The Mac's own Alloy (workstations/hosts/mbp/telemetry.nix); nothing leaves it.
     otlpTracesUrl = "http://127.0.0.1:4318/v1/traces";
     # T3 downloads its device tools (Settings > Integrations > Devices) with
