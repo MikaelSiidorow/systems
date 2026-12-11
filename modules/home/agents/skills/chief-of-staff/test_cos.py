@@ -485,7 +485,7 @@ def test_leftovers_group_by_owner_directory_and_program() -> None:
     dirs = {20: "/w", 21: "/w", 22: "/x"}
     found = cos.leftovers(procs, envs, dirs, NOW)
     assert [(f["thread"], f["session"], f["cwd"], f["pids"], f["age"]) for f in found] == [
-        ("t1", "s1", "/w", [20, 21], "3h"),
+        ("t1", "s1", "/w", [20, 21], "1h"),
         (None, "c1", "/x", [22], "2h"),
     ]
 

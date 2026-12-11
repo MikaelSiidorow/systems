@@ -1021,7 +1021,11 @@ def leftovers(
     dirs: dict[int, str],
     now: datetime,
 ) -> list[Leftover]:
-    """Group agent-started orphans by owner, directory and program, oldest first."""
+    """Group agent-started orphans by owner, directory and program, oldest first.
+
+    A group's age is its newest process's, so one that just crossed min-age shows
+    even beside older ones.
+    """
     groups: dict[tuple[str | None, str | None, str | None, str], list[Process]] = {}
     for pid, env in envs.items():
         if env and pid in table:
@@ -1036,7 +1040,7 @@ def leftovers(
             cwd=cwd,
             name=name,
             pids=sorted(proc.pid for proc in procs),
-            age=ago(now - timedelta(seconds=max(proc.age for proc in procs)), now),
+            age=ago(now - timedelta(seconds=min(proc.age for proc in procs)), now),
             commands=sorted(
                 {table[pid].args[:SHOWN_WIDTH] for pid in descendants(procs, table)}, key=len
             )[:SHOWN],
