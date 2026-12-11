@@ -3,11 +3,19 @@
   cos scan [--all]    what changed for me since the last ack, as JSON
   cos ack RUN         make that scan the baseline; RUN is the scan's `run`
   cos dismiss PR [--days 7] [--reason TEXT]    skip a PR; --days 0 lifts it
+  cos orphans [--min-age 60] [--new] [--kill PID...]   agent processes left running
 
 Works on the current checkout's GitHub repo, or `cos --repo OWNER/NAME ...`,
 with no setup. GitHub is read through `gh`. State is one file per repo holding
 numbers, SHAs, digests, states and timestamps, plus the reason given for a
 dismissal: $XDG_STATE_HOME/chief-of-staff (~/.local/state).
+
+`orphans` lists, on macOS and Linux, processes an agent's command started that
+outlived it: their parent is gone, they carry an agent's environment and are
+older than --min-age minutes. --new lists only those not listed by an earlier
+--new, remembering their PIDs in orphans.json there. --kill stops leftovers and
+their children. It needs no root, but must run outside the agent sandbox, which
+hides the rest.
 """
 
 import argparse
@@ -17,10 +25,12 @@ import json
 import os
 import re
 import secrets
+import signal
 import subprocess
 import sys
+import time
 from concurrent.futures import ThreadPoolExecutor
-from contextlib import contextmanager
+from contextlib import contextmanager, suppress
 from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
@@ -883,6 +893,258 @@ def scan(repo: str, path: Path, now: datetime, *, show_all: bool) -> Report:
     return report
 
 
+# Leftovers: processes an agent's command detached, which outlived it. Every
+# agent command runs with one of these set, and its children inherit it.
+AGENT_ENV = ("T3CODE_THREAD_ID", "CLAUDE_CODE_SESSION_ID", "CODEX_THREAD_ID")
+# An orphan's new parent: PID 1, or on Linux the user's systemd, a subreaper.
+REAPERS = ("launchd", "systemd", "init")
+STOP_GRACE = 5.0  # seconds from SIGTERM to SIGKILL
+SHOWN = 4  # command lines per leftover, shortest first
+SHOWN_WIDTH = 160
+# Daemons built to outlive the command that started them, in an argument.
+DAEMONS = ("fsmonitor--daemon",)  # git's file watcher, one per worktree
+# macOS's own tools, not a ps from PATH that may lack `-E`; Linux uses procps.
+PS = "/bin/ps" if sys.platform == "darwin" else "ps"
+LSOF = "/usr/sbin/lsof"
+HIDDEN = "cos: other processes are hidden here; run `cos orphans` outside the sandbox"
+
+
+@dataclass(frozen=True)
+class Process:
+    pid: int
+    ppid: int
+    uid: int
+    age: int  # seconds
+    args: str
+
+    @property
+    def name(self) -> str:
+        return Path(self.args.split(maxsplit=1)[0]).name if self.args else "?"
+
+
+class Leftover(TypedDict):
+    thread: str | None
+    session: str | None
+    cwd: str | None
+    name: str
+    pids: list[int]
+    age: str
+    commands: list[str]  # its processes' and their children's, shortest first
+
+
+def seconds(etime: str) -> int:
+    """`ps` elapsed time, [[dd-]hh:]mm:ss, in seconds."""
+    days, _, clock = etime.rpartition("-")
+    hours, minutes, secs = ([0, 0] + [int(part) for part in clock.split(":")])[-3:]
+    return ((int(days or 0) * 24 + hours) * 60 + minutes) * 60 + secs
+
+
+def processes() -> dict[int, Process]:
+    out = subprocess.run(
+        [PS, "-A", "-ww", "-o", "pid=,ppid=,uid=,etime=,args="],
+        capture_output=True,
+        text=True,
+        check=True,
+    ).stdout
+    table: dict[int, Process] = {}
+    for line in out.splitlines():
+        pid, ppid, uid, etime, *args = line.split(maxsplit=4)
+        table[int(pid)] = Process(int(pid), int(ppid), int(uid), seconds(etime), "".join(args))
+    return table
+
+
+def hidden(table: dict[int, Process], uid: int) -> bool:
+    """Inside a sandbox: macOS shows my other processes as `(name)`, bwrap hides them."""
+    mine = [proc for proc in table.values() if proc.uid == uid]
+    masked = sum(proc.args.startswith("(") for proc in mine)
+    init = table.get(1)
+    return 2 * masked > len(mine) or (init is not None and init.name == "bwrap")
+
+
+def orphaned(proc: Process, table: dict[int, Process]) -> bool:
+    parent = table.get(proc.ppid)
+    return proc.ppid == 1 or (parent is not None and parent.name in REAPERS)
+
+
+def agent_env(pids: list[int], table: dict[int, Process]) -> dict[int, dict[str, str]]:
+    found: dict[int, dict[str, str]] = {}
+    if sys.platform == "linux":
+        for pid in pids:
+            try:
+                raw = Path(f"/proc/{pid}/environ").read_bytes()
+            except OSError:
+                continue
+            pairs = (entry.decode(errors="replace").partition("=") for entry in raw.split(b"\0"))
+            found[pid] = {key: value for key, _, value in pairs if key in AGENT_ENV}
+        return found
+    # macOS: `ps -E` appends the environment to the command line.
+    out = subprocess.run(
+        [PS, "-E", "-ww", "-o", "pid=,command=", "-p", ",".join(map(str, pids))],
+        capture_output=True,
+        text=True,
+        check=False,
+    ).stdout
+    for line in out.splitlines():
+        pid, _, rest = line.strip().partition(" ")
+        args = table[int(pid)].args if int(pid) in table else ""
+        env = rest.removeprefix(args)  # match the environment, not an argument
+        found[int(pid)] = {
+            key: match.group(1)
+            for key in AGENT_ENV
+            if (match := re.search(rf"(?:^|\s){key}=(\S+)", env))
+        }
+    return found
+
+
+def cwds(pids: list[int]) -> dict[int, str]:
+    if sys.platform == "linux":
+        found: dict[int, str] = {}
+        for pid in pids:
+            try:
+                found[pid] = str(Path(f"/proc/{pid}/cwd").readlink())
+            except OSError:
+                continue
+        return found
+    out = subprocess.run(
+        [LSOF, "-a", "-d", "cwd", "-Fpn", "-p", ",".join(map(str, pids))],
+        capture_output=True,
+        text=True,
+        check=False,
+    ).stdout
+    found, pid = {}, 0
+    for line in out.splitlines():
+        if line.startswith("p"):
+            pid = int(line[1:])
+        elif line.startswith("n"):
+            found[pid] = line[1:]
+    return found
+
+
+def leftovers(
+    table: dict[int, Process],
+    envs: dict[int, dict[str, str]],
+    dirs: dict[int, str],
+    now: datetime,
+) -> list[Leftover]:
+    """Group agent-started orphans by owner, directory and program, oldest first.
+
+    A group's age is its newest process's, so one that just crossed min-age shows
+    even beside older ones.
+    """
+    groups: dict[tuple[str | None, str | None, str | None, str], list[Process]] = {}
+    for pid, env in envs.items():
+        if env and pid in table:
+            thread = env.get("T3CODE_THREAD_ID")
+            session = env.get("CLAUDE_CODE_SESSION_ID") or env.get("CODEX_THREAD_ID")
+            key = (thread, session, dirs.get(pid), table[pid].name)
+            groups.setdefault(key, []).append(table[pid])
+    found = [
+        Leftover(
+            thread=thread,
+            session=session,
+            cwd=cwd,
+            name=name,
+            pids=sorted(proc.pid for proc in procs),
+            age=ago(now - timedelta(seconds=min(proc.age for proc in procs)), now),
+            commands=sorted(
+                {table[pid].args[:SHOWN_WIDTH] for pid in descendants(procs, table)},
+                key=lambda command: (len(command), command),
+            )[:SHOWN],
+        )
+        for (thread, session, cwd, name), procs in groups.items()
+    ]
+    oldest = {pid: proc.age for pid, proc in table.items()}
+    return sorted(found, key=lambda left: -max(oldest[pid] for pid in left["pids"]))
+
+
+def candidates(table: dict[int, Process], uid: int, min_age: timedelta) -> list[int]:
+    return sorted(
+        pid
+        for pid, proc in table.items()
+        if proc.uid == uid
+        and pid != 1
+        and not any(daemon in proc.args for daemon in DAEMONS)
+        and proc.age >= min_age.total_seconds()
+        and orphaned(proc, table)
+    )
+
+
+def descendants(roots: Iterable[int | Process], table: dict[int, Process]) -> list[int]:
+    children: dict[int, list[int]] = {}
+    for proc in table.values():
+        children.setdefault(proc.ppid, []).append(proc.pid)
+    found, todo = [], [root if isinstance(root, int) else root.pid for root in roots]
+    while todo:
+        pid = todo.pop()
+        found.append(pid)
+        todo.extend(children.get(pid, []))
+    return found
+
+
+def alive(pid: int) -> bool:
+    try:
+        os.kill(pid, 0)
+    except ProcessLookupError:
+        return False
+    except PermissionError:
+        return True
+    return True
+
+
+def signal_all(pids: list[int], sig: int) -> None:
+    for pid in pids:
+        with suppress(ProcessLookupError, PermissionError):
+            os.kill(pid, sig)
+
+
+def stop(pids: list[int]) -> dict[str, list[int]]:
+    """SIGTERM, then SIGKILL what is left after the grace period."""
+    signal_all(pids, signal.SIGTERM)
+    deadline = time.monotonic() + STOP_GRACE
+    while any(map(alive, pids)) and time.monotonic() < deadline:
+        time.sleep(0.2)
+    signal_all([pid for pid in pids if alive(pid)], signal.SIGKILL)
+    time.sleep(0.2)
+    survived = [pid for pid in pids if alive(pid)]
+    return {"stopped": [pid for pid in pids if pid not in survived], "survived": survived}
+
+
+def unseen(found: list[Leftover], path: Path) -> list[Leftover]:
+    """Leftovers with a PID the last call did not see; remember the current PIDs."""
+    seen: set[int] = set()
+    with suppress(OSError, ValueError):
+        seen = set(json.loads(path.read_text()))
+    current = sorted(pid for left in found for pid in left["pids"])
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(json.dumps(current))
+    return [left for left in found if not set(left["pids"]) <= seen]
+
+
+def orphans(
+    min_age: timedelta, kill: list[int] | None, now: datetime, seen: Path | None = None
+) -> dict[str, Any]:
+    if sys.platform not in ("darwin", "linux"):
+        sys.exit(f"cos: orphans supports macOS and Linux, not {sys.platform}")
+    try:
+        table, uid = processes(), os.getuid()
+    except OSError:  # the macOS sandbox may refuse to run ps at all
+        sys.exit(HIDDEN)
+    if hidden(table, uid):
+        sys.exit(HIDDEN)
+    # --kill checks orphan and environment only, whatever --min-age listed it.
+    pids = candidates(table, uid, timedelta(0) if kill else min_age)
+    envs = agent_env(pids, table) if pids else {}
+    agents = [pid for pid, env in envs.items() if env]
+    found = leftovers(table, envs, cwds(agents) if agents else {}, now)
+    if kill is None:
+        return {"leftovers": unseen(found, seen) if seen else found}
+    listed = {pid for left in found for pid in left["pids"]}
+    gone = sorted(set(kill) - set(table))  # exited since they were listed
+    if unknown := sorted(set(kill) - listed - set(gone)):
+        sys.exit(f"cos: not a leftover agent process, so left alone: {unknown}")
+    return stop(descendants([pid for pid in kill if pid in table], table)) | {"gone": gone}
+
+
 def main(argv: list[str] | None = None) -> None:
     parser = argparse.ArgumentParser(
         prog="cos", description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter
@@ -895,9 +1157,17 @@ def main(argv: list[str] | None = None) -> None:
     skip.add_argument("pr", type=int)
     skip.add_argument("--days", type=int, default=7)
     skip.add_argument("--reason", default="")
+    left = commands.add_parser("orphans")
+    left.add_argument("--min-age", type=int, default=60, metavar="MINUTES")
+    left.add_argument("--new", action="store_true", help="only those not listed before")
+    left.add_argument("--kill", type=int, nargs="+", metavar="PID")
     args = parser.parse_args(argv)
 
     now = datetime.now(UTC).replace(microsecond=0)
+    if args.command == "orphans":
+        seen = home("XDG_STATE_HOME", ".local/state") / "orphans.json" if args.new else None
+        print(json.dumps(orphans(timedelta(minutes=args.min_age), args.kill, now, seen), indent=1))
+        return
     repo: str | None = args.repo or origin_repo()
     if not repo:
         sys.exit("cos: no origin remote here; pass --repo OWNER/NAME")

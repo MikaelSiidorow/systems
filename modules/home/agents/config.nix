@@ -276,8 +276,10 @@ let
 
   # chief-of-staff's script, on PATH for every agent and on a pinned Python,
   # since Hestia and Phobos have none. The skill itself is only its SKILL.md:
-  # the project's tests and lockfile stay out.
+  # the project's tests and lockfile stay out. On Linux, `cos orphans` reads
+  # processes with procps; on macOS it uses the system's ps and lsof.
   cos = pkgs.writeShellScriptBin "cos" ''
+    ${lib.optionalString pkgs.stdenv.isLinux "export PATH=${lib.makeBinPath [ pkgs.procps ]}:$PATH"}
     exec ${lib.getExe pkgs.python314} ${./skills/chief-of-staff/cos.py} "$@"
   '';
   chiefOfStaffSkill = pkgs.runCommand "chief-of-staff-skill" { } ''
