@@ -62,7 +62,7 @@
     };
 
     # Keep client and server together; Renovate updates both revision pins.
-    llm-agents.url = "github:numtide/llm-agents.nix/08b7e31f36a9e1edbbe03075e53bf384193cb41d";
+    llm-agents.url = "github:numtide/llm-agents.nix/2bc8d3a15ef31587a65e7e3804a087eac103b169";
 
     # OpenCode with automatic updates (for NixOS/Linux)
     opencode-nix = {
