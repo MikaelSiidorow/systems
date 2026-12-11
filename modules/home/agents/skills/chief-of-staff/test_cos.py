@@ -508,14 +508,14 @@ def fake_orphans(monkeypatch: pytest.MonkeyPatch, stopped: list[list[int]]) -> N
     monkeypatch.setattr(cos.os, "getuid", lambda: ME)
     monkeypatch.setattr(cos, "agent_env", lambda *_: {20: {"T3CODE_THREAD_ID": "t"}, 22: {}})
     monkeypatch.setattr(cos, "cwds", lambda _: {20: "/w"})
-    monkeypatch.setattr(cos, "stop", lambda pids: stopped.append(sorted(pids)) or {})
+    monkeypatch.setattr(cos, "stop", lambda pids: stopped.append(sorted(pids)) or {"stopped": pids})
 
 
 def test_kill_stops_leftovers_and_their_children(monkeypatch: pytest.MonkeyPatch) -> None:
     stopped: list[list[int]] = []
     fake_orphans(monkeypatch, stopped)
     assert [f["pids"] for f in cos.orphans(timedelta(hours=1), None, NOW)["leftovers"]] == [[20]]
-    cos.orphans(timedelta(hours=1), [20], NOW)
+    assert cos.orphans(timedelta(hours=1), [20, 99], NOW)["gone"] == [99]  # 99 already exited
     assert stopped == [[20, 21]]
 
 

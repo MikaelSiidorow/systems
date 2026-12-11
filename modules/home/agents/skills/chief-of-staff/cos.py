@@ -1139,9 +1139,10 @@ def orphans(
     if kill is None:
         return {"leftovers": unseen(found, seen) if seen else found}
     listed = {pid for left in found for pid in left["pids"]}
-    if unknown := sorted(set(kill) - listed):
+    gone = sorted(set(kill) - set(table))  # exited since they were listed
+    if unknown := sorted(set(kill) - listed - set(gone)):
         sys.exit(f"cos: not a leftover agent process, so left alone: {unknown}")
-    return stop(descendants(kill, table))
+    return stop(descendants([pid for pid in kill if pid in table], table)) | {"gone": gone}
 
 
 def main(argv: list[str] | None = None) -> None:
