@@ -32,11 +32,15 @@ in
 pkgs.writeShellApplication {
   name = "codex";
   text = ''
+    # Off the public PATH, which has ~/.local/bin first: on phobos, a native
+    # `codex` there would bypass the CLIProxyAPI wrapper. `codex update` keeps
+    # it, since it reruns the installer with this environment.
+    export CODEX_INSTALL_DIR="$HOME/.local/share/codex-native/bin"
     # Services start with a PATH that has no shell or curl; appended, so tools
-    # a host already has still come first. With ~/.local/bin on PATH, the
+    # a host already has still come first. With the install dir on PATH, the
     # installer (and `codex update`) leaves the read-only shell profiles alone.
-    export PATH="''${PATH:+$PATH:}${installerPath}:$HOME/.local/bin"
-    native="$HOME/.local/bin/codex"
+    export PATH="''${PATH:+$PATH:}${installerPath}:$CODEX_INSTALL_DIR"
+    native="$CODEX_INSTALL_DIR/codex"
     # T3 reads the agent's stdout, so keep the installer off it.
     [[ -x $native ]] || ${install}/bin/codex-install >&2
     exec "$native" "$@"
