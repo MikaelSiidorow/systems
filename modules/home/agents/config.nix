@@ -279,7 +279,9 @@ let
   # the project's tests and lockfile stay out. On Linux, `cos orphans` reads
   # processes with procps; on macOS it uses the system's ps and lsof.
   cos = pkgs.writeShellScriptBin "cos" ''
-    ${lib.optionalString pkgs.stdenv.hostPlatform.isLinux "export PATH=${lib.makeBinPath [ pkgs.procps ]}:$PATH"}
+    ${lib.optionalString pkgs.stdenv.hostPlatform.isLinux "export PATH=${
+      lib.makeBinPath [ pkgs.procps ]
+    }:$PATH"}
     exec ${lib.getExe pkgs.python314} ${./skills/chief-of-staff/cos.py} "$@"
   '';
   chiefOfStaffSkill = pkgs.runCommand "chief-of-staff-skill" { } ''
