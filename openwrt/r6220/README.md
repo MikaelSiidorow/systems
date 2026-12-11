@@ -204,7 +204,7 @@ construction.
    release once the ImageBuilder input drops the pinned one (`./update.sh`),
    and leaves auto-merge off so the release notes get read. Change the series
    by hand, and only after it exists in the pinned ImageBuilder input.
-2. Update the input with `nix flake update openwrt-imagebuilder`.
+2. Run `./update.sh` to update the inputs and the package feed hashes.
 3. Build and inspect `.#cerberus-firmware`.
 4. Back up the router and validate the image with `sysupgrade -T`.
 5. Flash by Ethernet.

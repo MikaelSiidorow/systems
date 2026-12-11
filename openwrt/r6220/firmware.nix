@@ -3,7 +3,7 @@
   pkgs,
 }:
 let
-  release = "25.12.6";
+  release = "25.12.7";
   profiles = openwrt-imagebuilder.lib.profiles {
     inherit pkgs release;
   };
