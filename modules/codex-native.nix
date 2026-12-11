@@ -25,17 +25,17 @@ let
       script=$(mktemp)
       trap 'rm -f "$script"' EXIT
       curl --fail --silent --show-error --location --max-time 120 https://chatgpt.com/codex/install.sh -o "$script"
-      # With ~/.local/bin on PATH, the installer leaves shell profiles alone.
-      PATH="$HOME/.local/bin:$PATH" CODEX_NON_INTERACTIVE=1 sh "$script"
+      CODEX_NON_INTERACTIVE=1 sh "$script"
     '';
   };
 in
 pkgs.writeShellApplication {
   name = "codex";
   text = ''
-    # Appended, so tools a host already has still come first; services start
-    # with a PATH that has no shell or curl.
-    export PATH="''${PATH:+$PATH:}${installerPath}"
+    # Services start with a PATH that has no shell or curl; appended, so tools
+    # a host already has still come first. With ~/.local/bin on PATH, the
+    # installer (and `codex update`) leaves the read-only shell profiles alone.
+    export PATH="''${PATH:+$PATH:}${installerPath}:$HOME/.local/bin"
     native="$HOME/.local/bin/codex"
     # T3 reads the agent's stdout, so keep the installer off it.
     [[ -x $native ]] || ${install}/bin/codex-install >&2
