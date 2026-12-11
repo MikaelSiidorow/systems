@@ -106,6 +106,13 @@ in
         ${pkgs.openssl}/bin/openssl rand -hex 32 > management-key
       fi
       ${pkgs.gnused}/bin/sed "s/@MANAGEMENT_KEY@/$(cat management-key)/" ${configTemplate} > config.yaml
+      # Custom sources never fall back to upstream, so use them only once
+      # cli-proxy-api-catalog.nix has written both.
+      catalog=/var/lib/cli-proxy-api-catalog
+      if [ -s $catalog/models.json ] && [ -s $catalog/codex_client_models.json ]; then
+        printf 'models:\n  catalog: "%s"\n  codex-catalog: "%s"\n' \
+          $catalog/models.json $catalog/codex_client_models.json >> config.yaml
+      fi
     '';
     serviceConfig = {
       User = "cli-proxy-api";
