@@ -10,9 +10,11 @@ let
   # the user-owned checkout), then activate in a separate root unit.
   hestiaSwitch = pkgs.writeShellApplication {
     name = "hestia-switch";
+    runtimeInputs = [ pkgs.util-linux ];
     text = ''
       if [ $# -eq 0 ]; then
-        git -C /etc/nixos-repo pull --ff-only
+        # The prebuild fetches the same checkout; take turns.
+        flock /etc/nixos-repo/.git/hestia-fetch.lock git -C /etc/nixos-repo pull --ff-only
       fi
       flake=''${1:-/etc/nixos-repo/infra}
       system=$(nix build --no-link --print-out-paths "$flake#nixosConfigurations.hestia.config.system.build.toplevel")
@@ -97,6 +99,17 @@ in
     min-free = 10 * 1024 * 1024 * 1024;
     max-free = 50 * 1024 * 1024 * 1024;
   };
+  # Builds (agents', hestia-switch's, the prebuild's) yield to the services:
+  # a kernel module build at load 23 slowed Postgres, Home Assistant and the
+  # agents. Batch and the lowest best-effort IO, not idle, so a switch still
+  # makes progress under sustained load.
+  nix.daemonCPUSchedPolicy = "batch";
+  nix.daemonIOSchedClass = "best-effort";
+  nix.daemonIOSchedPriority = 7;
+  systemd.services.nix-daemon.serviceConfig = {
+    CPUWeight = 20;
+    IOWeight = 20;
+  };
   services.journald.settings.Journal.SystemMaxUse = "1G";
   # A week of generations stays for rollback. Agent dev shells and builds
   # left ~45G of dead paths between weekly runs, so collect daily. A weekly
@@ -111,6 +124,60 @@ in
   nix.optimise = {
     automatic = true;
     dates = [ "weekly" ];
+  };
+
+  # Builds GitHub main at night when it has moved, so hestia-switch finds the
+  # system already in the store and only activates. The out-link is a GC
+  # root: the daily collection above would otherwise delete a build left
+  # waiting. Each build replaces the link, so only the latest is kept. Runs
+  # as the user, like hestia-switch, so both build the same flake; start it
+  # by hand with `sudo systemctl start hestia-prebuild`.
+  #
+  # The limits below hold the nix client (evaluation, ~1.6 GB). The
+  # derivations themselves build in nix-daemon, at its low priority above.
+  systemd.services.hestia-prebuild = {
+    description = "Build systems main ahead of hestia-switch";
+    path = [
+      pkgs.git
+      pkgs.openssh
+      pkgs.util-linux
+      config.nix.package
+    ];
+    serviceConfig = {
+      Type = "oneshot";
+      User = username;
+      Nice = 19;
+      IOSchedulingClass = "idle";
+      CPUSchedulingPolicy = "idle";
+      CPUWeight = 20;
+      IOWeight = 20;
+      MemoryHigh = "4G";
+      MemoryMax = "6G";
+    };
+    script = ''
+      repo=/etc/nixos-repo
+      link=$HOME/.cache/hestia-prebuild
+      mkdir -p "$(dirname "$link")"
+      # One at a time, also when started by hand during a timer run.
+      exec 9>"$link.lock"
+      flock -n 9 || exit 0
+      flock "$repo/.git/hestia-fetch.lock" git -C "$repo" fetch -q origin main
+      rev=$(git -C "$repo" rev-parse origin/main)
+      if [ -e "$link" ] && [ "$(cat "$link.rev" 2>/dev/null)" = "$rev" ]; then
+        exit 0
+      fi
+      nix build --out-link "$link" \
+        "git+file://$repo?dir=infra&rev=$rev#nixosConfigurations.hestia.config.system.build.toplevel"
+      echo "$rev" >"$link.rev"
+    '';
+  };
+  systemd.timers.hestia-prebuild = {
+    wantedBy = [ "timers.target" ];
+    timerConfig = {
+      OnCalendar = "*-*-* 03:30";
+      RandomizedDelaySec = "1h";
+      Persistent = true;
+    };
   };
 
   services.openssh = {
