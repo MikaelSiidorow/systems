@@ -2,7 +2,7 @@
   description = "Infrastructure NixOS configurations";
 
   inputs = {
-    nixpkgs.url = "github:NixOS/nixpkgs/nixos-26.05";
+    nixpkgs.url = "github:NixOS/nixpkgs/nixos-26.11";
 
     # Home Assistant moves faster than the stable NixOS release.
     nixpkgs-unstable.url = "github:NixOS/nixpkgs/nixos-unstable";
@@ -33,7 +33,7 @@
 
     # Home-manager on Hestia, sharing modules/home/core with the workstations.
     home-manager = {
-      url = "github:nix-community/home-manager/release-26.05";
+      url = "github:nix-community/home-manager/release-26.11";
       inputs.nixpkgs.follows = "nixpkgs";
     };
 
@@ -138,7 +138,10 @@
         };
       };
 
-      checks = builtins.mapAttrs (system: deployLib: deployLib.deployChecks self.deploy) deploy-rs.lib;
+      # Nixpkgs 26.11 dropped x86_64-darwin.
+      checks = builtins.mapAttrs (system: deployLib: deployLib.deployChecks self.deploy) (
+        removeAttrs deploy-rs.lib [ "x86_64-darwin" ]
+      );
 
       # Repository tooling; the root .envrc loads it. `make k8s-check` runs the
       # same checks as CI.

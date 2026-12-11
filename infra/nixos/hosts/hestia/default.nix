@@ -97,7 +97,7 @@ in
     min-free = 10 * 1024 * 1024 * 1024;
     max-free = 50 * 1024 * 1024 * 1024;
   };
-  services.journald.extraConfig = "SystemMaxUse=1G";
+  services.journald.settings.Journal.SystemMaxUse = "1G";
   # A week of generations stays for rollback. Agent dev shells and builds
   # left ~45G of dead paths between weekly runs, so collect daily. A weekly
   # optimise also dedupes the existing store, which auto-optimise-store
