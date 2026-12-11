@@ -4,9 +4,11 @@
 # SHA-256 against the release.
 { pkgs }:
 let
-  install = pkgs.writeShellApplication {
-    name = "codex-install";
-    runtimeInputs = with pkgs; [
+  # What OpenAI's installer runs, which `codex update` also starts.
+  installerPath = pkgs.lib.makeBinPath (
+    with pkgs;
+    [
+      bash
       coreutils
       curl
       findutils
@@ -15,7 +17,10 @@ let
       gnused
       gnutar
       gzip
-    ];
+    ]
+  );
+  install = pkgs.writeShellApplication {
+    name = "codex-install";
     text = ''
       script=$(mktemp)
       trap 'rm -f "$script"' EXIT
@@ -28,6 +33,9 @@ in
 pkgs.writeShellApplication {
   name = "codex";
   text = ''
+    # Appended, so tools a host already has still come first; services start
+    # with a PATH that has no shell or curl.
+    export PATH="''${PATH:+$PATH:}${installerPath}"
     native="$HOME/.local/bin/codex"
     # T3 reads the agent's stdout, so keep the installer off it.
     [[ -x $native ]] || ${install}/bin/codex-install >&2
