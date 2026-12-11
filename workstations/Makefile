@@ -121,7 +121,6 @@ update-fast:
 		nur \
 		nix-index-database \
 		claude-code-nix \
-		codex-cli-nix \
 		opencode-nix \
 		nix-homebrew \
 		homebrew-core \

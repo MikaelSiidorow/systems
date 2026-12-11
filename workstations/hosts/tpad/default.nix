@@ -8,7 +8,7 @@ let
     # T3 runs Codex and Claude through Hestia's CLIProxyAPI.
     codex = import ../../../modules/codex-proxy.nix {
       inherit pkgs;
-      codex = inputs.codex-cli-nix.packages.${pkgs.stdenv.hostPlatform.system}.default;
+      codex = import ../../../modules/codex-native.nix { inherit pkgs; };
     };
     claude = import ../../../modules/claude-proxy.nix {
       inherit pkgs;

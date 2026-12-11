@@ -55,12 +55,6 @@
       inputs.nixpkgs.follows = "nixpkgs";
     };
 
-    # Codex CLI with automatic updates
-    codex-cli-nix = {
-      url = "github:sadjow/codex-cli-nix";
-      inputs.nixpkgs.follows = "nixpkgs";
-    };
-
     # Keep client and server together; Renovate updates both revision pins.
     llm-agents.url = "github:numtide/llm-agents.nix/2bc8d3a15ef31587a65e7e3804a087eac103b169";
 

@@ -12,7 +12,7 @@ let
     # T3 runs Codex and Claude through this host's CLIProxyAPI.
     codex = import ../../../../modules/codex-proxy.nix {
       inherit pkgs;
-      codex = inputs.llm-agents.packages.${pkgs.stdenv.hostPlatform.system}.codex;
+      inherit codex;
     };
     claude = import ../../../../modules/claude-proxy.nix {
       inherit pkgs;
@@ -34,6 +34,7 @@ let
       exec "$native" "$@"
     '';
   };
+  codex = import ../../../../modules/codex-native.nix { inherit pkgs; };
   claudeHestia = import ../../../../modules/claude-proxy.nix {
     inherit pkgs;
     claude = claudeCode;
@@ -115,6 +116,20 @@ in
       Type = "oneshot";
       User = username;
       ExecStart = "${claudeCode}/bin/claude update";
+    };
+  };
+
+  # T3 runs Codex headless, so don't count on its own update check.
+  systemd.services.codex-update = {
+    description = "Update the native Codex build";
+    startAt = "daily";
+    after = [ "network-online.target" ];
+    wants = [ "network-online.target" ];
+    environment.HOME = "/home/${username}";
+    serviceConfig = {
+      Type = "oneshot";
+      User = username;
+      ExecStart = "${codex}/bin/codex update";
     };
   };
 }

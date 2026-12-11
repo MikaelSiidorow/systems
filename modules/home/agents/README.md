@@ -10,7 +10,7 @@ Home-manager module that installs Claude Code, Codex and (on Linux) OpenCode, an
 - [`antigravity/otel-hook.sh`](antigravity/otel-hook.sh): Antigravity hook that sends OTLP spans on hosts with `agents.telemetry`, since `agy` has no OTel export.
 - [`claude-code/statusline-command.sh`](claude-code/statusline-command.sh): the Claude Code status line.
 - [`claude-code/bash-wait-guard.sh`](claude-code/bash-wait-guard.sh): Claude Code `PreToolUse` hook that denies foreground Bash calls with timeouts over 270 s in subagents or 55 minutes in the main loop, so waits do not expire the prompt cache.
-- [`packages.nix`](packages.nix): the CLIs themselves (from the `claude-code-nix`, `codex-cli-nix` and `opencode-nix` flake inputs) and shell aliases such as `c`, `cco` and `crew`.
+- [`packages.nix`](packages.nix): the CLIs themselves (Claude Code and OpenCode from their flake inputs; Codex is its own self-updating build, installed on first run by [`modules/codex-native.nix`](../../codex-native.nix) and updated daily) and shell aliases such as `c`, `cco` and `crew`.
 
 ## Skills
 

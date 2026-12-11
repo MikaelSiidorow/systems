@@ -9,7 +9,7 @@
 }:
 let
   claude = inputs.claude-code-nix.packages.${pkgs.stdenv.hostPlatform.system}.default;
-  codex = inputs.codex-cli-nix.packages.${pkgs.stdenv.hostPlatform.system}.default;
+  codex = import ../../codex-native.nix { inherit pkgs; };
   codexProfile = lib.optionalString (hostname == "tpad") " --profile hestia";
   claudeHestia = import ../../claude-proxy.nix {
     inherit pkgs claude;
@@ -25,6 +25,39 @@ in
   ++ lib.optionals (!isDarwin) [
     inputs.opencode-nix.packages.${pkgs.stdenv.hostPlatform.system}.default
   ];
+
+  # T3 runs Codex headless, so don't count on its own update check.
+  systemd.user.services.codex-update = lib.mkIf (!isDarwin) {
+    Unit.Description = "Update the native Codex build";
+    Service = {
+      Type = "oneshot";
+      ExecStart = "${codex}/bin/codex update";
+    };
+  };
+  systemd.user.timers.codex-update = lib.mkIf (!isDarwin) {
+    Unit.Description = "Update the native Codex build daily";
+    Timer = {
+      OnCalendar = "daily";
+      Persistent = true;
+    };
+    Install.WantedBy = [ "timers.target" ];
+  };
+  launchd.agents.codex-update = lib.mkIf isDarwin {
+    enable = true;
+    config = {
+      ProgramArguments = [
+        "${codex}/bin/codex"
+        "update"
+      ];
+      StartCalendarInterval = [
+        {
+          Hour = 12;
+          Minute = 0;
+        }
+      ];
+      ProcessType = "Background";
+    };
+  };
 
   programs.zsh.shellAliases = {
     c = "claude";
