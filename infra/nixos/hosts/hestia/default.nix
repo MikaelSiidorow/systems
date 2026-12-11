@@ -97,6 +97,15 @@ in
     min-free = 10 * 1024 * 1024 * 1024;
     max-free = 50 * 1024 * 1024 * 1024;
   };
+  # Builds (agents', hestia-switch's, the prebuild's) take only spare CPU and
+  # disk: a kernel module build at load 23 slowed Postgres, Home Assistant
+  # and the agents. Slower builds when the box is busy are the trade.
+  nix.daemonCPUSchedPolicy = "idle";
+  nix.daemonIOSchedClass = "idle";
+  systemd.services.nix-daemon.serviceConfig = {
+    CPUWeight = 20;
+    IOWeight = 20;
+  };
   services.journald.settings.Journal.SystemMaxUse = "1G";
   # A week of generations stays for rollback. Agent dev shells and builds
   # left ~45G of dead paths between weekly runs, so collect daily. A weekly
@@ -121,7 +130,7 @@ in
   # by hand with `sudo systemctl start hestia-prebuild`.
   #
   # The limits below hold the nix client (evaluation, ~1.6 GB). The
-  # derivations themselves build in nix-daemon under nix.settings.
+  # derivations themselves build in nix-daemon, at its idle priority above.
   systemd.services.hestia-prebuild = {
     description = "Build systems main ahead of hestia-switch";
     path = [
