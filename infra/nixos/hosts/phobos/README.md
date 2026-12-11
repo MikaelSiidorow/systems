@@ -20,8 +20,9 @@ Host phobos
     IdentitiesOnly yes
 ```
 
-Deploy from Hestia with `nix run ./infra#deploy -- ./infra#phobos`, which
-connects as root.
+Deploy from Hestia with `nix run ./infra#deploy -- -s ./infra#phobos`, which
+connects as root. `-s` skips the flake check of every node; see
+[docs/deploying.md](../../../../docs/deploying.md).
 
 phobos cannot see the Windows drives or run Windows programs. Windows-only
 work goes through `ssh ares`. Agents run as the user, who has no sudo (no

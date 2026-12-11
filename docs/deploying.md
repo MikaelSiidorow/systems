@@ -84,8 +84,12 @@ Hestia is deployed independently from a machine that can resolve and reach
 `hestia.home.arpa`. Deployment uses the normal user and prompts for sudo:
 
 ```bash
-nix run ./infra#deploy -- ./infra#hestia
+nix run ./infra#deploy -- -s ./infra#hestia
 ```
+
+`-s` skips `nix flake check`, which builds every node's system (deploy-rs's
+checks reference them all), not just the target. CI already builds them on each
+infra PR, and the deploy still builds the target.
 
 The existing CI NixOS job continues to deploy only `olympus`; Hestia being
 offline does not block Hetzner deployments.
