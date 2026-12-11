@@ -10,9 +10,11 @@ let
   # the user-owned checkout), then activate in a separate root unit.
   hestiaSwitch = pkgs.writeShellApplication {
     name = "hestia-switch";
+    runtimeInputs = [ pkgs.util-linux ];
     text = ''
       if [ $# -eq 0 ]; then
-        git -C /etc/nixos-repo pull --ff-only
+        # The prebuild fetches the same checkout; take turns.
+        flock /etc/nixos-repo/.git/hestia-fetch.lock git -C /etc/nixos-repo pull --ff-only
       fi
       flake=''${1:-/etc/nixos-repo/infra}
       system=$(nix build --no-link --print-out-paths "$flake#nixosConfigurations.hestia.config.system.build.toplevel")
@@ -97,11 +99,13 @@ in
     min-free = 10 * 1024 * 1024 * 1024;
     max-free = 50 * 1024 * 1024 * 1024;
   };
-  # Builds (agents', hestia-switch's, the prebuild's) take only spare CPU and
-  # disk: a kernel module build at load 23 slowed Postgres, Home Assistant
-  # and the agents. Slower builds when the box is busy are the trade.
-  nix.daemonCPUSchedPolicy = "idle";
-  nix.daemonIOSchedClass = "idle";
+  # Builds (agents', hestia-switch's, the prebuild's) yield to the services:
+  # a kernel module build at load 23 slowed Postgres, Home Assistant and the
+  # agents. Batch and the lowest best-effort IO, not idle, so a switch still
+  # makes progress under sustained load.
+  nix.daemonCPUSchedPolicy = "batch";
+  nix.daemonIOSchedClass = "best-effort";
+  nix.daemonIOSchedPriority = 7;
   systemd.services.nix-daemon.serviceConfig = {
     CPUWeight = 20;
     IOWeight = 20;
@@ -130,7 +134,7 @@ in
   # by hand with `sudo systemctl start hestia-prebuild`.
   #
   # The limits below hold the nix client (evaluation, ~1.6 GB). The
-  # derivations themselves build in nix-daemon, at its idle priority above.
+  # derivations themselves build in nix-daemon, at its low priority above.
   systemd.services.hestia-prebuild = {
     description = "Build systems main ahead of hestia-switch";
     path = [
@@ -157,7 +161,7 @@ in
       # One at a time, also when started by hand during a timer run.
       exec 9>"$link.lock"
       flock -n 9 || exit 0
-      git -C "$repo" fetch -q origin main
+      flock "$repo/.git/hestia-fetch.lock" git -C "$repo" fetch -q origin main
       rev=$(git -C "$repo" rev-parse origin/main)
       if [ -e "$link" ] && [ "$(cat "$link.rev" 2>/dev/null)" = "$rev" ]; then
         exit 0
