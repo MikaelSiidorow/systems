@@ -30,7 +30,7 @@ in
         editor = "${pkgs.vim}/bin/vim";
         # Big repos: skip the full-tree lstat, so a concurrent status can't
         # write a stale index mid-rebase. Daemon is macOS/Windows only.
-        fsmonitor = pkgs.stdenv.isDarwin;
+        fsmonitor = pkgs.stdenv.hostPlatform.isDarwin;
         untrackedCache = true;
       };
       branch.sort = "-committerdate";
