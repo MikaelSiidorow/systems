@@ -148,6 +148,11 @@ properties:
         id: Rustlang.Rustup
         source: winget
     - resource: Microsoft.WinGet.DSC/WinGetPackage
+      id: Superhuman.Superhuman
+      settings:
+        id: Superhuman.Superhuman
+        source: winget
+    - resource: Microsoft.WinGet.DSC/WinGetPackage
       id: Tailscale.Tailscale
       settings:
         id: Tailscale.Tailscale
