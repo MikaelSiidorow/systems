@@ -17,8 +17,9 @@ let
   };
   codex = import ../../../../modules/codex-proxy.nix {
     inherit pkgs;
-    inherit (agentPkgs) codex;
+    codex = codexNative;
   };
+  codexNative = import ../../../../modules/codex-native.nix { inherit pkgs; };
   t3code = import ../../../../modules/t3code {
     inherit
       pkgs
@@ -192,6 +193,20 @@ in
 
   # Stay skipped on a fresh WSL image until /etc/katalyst/phobos.token is provisioned.
   systemd.services.katalystd.unitConfig.ConditionPathExists = "/etc/katalyst/phobos.token";
+
+  # T3 runs Codex headless, so don't count on its own update check.
+  systemd.services.codex-update = {
+    description = "Update the native Codex build";
+    startAt = "daily";
+    after = [ "network-online.target" ];
+    wants = [ "network-online.target" ];
+    environment.HOME = "/home/${username}";
+    serviceConfig = {
+      Type = "oneshot";
+      User = username;
+      ExecStart = "${codexNative}/bin/codex update";
+    };
+  };
 
   # The same shell and agent setup as Hestia (see hestia/home.nix), without
   # telemetry: Hestia's Alloy isn't reachable from here.

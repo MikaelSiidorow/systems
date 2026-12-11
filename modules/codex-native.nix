@@ -1,0 +1,36 @@
+# Runs Codex's native build, which updates itself (`codex update`), so a new
+# release works without a pin bump and a deploy, like Hestia's Claude Code. The
+# first run installs it with OpenAI's installer, which checks the download's
+# SHA-256 against the release.
+{ pkgs }:
+let
+  install = pkgs.writeShellApplication {
+    name = "codex-install";
+    runtimeInputs = with pkgs; [
+      coreutils
+      curl
+      findutils
+      gawk
+      gnugrep
+      gnused
+      gnutar
+      gzip
+    ];
+    text = ''
+      script=$(mktemp)
+      trap 'rm -f "$script"' EXIT
+      curl --fail --silent --show-error --location --max-time 120 https://chatgpt.com/codex/install.sh -o "$script"
+      # With ~/.local/bin on PATH, the installer leaves shell profiles alone.
+      PATH="$HOME/.local/bin:$PATH" CODEX_NON_INTERACTIVE=1 sh "$script"
+    '';
+  };
+in
+pkgs.writeShellApplication {
+  name = "codex";
+  text = ''
+    native="$HOME/.local/bin/codex"
+    # T3 reads the agent's stdout, so keep the installer off it.
+    [[ -x $native ]] || ${install}/bin/codex-install >&2
+    exec "$native" "$@"
+  '';
+}
