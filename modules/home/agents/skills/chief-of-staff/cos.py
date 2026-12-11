@@ -3,7 +3,7 @@
   cos scan [--all]    what changed for me since the last ack, as JSON
   cos ack RUN         make that scan the baseline; RUN is the scan's `run`
   cos dismiss PR [--days 7] [--reason TEXT]    skip a PR; --days 0 lifts it
-  cos orphans [--min-age 60] [--kill PID...]   agent processes left running
+  cos orphans [--min-age 60] [--new] [--kill PID...]   agent processes left running
 
 Works on the current checkout's GitHub repo, or `cos --repo OWNER/NAME ...`,
 with no setup. GitHub is read through `gh`. State is one file per repo holding
@@ -12,8 +12,10 @@ dismissal: $XDG_STATE_HOME/chief-of-staff (~/.local/state).
 
 `orphans` lists, on macOS and Linux, processes an agent's command started that
 outlived it: their parent is gone, they carry an agent's environment and are
-older than --min-age minutes. --kill stops listed ones and their children. It
-needs no root, but must run outside the agent sandbox, which hides the rest.
+older than --min-age minutes. --new lists only those not listed by an earlier
+--new, remembering their PIDs in orphans.json there. --kill stops leftovers and
+their children. It needs no root, but must run outside the agent sandbox, which
+hides the rest.
 """
 
 import argparse
@@ -904,6 +906,7 @@ DAEMONS = ("fsmonitor--daemon",)  # git's file watcher, one per worktree
 # macOS's own tools, not a ps from PATH that may lack `-E`; Linux uses procps.
 PS = "/bin/ps" if sys.platform == "darwin" else "ps"
 LSOF = "/usr/sbin/lsof"
+HIDDEN = "cos: other processes are hidden here; run `cos orphans` outside the sandbox"
 
 
 @dataclass(frozen=True)
@@ -938,7 +941,7 @@ def seconds(etime: str) -> int:
 
 def processes() -> dict[int, Process]:
     out = subprocess.run(
-        [PS, "-A", "-o", "pid=,ppid=,uid=,etime=,args="],
+        [PS, "-A", "-ww", "-o", "pid=,ppid=,uid=,etime=,args="],
         capture_output=True,
         text=True,
         check=True,
@@ -963,7 +966,7 @@ def orphaned(proc: Process, table: dict[int, Process]) -> bool:
     return proc.ppid == 1 or (parent is not None and parent.name in REAPERS)
 
 
-def agent_env(pids: list[int]) -> dict[int, dict[str, str]]:
+def agent_env(pids: list[int], table: dict[int, Process]) -> dict[int, dict[str, str]]:
     found: dict[int, dict[str, str]] = {}
     if sys.platform == "linux":
         for pid in pids:
@@ -983,10 +986,12 @@ def agent_env(pids: list[int]) -> dict[int, dict[str, str]]:
     ).stdout
     for line in out.splitlines():
         pid, _, rest = line.strip().partition(" ")
+        args = table[int(pid)].args if int(pid) in table else ""
+        env = rest.removeprefix(args)  # match the environment, not an argument
         found[int(pid)] = {
             key: match.group(1)
             for key in AGENT_ENV
-            if (match := re.search(rf"(?:^|\s){key}=(\S+)", rest))
+            if (match := re.search(rf"(?:^|\s){key}=(\S+)", env))
         }
     return found
 
@@ -1042,7 +1047,8 @@ def leftovers(
             pids=sorted(proc.pid for proc in procs),
             age=ago(now - timedelta(seconds=min(proc.age for proc in procs)), now),
             commands=sorted(
-                {table[pid].args[:SHOWN_WIDTH] for pid in descendants(procs, table)}, key=len
+                {table[pid].args[:SHOWN_WIDTH] for pid in descendants(procs, table)},
+                key=lambda command: (len(command), command),
             )[:SHOWN],
         )
         for (thread, session, cwd, name), procs in groups.items()
@@ -1103,18 +1109,35 @@ def stop(pids: list[int]) -> dict[str, list[int]]:
     return {"stopped": [pid for pid in pids if pid not in survived], "survived": survived}
 
 
-def orphans(min_age: timedelta, kill: list[int] | None, now: datetime) -> dict[str, Any]:
+def unseen(found: list[Leftover], path: Path) -> list[Leftover]:
+    """Leftovers with a PID the last call did not see; remember the current PIDs."""
+    seen: set[int] = set()
+    with suppress(OSError, ValueError):
+        seen = set(json.loads(path.read_text()))
+    current = sorted(pid for left in found for pid in left["pids"])
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(json.dumps(current))
+    return [left for left in found if not set(left["pids"]) <= seen]
+
+
+def orphans(
+    min_age: timedelta, kill: list[int] | None, now: datetime, seen: Path | None = None
+) -> dict[str, Any]:
     if sys.platform not in ("darwin", "linux"):
         sys.exit(f"cos: orphans supports macOS and Linux, not {sys.platform}")
-    table, uid = processes(), os.getuid()
+    try:
+        table, uid = processes(), os.getuid()
+    except OSError:  # the macOS sandbox may refuse to run ps at all
+        sys.exit(HIDDEN)
     if hidden(table, uid):
-        sys.exit("cos: other processes are hidden here; run `cos orphans` outside the sandbox")
-    pids = candidates(table, uid, min_age)
-    envs = agent_env(pids) if pids else {}
+        sys.exit(HIDDEN)
+    # --kill checks orphan and environment only, whatever --min-age listed it.
+    pids = candidates(table, uid, timedelta(0) if kill else min_age)
+    envs = agent_env(pids, table) if pids else {}
     agents = [pid for pid, env in envs.items() if env]
     found = leftovers(table, envs, cwds(agents) if agents else {}, now)
     if kill is None:
-        return {"leftovers": found}
+        return {"leftovers": unseen(found, seen) if seen else found}
     listed = {pid for left in found for pid in left["pids"]}
     if unknown := sorted(set(kill) - listed):
         sys.exit(f"cos: not a leftover agent process, so left alone: {unknown}")
@@ -1135,12 +1158,14 @@ def main(argv: list[str] | None = None) -> None:
     skip.add_argument("--reason", default="")
     left = commands.add_parser("orphans")
     left.add_argument("--min-age", type=int, default=60, metavar="MINUTES")
+    left.add_argument("--new", action="store_true", help="only those not listed before")
     left.add_argument("--kill", type=int, nargs="+", metavar="PID")
     args = parser.parse_args(argv)
 
     now = datetime.now(UTC).replace(microsecond=0)
     if args.command == "orphans":
-        print(json.dumps(orphans(timedelta(minutes=args.min_age), args.kill, now), indent=1))
+        seen = home("XDG_STATE_HOME", ".local/state") / "orphans.json" if args.new else None
+        print(json.dumps(orphans(timedelta(minutes=args.min_age), args.kill, now, seen), indent=1))
         return
     repo: str | None = args.repo or origin_repo()
     if not repo:

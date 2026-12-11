@@ -506,7 +506,7 @@ def fake_orphans(monkeypatch: pytest.MonkeyPatch, stopped: list[list[int]]) -> N
     procs = table(proc(20), proc(21, ppid=20), proc(22))
     monkeypatch.setattr(cos, "processes", lambda: procs)
     monkeypatch.setattr(cos.os, "getuid", lambda: ME)
-    monkeypatch.setattr(cos, "agent_env", lambda _: {20: {"T3CODE_THREAD_ID": "t"}, 22: {}})
+    monkeypatch.setattr(cos, "agent_env", lambda *_: {20: {"T3CODE_THREAD_ID": "t"}, 22: {}})
     monkeypatch.setattr(cos, "cwds", lambda _: {20: "/w"})
     monkeypatch.setattr(cos, "stop", lambda pids: stopped.append(sorted(pids)) or {})
 
@@ -517,6 +517,13 @@ def test_kill_stops_leftovers_and_their_children(monkeypatch: pytest.MonkeyPatch
     assert [f["pids"] for f in cos.orphans(timedelta(hours=1), None, NOW)["leftovers"]] == [[20]]
     cos.orphans(timedelta(hours=1), [20], NOW)
     assert stopped == [[20, 21]]
+
+
+def test_new_lists_a_leftover_once(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
+    fake_orphans(monkeypatch, [])
+    seen = tmp_path / "orphans.json"
+    runs = [cos.orphans(timedelta(hours=1), None, NOW, seen)["leftovers"] for _ in range(2)]
+    assert [[f["pids"] for f in run] for run in runs] == [[[20]], []]
 
 
 def test_kill_leaves_other_processes_alone(monkeypatch: pytest.MonkeyPatch) -> None:

@@ -16,7 +16,7 @@ Defaults across projects. Project files, templates and repo skills extend these 
 
 **Keep tool output bounded.** Prefer targeted commands, compact flags, focused tests, `rg`, and narrow log slices. Preserve full errors when diagnosing failures.
 
-**Leave no processes behind.** Anything that outlives its command runs through the tool's background option or under `timeout`, not detached with `&`, `nohup` or `setsid`; if you detach one on purpose, report its PID. A sandboxed `pkill` reaches only its own command's processes, so after stopping anything, confirm with `pgrep`.
+**Leave no processes behind.** Anything that outlives its command runs through the tool's background option or under `timeout`, not detached with `&`, `nohup` or `setsid`; if you detach one on purpose, report its PID. Inside the sandbox `pkill` and `pgrep` see only their own command's processes, if any, so stop leftovers and confirm they are gone outside it.
 
 **Be brief.** Lead with the answer or action; report results, not the tool calls behind them. Keep warnings that change the advice. Code, errors, commits: normal English. When I ask for your opinion, lead with your pick and why; if alternatives are genuinely close, compare them briefly. PR descriptions, review replies and tickets: lead with the why, skip the change inventory.
 
