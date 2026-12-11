@@ -4,7 +4,7 @@
   # Own lock: OpenWrt republishes package indexes often, so these inputs move
   # daily, independent of the servers in ../infra.
   inputs = {
-    nixpkgs.url = "github:NixOS/nixpkgs/nixos-26.05";
+    nixpkgs.url = "github:NixOS/nixpkgs/nixos-26.11";
 
     # Build reproducible OpenWrt firmware images from upstream ImageBuilder releases.
     openwrt-imagebuilder = {
