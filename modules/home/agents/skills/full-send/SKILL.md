@@ -5,7 +5,7 @@ description: Take the work end to end to a merged PR. Use when the user says "fu
 
 # Full send
 
-Do everything in [full-stop](../full-stop/SKILL.md): its grant, steps, proof, gate and asking rules. "full send" adds the permission to merge this PR, so its no-merge rule does not apply; it also skips the draft hold unless the user asked for a draft. Instead of handing off at the gate, merge.
+Follow the `full-stop` skill's grant, steps, proof, gate and asking rules. "full send" adds the permission to merge this PR, so its no-merge rule does not apply; it also skips the draft hold unless the user asked for a draft. Instead of handing off at the gate, merge.
 
 ## Merge
 
@@ -20,4 +20,4 @@ Watch every run on the merge commit until it finishes, deploy workflows included
 
 ## Report
 
-full-stop's report, plus the merge commit and the result of the runs on it.
+Use the Report section of `full-stop` once, with **merged** as the verdict after merge. Include the merge commit and the result of each run on it in the same one-pager.

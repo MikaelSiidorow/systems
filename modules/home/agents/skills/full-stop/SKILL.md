@@ -18,7 +18,7 @@ Never merge, enable auto-merge, enter a merge queue or push to the default branc
 
 1. **Finish the change** with the smallest change that works. On the default branch, branch first.
 2. **Prove it** (see Proof).
-3. **Draft PR**: `file-pr` if none exists; its Proof carries step 2. Handle existing comments with `address-review`.
+3. **Draft PR**. Use `file-pr` to open or update the PR with the proof from step 2. Handle existing comments with `address-review`.
 4. **Review while draft**: `review-rounds`, then push its fixes.
 5. **Draft hold**, only when the user asked to keep it a draft, meaning they will read it first: `rebase` if behind, then `babysit-pr`, skipping its review rounds, until the draft is green; checks that run only on ready PRs show on the card as deferred. Hand off the card (see Report) with the verdict **ready for your read** and end the turn. Continue when the user approves; if the diff has changed since their card, hand off a new one first.
 6. **Ready**: `rebase` if behind (after a hold, a rebase that changes the diff goes back to step 5), `gh pr ready`, request the reviewers the repo's docs name.
@@ -29,11 +29,11 @@ End the turn only at the draft hold's hand-off; anywhere else, ending the turn w
 
 ## Proof
 
-Evidence you observed in this session, the most direct the change allows: reproduce the failure, fix, watch the same reproduction pass; run the checks CI runs; add one focused test that fails without the fix when the behaviour has none; for UI or runtime changes, run the app and look, and attach screenshots when they help. Green mocked tests do not prove the user experience. No proof means no confidence: ask.
+Use evidence observed in this session. For a bug, reproduce the failure and watch the same case pass after the fix. Run the checks CI runs. Add a focused regression test when the behaviour has none. Exercise UI and runtime changes in the app. During verification, capture the visual described in the `one-pager` skill's `PR.md`.
 
 ## Gate
 
-On the latest HEAD: proof covers every change, required checks are green, review bots have finished with each finding fixed or dismissed with a reason, no human review requests changes, and the branch is up to date and mergeable.
+On the latest HEAD: proof covers every change, any PR media is current, required checks are green, review bots have finished with each finding fixed or dismissed with a reason, no human review requests changes, and the branch is up to date and mergeable.
 
 ## Asking
 
@@ -43,13 +43,10 @@ Use the harness's question tool (`AskUserQuestion`, `request_user_input`) with t
 
 ## Report
 
-Call `unwatch_pull_request` first. Then hand off with one card that lets the user trust the PR without opening it:
+Call `unwatch_pull_request` first. Use `one-pager` for a single PR handoff. Keep the following details compact and fold long review histories behind a summary.
 
 - title, link, final HEAD, and the verdict: **ready for your read**, **ready**, **waiting on approval** or **blocked** and why;
 - size (`+/-` lines, files) and the PR's Risk line;
-- **Scope**: the ask in one line, and whether the PR does exactly that, naming anything left out or added;
-- **Proof**, shown rather than told: the recording or screenshots for UI, before → after output or numbers otherwise. Inline a short code excerpt only when nothing observable can show the change;
+- any scope changes and proof the visual leaves out, such as before → after numbers;
 - **Review council**: each reviewer, human or bot, and each `review-rounds` model, with its rounds, findings fixed or dismissed, and its verdict on the final HEAD: **clean**, **open**, **pending**, **skipped on draft** or **stale**;
 - the decisions you made, and the open `- [ ]` items the user owns.
-
-In T3, render it with `html_preview` and `html_render`, embedding screenshots and colouring the Risk line (two-way green, one-way amber) and each verdict (clean green, anything else amber). Write it as Markdown when those tools are missing or fail.
