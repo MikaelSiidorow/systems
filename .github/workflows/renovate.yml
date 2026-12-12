@@ -1,8 +1,7 @@
 name: Renovate
 
 # Self-hosted Renovate, authenticated as the mikael-systems-bot GitHub App.
-# Also runs for MikaelSiidorow/refinery and MikaelSiidorow/siidorow.com, which
-# keep their own renovate.json.
+# refinery, siidorow.com and aaltodoc-turbo keep their own renovate.json.
 # Configuration lives in renovate.json. T3 revision pins are kept together
 # here; other flake inputs are updated by update-flake-lock.yml.
 on:
@@ -34,14 +33,14 @@ jobs:
           client-id: ${{ secrets.APP_CLIENT_ID }}
           private-key: ${{ secrets.APP_PRIVATE_KEY }}
           owner: ${{ github.repository_owner }}
-          repositories: systems,refinery,siidorow.com
+          repositories: systems,refinery,siidorow.com,aaltodoc-turbo
 
       - name: Run Renovate
         uses: renovatebot/github-action@a63d9a7bc606f7336fd20b47f2f32259a35e6213 # v46.3.9
         with:
           token: ${{ steps.app-token.outputs.token }}
         env:
-          RENOVATE_REPOSITORIES: ${{ github.event.schedule == '37 3 * * 0,2-6' && '["MikaelSiidorow/systems"]' || '["MikaelSiidorow/systems","MikaelSiidorow/refinery","MikaelSiidorow/siidorow.com"]' }}
+          RENOVATE_REPOSITORIES: ${{ github.event.schedule == '37 3 * * 0,2-6' && '["MikaelSiidorow/systems"]' || '["MikaelSiidorow/systems","MikaelSiidorow/refinery","MikaelSiidorow/siidorow.com","MikaelSiidorow/aaltodoc-turbo"]' }}
           RENOVATE_ONBOARDING: "false"
           RENOVATE_REQUIRE_CONFIG: required
           # The only post-upgrade commands a renovate.json may run; no shell.
