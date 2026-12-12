@@ -35,7 +35,13 @@ let
           };
           pnpmDeps = old.pnpmDeps.overrideAttrs {
             inherit src;
-            outputHash = "sha256-1XoFlocX3y1ooVNEarvs5JI2STwzPNSq1b9RnJT9m84=";
+            # pnpm 12 fetches each platform's own native packages.
+            outputHash =
+              {
+                x86_64-linux = "sha256-1XoFlocX3y1ooVNEarvs5JI2STwzPNSq1b9RnJT9m84=";
+                aarch64-darwin = "sha256-I6ZxEp3DFggj07Pcwak/+RkfUhu9HI8VRB4c5NtKlAU=";
+              }
+              .${pkgs.stdenv.hostPlatform.system};
           };
           # 0.1.15 minifies the server bundle, which mangles the local names
           # patches.nix anchors on. Keep it readable.
