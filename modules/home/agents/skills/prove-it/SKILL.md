@@ -7,7 +7,9 @@ description: Verify and fix a branch for "prove it", "review this branch" or "re
 
 ## 1. Scope
 
-State the intended outcome and what's out of scope. Fetch the requested base, else the PR base or remote default. Review from its merge-base with HEAD through the working tree, including relevant untracked files. Leave unrelated edits untouched. Record the base, candidate and checks already run.
+State the intended outcome and what's out of scope. Fetch the requested base, else the PR base or remote default. Review from its merge-base with HEAD through the working tree, including relevant untracked files. Record the base, candidate and checks already run.
+
+Leave unrelated edits untouched. If they could affect verification, run checks and reviews in a clean worktree with only the scoped changes.
 
 For the same change, carry forward the evidence and review count across callers and wake-ups. Recheck only claims affected by a fix or rebase.
 
