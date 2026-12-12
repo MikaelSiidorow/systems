@@ -36,6 +36,20 @@ in
   sops.secrets.saha-ingest-token.restartUnits = [ "saha-migrate.service" ];
   services.postgresql.package = pkgs.postgresql_18;
 
+  # Let interactive work go first during catch-up. Podman puts the actual
+  # workloads in separate scopes, so move those too. PostgreSQL and Alloy
+  # serve other clients and keep their usual priority.
+  systemd.slices.saha.sliceConfig.IOWeight = 50;
+  systemd.services.saha-ingest.serviceConfig = {
+    Slice = "saha.slice";
+    IOSchedulingClass = "best-effort";
+    IOSchedulingPriority = 7;
+  };
+  virtualisation.oci-containers.containers = {
+    saha-hirsi.extraOptions = [ "--cgroup-parent=saha.slice" ];
+    saha-hirsi-syncer.extraOptions = [ "--cgroup-parent=saha.slice" ];
+  };
+
   # Tells Gatus every 5 minutes whether the ingest answers; Gatus alerts when
   # it doesn't, or when the reports stop. An unauthenticated export must get
   # 401 back. This checks HTTP liveness only, without writing any telemetry.

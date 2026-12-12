@@ -5,9 +5,10 @@
   ...
 }:
 let
-  # saha.nix adds the Saha exporter when services.saha-export is on. Saha gets
-  # every signal as sent, before the T3 filter and content stripping.
-  saha = lib.optionalString config.services.saha-export.enable "otelcol.processor.batch.saha.input, ";
+  # Branch before stripping content. Only the archive needs all the plumbing.
+  saha =
+    component:
+    lib.optionalString config.services.saha-export.enable "otelcol.processor.${component}.saha.input, ";
 in
 {
   # Ships host metrics and the journal over OTLP to the cluster Alloy on
@@ -96,9 +97,9 @@ in
       }
 
       output {
-        metrics = [otelcol.processor.batch.archive.input, ${saha}otelcol.processor.batch.default.input]
-        logs    = [otelcol.processor.batch.archive.input, ${saha}otelcol.processor.attributes.content.input]
-        traces  = [otelcol.processor.batch.archive.input, ${saha}otelcol.processor.filter.t3code.input]
+        metrics = [otelcol.processor.batch.archive.input, ${saha "batch"}otelcol.processor.batch.default.input]
+        logs    = [otelcol.processor.batch.archive.input, ${saha "filter"}otelcol.processor.attributes.content.input]
+        traces  = [otelcol.processor.batch.archive.input, otelcol.processor.filter.t3code.input]
       }
     }
 
@@ -133,7 +134,7 @@ in
       }
 
       output {
-        traces = [otelcol.processor.filter.content.input]
+        traces = [${saha "filter"}otelcol.processor.filter.content.input]
       }
     }
 
