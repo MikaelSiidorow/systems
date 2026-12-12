@@ -43,7 +43,7 @@ Use the harness's question tool (`AskUserQuestion`, `request_user_input`) with t
 
 ## Report
 
-Call `unwatch_pull_request` first. Then hand off with one card that lets the user trust the PR without opening it:
+Call `unwatch_pull_request` first. Use [one-pager](../one-pager/SKILL.md) for a single PR handoff. Include all of the following.
 
 - title, link, final HEAD, and the verdict: **ready for your read**, **ready**, **waiting on approval** or **blocked** and why;
 - size (`+/-` lines, files) and the PR's Risk line;
@@ -51,5 +51,3 @@ Call `unwatch_pull_request` first. Then hand off with one card that lets the use
 - **Proof**, shown rather than told: the recording or screenshots for UI, before → after output or numbers otherwise. Inline a short code excerpt only when nothing observable can show the change;
 - **Review council**: each reviewer, human or bot, and each `review-rounds` model, with its rounds, findings fixed or dismissed, and its verdict on the final HEAD: **clean**, **open**, **pending**, **skipped on draft** or **stale**;
 - the decisions you made, and the open `- [ ]` items the user owns.
-
-In T3, render it with `html_preview` and `html_render`, embedding screenshots and colouring the Risk line (two-way green, one-way amber) and each verdict (clean green, anything else amber). Write it as Markdown when those tools are missing or fail.

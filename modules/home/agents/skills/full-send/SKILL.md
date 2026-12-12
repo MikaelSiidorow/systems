@@ -20,4 +20,4 @@ Watch every run on the merge commit until it finishes, deploy workflows included
 
 ## Report
 
-full-stop's report, plus the merge commit and the result of the runs on it.
+Use full-stop's [report](../full-stop/SKILL.md#report) once, with **merged** as the verdict after merge. Include the merge commit and the result of each run on it in the same one-pager.
