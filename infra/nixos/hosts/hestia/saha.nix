@@ -26,10 +26,9 @@
     ];
 
     environment.etc."alloy/config.alloy".text = ''
-      // Each batch refreshes the sessions it touches under row locks.
-      // Coalesce bursts and let one request per signal drain the queue.
+      // Keep flushing to disk every second, even while the ingest is down.
       otelcol.processor.batch "saha" {
-        timeout = "5s"
+        timeout = "1s"
 
         output {
           metrics = [otelcol.exporter.otlphttp.saha.input]
@@ -60,8 +59,18 @@
         sending_queue {
           sizer         = "bytes"
           queue_size    = 536870912
-          num_consumers = 1
+          // A retry can occupy one worker while the other keeps sending.
+          num_consumers = 2
           storage       = otelcol.storage.file.queue.handler
+
+          // Coalesce queued writes that contend for the same session locks.
+          // Flush at 1 MiB or after 4s. Split below Saha's 16 MiB body limit.
+          batch {
+            sizer         = "bytes"
+            min_size      = 1048576
+            max_size      = 12582912
+            flush_timeout = "4s"
+          }
         }
 
         retry_on_failure {
