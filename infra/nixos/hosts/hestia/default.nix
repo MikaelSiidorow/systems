@@ -36,6 +36,7 @@ in
     ./ares-port.nix
     ./backups.nix
     ./cli-proxy-api.nix
+    ./cli-proxy-api-catalog.nix
     ./dev.nix
     ./gpu.nix
     ./t3code.nix
