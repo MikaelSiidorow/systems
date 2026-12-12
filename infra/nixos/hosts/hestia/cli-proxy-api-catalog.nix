@@ -26,19 +26,20 @@ let
         | (first($up[] | select((.slug | family) == ($m.slug | family))) // $up[0]) * $m
       ]
   '';
-  # The routing catalog: a clone of the same-family entry in each codex-*
-  # plan section that has one and lacks the model. Upstream can add a model
-  # here before the client catalog.
+  # The routing catalog: listed client models that no codex-* plan section
+  # routes yet, cloned from the same-family entry in each section that has
+  # one. Upstream updates its two catalogs separately, in either order, and
+  # a model it routes anywhere keeps upstream's choice of plans.
   routingFilter = pkgs.writeText "routing-catalog.jq" ''
     def family: split("-") | last;
-    ($upCodex[0].models | map(.slug)) as $have
-    | [ $codex[0].models[] | select(.slug as $s | $have | index($s) | not) ] as $new
+    [ to_entries[] | select(.key | startswith("codex-")) | .value[].id ] as $routed
+    | [ $codex[0].models[]
+        | select(.visibility == "list" and (.slug as $s | $routed | index($s) | not)) ] as $new
     | with_entries(
         if (.key | startswith("codex-")) then
           .value as $section
-          | ($section | map(.id)) as $ids
           | .value += [
-              $new[] | select(.slug as $s | $ids | index($s) | not) | . as $m
+              $new[] | . as $m
               | first($section[] | select((.id | family) == ($m.slug | family)))
               | .id = $m.slug
               | .display_name = $m.display_name
@@ -83,8 +84,7 @@ let
 
       jq --slurpfile live "$tmp/live.json" -f ${codexFilter} \
         "$tmp/up-codex.json" > "$tmp/codex_client_models.json"
-      jq --slurpfile codex "$tmp/codex_client_models.json" \
-        --slurpfile upCodex "$tmp/up-codex.json" -f ${routingFilter} \
+      jq --slurpfile codex "$tmp/codex_client_models.json" -f ${routingFilter} \
         "$tmp/up-models.json" > "$tmp/models.json"
 
       jq -r --slurpfile up "$tmp/up-codex.json" \
