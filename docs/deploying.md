@@ -24,7 +24,7 @@ Flux (k8s/clusters/olympus/) syncs from git
 - **OpenTofu** (`tofu/`) provisions cloud infrastructure (Hetzner server, Cloudflare DNS)
 - **NixOS** (`infra/nixos/`) manages the Hetzner cluster host and the Hestia home server
 - **OpenWrt** (`openwrt/`, own flake and lock) manages the Cerberus router and Hermes access point
-- **Flux** syncs application manifests and SOPS-encrypted Secrets from `k8s/` in Git to the cluster
+- **Flux** syncs application manifests and SOPS-encrypted Secrets from `k8s/` and pinned Git sources to the cluster
 
 ## Structure
 
@@ -124,7 +124,7 @@ Refinery application releases do not require per-build image tag commits in this
      --flake ./infra#olympus --target-host root@<IP>
    ```
 
-4. The new server makes a new age key, so Flux can't decrypt the Secrets yet. Read its public key with `ssh root@<IP> age-keygen -y /var/lib/sops-nix/key.txt`, put it into `.sops.yaml` as `&olympus`, run `sops updatekeys` on `infra/secrets/olympus.yaml` and every `k8s/**/*.sops.yaml`, and push.
+4. The new server makes a new age key, so Flux can't decrypt the Secrets yet. Read its public key with `ssh root@<IP> age-keygen -y /var/lib/sops-nix/key.txt`, put it into `.sops.yaml` as `&olympus`, run `sops updatekeys` on `infra/secrets/olympus.yaml` and every `k8s/**/*.sops.yaml`. Before pushing, update the host recipient in each pinned source that uses SOPS, run `sops updatekeys` on its encrypted Secrets and merge there first. Review each source diff and advance the corresponding `GitRepository` commit pins here in the same change as the local key updates.
 
 5. Verify Flux synced the apps:
    ```bash
@@ -153,7 +153,7 @@ KUBECONFIG=~/.kube/k3s-config kubectl get pods -n refinery
 
 - **`infra/secrets/ci.yaml`** (SOPS): secrets that CI and you both need, one environment variable per key: the OpenTofu state passphrase, the provider tokens (`HCLOUD_TOKEN`, `CLOUDFLARE_API_TOKEN`, `SCW_SECRET_KEY`) and the R2 state credentials (`AWS_ACCESS_KEY_ID`, `AWS_SECRET_ACCESS_KEY`). Values must be single-line and free of `%`. Encrypted to your post-quantum age key and to CI's, whose private half is the `SOPS_AGE_KEY` Actions secret. `.github/scripts/ci-secrets.sh` loads it into a job. Edit with `sops infra/secrets/ci.yaml`.
 - **`infra/secrets/olympus.yaml`** (SOPS): secrets olympus itself needs: the passwords of the `refinery`, `zero` and `wger` database roles, and the restic repository password and rest-server login for its backups (`docs/adr/0003-backups-with-restic.md`). sops-nix decrypts it on the host and a unit sets the role passwords whenever the file changes. Encrypted to your post-quantum age key and to olympus's. The cluster's Secrets carry the same passwords (`k8s/refinery/refinery-secrets.sops.yaml` for `refinery` and `zero`, `k8s/wger/wger-secrets.sops.yaml` for `wger`), so rotating one means changing both places.
-- **olympus's age key**: olympus makes its own post-quantum age key at `/var/lib/sops-nix/key.txt` the first time it boots without one, for sops-nix and Flux (`flux-sops-age.service` and `flux-sops-age.path` sync it into `flux-system/sops-age` at boot and whenever the file changes). The key stays on olympus, though the `flux-system/sops-age` copy is readable by cluster-admin controllers; give Flux a separate age key if `olympus.yaml` ever holds host-only secrets that cluster workloads should not share. The NixOS deploy job prints the public key as `SOPS recipient:`. A rebuilt server makes a new key: put its public key in `.sops.yaml` and run `sops updatekeys infra/secrets/olympus.yaml` plus `sops updatekeys` on every `k8s/**/*.sops.yaml` file.
+- **olympus's age key**: olympus makes its own post-quantum age key at `/var/lib/sops-nix/key.txt` the first time it boots without one, for sops-nix and Flux (`flux-sops-age.service` and `flux-sops-age.path` sync it into `flux-system/sops-age` at boot and whenever the file changes). The key stays on olympus, though the `flux-system/sops-age` copy is readable by cluster-admin controllers; give Flux a separate age key if `olympus.yaml` ever holds host-only secrets that cluster workloads should not share. The NixOS deploy job prints the public key as `SOPS recipient:`. For a replacement server, follow [initial setup](#initial-setup-new-server) to update the recipients here and in pinned sources.
 - **GitHub Actions secrets**: `SOPS_AGE_KEY`, SSH keys, the GitHub App and the Headscale auth key. The `REFINERY_*`, `WGER_*`, `GRAFANA_ADMIN_PASSWORD`, `TELEGRAM_BOT_TOKEN` and `BRAWL_STARS_API_KEY` ones are unused since the apps moved to Flux and can be deleted.
 - **GitHub Actions variables**: `K3S_HOST`
 - **olympus's SSH host key**: pinned as `K3S_HOST_KEY` in `.github/workflows/deploy.yml`, so the deploy jobs refuse any other server at that address. A rebuilt server has a new one: replace it with the output of `ssh root@<IP> cat /etc/ssh/ssh_host_ed25519_key.pub`, without the trailing comment.
