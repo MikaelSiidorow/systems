@@ -200,13 +200,5 @@ in
       hostNames = [ router ];
       publicKey = "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAINs1I/wmdo31Al1vl9pvu4UbhjFKL+F4zv9SwOIFTrZV";
     };
-    ares = {
-      # `ares` too: the phobos tunnel jumps through it by that name.
-      hostNames = [
-        "ares"
-        aresTailnet
-      ];
-      publicKey = "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIJmOZbQrUQSbvQltbDSkZxG8os/luFHg4T7qMN5Jf1iP";
-    };
   };
 }

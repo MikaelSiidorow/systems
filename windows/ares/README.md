@@ -13,8 +13,9 @@ Its setup is declared for `winget configure`, one file per area:
   too. It owns all of `~/.ssh/config`: add other hosts in `dev.dsc.yaml`, or
   an apply replaces them. Other extensions come from Settings Sync.
 - [`ssh.dsc.yaml`](ssh.dsc.yaml): the OpenSSH server and the keys allowed to
-  log in as an administrator: Hestia's agents, tpad, and the forced-command
-  keys behind Home Assistant's "Shut down" and "RGB off" buttons. Keys not
+  log in as an administrator, including Hestia's agents, tpad, the restricted
+  phobos T3 tunnel and the forced-command keys behind Home Assistant's
+  "Shut down" and "RGB off" buttons. Keys not
   listed are removed. "RGB off" goes through the OpenRGB service
   (`apps.dsc.yaml`) and picks devices by name: `9070` the GPU, `B650E` the
   board. New RGB hardware needs adding there.
@@ -77,14 +78,14 @@ winget configure -f ssh.dsc.yaml --accept-configuration-agreements
 Then join the tailnet with `tailscale up --login-server=https://hs.miksu.app`
 and finish the registration it prints, run `tailscale set --unattended` so it
 stays connected without a Windows login, and check `tailscale ip -4`. Hestia
-expects ares at `100.64.0.27`: Headscale's ACL
-(`infra/nixos/hosts/olympus/headscale.nix`) and the shutdown button
-(`infra/nixos/hosts/hestia/ares-port.nix`) name that address, so update both
-if a new node got another one.
+expects ares at `100.64.0.27`. If it changes, update the Headscale ACL,
+Hestia's power controls and the T3 tunnels. Update both SSH source
+restrictions too, for the tunnel key in [ssh.dsc.yaml](ssh.dsc.yaml) and
+the phobos recovery key in [Hestia's configuration](../../infra/nixos/hosts/hestia/default.nix).
 
-A reinstall also makes a new SSH host key, which Hestia rejects until its
-pin in `ares-port.nix` (`programs.ssh.knownHosts.ares`) matches
-`C:\ProgramData\ssh\ssh_host_ed25519_key.pub`; update it and deploy Hestia.
+A reinstall also makes a new SSH host key. Update the pin in
+[`ares-t3.nix`](../../infra/nixos/hosts/ares-t3.nix) to match
+`C:\ProgramData\ssh\ssh_host_ed25519_key.pub` and deploy Hestia and phobos.
 Reboot without signing in and check that `ssh ares` works from Hestia, then
 run everything else from there.
 
@@ -148,10 +149,6 @@ t3 project add "$HOME\Documents\git\<repo>"
 t3 auth pairing create --base-url http://100.64.0.27:3776 --ttl 5m
 ```
 
-For Hestia, enable Linked environments in T3 settings on both machines
-and link the same address with a fresh pairing code. New installs enable
-the setting on ares. Existing T3 settings are preserved.
-
 WinGet manages Desktop (`T3Tools.T3Code`). Update it with
 `winget upgrade -e --id T3Tools.T3Code`. The CLI installs separately.
 DSC installs 0.1.16 and keeps newer versions.
@@ -159,3 +156,42 @@ When no threads are running, update the CLI with `t3 update` and rerun
 `windows/ares/configure.sh apply t3` from Hestia to point the task at the
 new executable. Avoid `t3 service install`, which would add a second task
 that requires an interactive login.
+
+### Linked environments
+
+Enable Settings → Labs → Linked environments on each server. New installs
+on ares enable it by default. Each direction has its own 30-day session.
+Use full access only between trusted machines. An agent sent to one can
+use that machine's other links for onward work.
+
+| From | To | Address for `t3 environment link` |
+| --- | --- | --- |
+| Hestia or phobos | ares | `http://127.0.0.1:13776` |
+| ares or phobos | Hestia | `https://hestia.vpn.miksu.app:3773` |
+| Hestia | phobos | `https://phobos.vpn.miksu.app:3774` |
+| ares | phobos | `http://127.0.0.1:3774` |
+
+T3 rejects the phone's plain HTTP tailnet IPv4 address for peer links.
+On each Linux host, `systemctl --user status ares-t3-tunnel` checks the
+SSH forward to Windows loopback. Before pairing, check that the tunnel
+owns port 13776 with `ss -ltnp 'sport = :13776'`. A local process could
+bind it while ares is offline. The return path from Windows to phobos
+uses WSL's localhost forwarding. Neither path between them needs Hestia,
+though phobos's proxy-backed providers still do.
+
+Run `t3 environment list` on the source to check access and expiry. To
+renew an expired link, remove that entry with `t3 environment unlink <id>`.
+On Hestia, for example, pair with ares using a fresh single-use code:
+
+```bash
+ssh -T ares 't3 auth pairing create --label "Hestia to Ares" --ttl 5m --json' |
+  jq -er '"http://127.0.0.1:13776 " + .credential' |
+  t3 environment link --from - --access full-access
+```
+
+For phobos → ares, use a fresh code with its own label and pipe the last
+step through `ssh -T phobos 't3 environment link --from - --access full-access'`.
+After reinstalling phobos, run
+`ssh-keygen -t ed25519 -N '' -C phobos-ares-t3 -f ~/.ssh/id_ed25519_ares_t3`
+there. Replace its public key in both lists in [ssh.dsc.yaml](ssh.dsc.yaml),
+preserving the restrictions, and apply the SSH configuration from Hestia.

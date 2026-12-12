@@ -87,10 +87,10 @@ Check with `gh auth status`.
   serves it at `https://phobos.vpn.miksu.app:3774`. Run `t3-phobos-pair`
   on Hestia.
 
-Hestia's T3 links phobos as an environment (Settings → Labs → Linked
-environments, on both sides), so agents on Hestia can start threads here. The
-link expires after 30 days; relink from Hestia's T3 settings. phobos's T3 has
-its own projects, cloned under `~/git` like on Hestia.
+Hestia, phobos and Windows T3 have separate projects and two-way
+[environment links](../../../../windows/ares/README.md#linked-environments).
+The SSH key for phobos's direct T3 tunnel to Windows is separate from the
+Hestia recovery key. Projects here are cloned under `~/git` like on Hestia.
 
 ## Katalyst
 

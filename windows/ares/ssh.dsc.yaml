@@ -39,6 +39,8 @@ properties:
         State: Running
     # No ready-made resource sets a whole file's content, and FileSystemDsc
     # only adds rules without turning off inheritance.
+    # Limit the phobos key's TCP destination to Windows T3. Pin reverse TCP
+    # listeners to the loopback address and port already used by sshd.
     - resource: PSDscResources/Script
       id: sshAdminKeys
       dependsOn:
@@ -53,6 +55,7 @@ properties:
         TestScript: |
           $f = 'C:\ProgramData\ssh\administrators_authorized_keys'
           $want = @(
+            'from="100.64.0.27",command="exit 1",restrict,port-forwarding,permitopen="127.0.0.1:3776",permitlisten="127.0.0.1:22" ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIMo9QwmB1Hk0NMFktE3FQ0SGFjq/6DLkdq0YWu249DVT phobos-ares-t3'
             'ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIOHegJFqJw57FKfiH3wnYId7EwJA76JcuZvqmOFD+7Ot hestia->ares'
             'ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIBHSw1Hq0dCnEC2j78BqNKzP+hrn+MLppWELfHgVNCaG tpad'
             'command="shutdown /s /t 0",restrict ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIC9jJYnsTdohFawlV2N+8e/aMqOAqd6jcx7M3w+vh7Au hestia-ares-shutdown'
@@ -70,6 +73,7 @@ properties:
         SetScript: |
           $f = 'C:\ProgramData\ssh\administrators_authorized_keys'
           $want = @(
+            'from="100.64.0.27",command="exit 1",restrict,port-forwarding,permitopen="127.0.0.1:3776",permitlisten="127.0.0.1:22" ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIMo9QwmB1Hk0NMFktE3FQ0SGFjq/6DLkdq0YWu249DVT phobos-ares-t3'
             'ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIOHegJFqJw57FKfiH3wnYId7EwJA76JcuZvqmOFD+7Ot hestia->ares'
             'ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIBHSw1Hq0dCnEC2j78BqNKzP+hrn+MLppWELfHgVNCaG tpad'
             'command="shutdown /s /t 0",restrict ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIC9jJYnsTdohFawlV2N+8e/aMqOAqd6jcx7M3w+vh7Au hestia-ares-shutdown'
