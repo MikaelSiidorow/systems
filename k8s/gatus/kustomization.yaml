@@ -4,6 +4,7 @@ resources:
   - namespace.yaml
   - gatus-telegram-token.sops.yaml
   - gatus-backup-token.sops.yaml
+  - gatus-hestia-token.sops.yaml
   - configmap.yaml
   - pvc.yaml
   - deployment.yaml
