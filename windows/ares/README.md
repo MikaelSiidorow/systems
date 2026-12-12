@@ -58,6 +58,12 @@ windows/ares/configure.sh apply phobos   # one area
 
 `test` exits non-zero on drift. `apply` changes only units that have drifted.
 
+Roblox Player and Studio are separate apps. WinGet lists the machine-wide
+Studio install as `ARP\Machine\X86\roblox-studio-admin`. The apps configuration
+checks that entry and the Studio executable, keeping the existing installation
+in place. If either is missing, it asks WinGet to install
+`Roblox.RobloxStudio` and fails if it cannot verify the machine-wide install.
+
 On a fresh Windows, Hestia can't reach ares yet, so start on ares itself. The
 files expect an administrator account named `User`, with its profile at
 `C:\Users\User`: Hestia logs in as `User`, and `phobos.dsc.yaml` writes that
