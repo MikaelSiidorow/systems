@@ -5,10 +5,7 @@
   ...
 }:
 {
-  # Saha, a local agent-session console under development, runs its ingest as
-  # a dev process on 127.0.0.1:4319, not as a service. This sends it every
-  # agent signal as sent, before the T3 filter and content stripping; it stays
-  # on this host. monitoring.nix routes the agents' receiver here when on.
+  # monitoring.nix routes agent telemetry here before stripping content.
   options.services.saha-export.enable = lib.mkEnableOption "sending agent telemetry from Hestia's Alloy to Saha's local ingest";
 
   config = lib.mkIf config.services.saha-export.enable {
@@ -26,6 +23,32 @@
     ];
 
     environment.etc."alloy/config.alloy".text = ''
+      // Match Saha's spans::kept before the disk queue. The shared T3
+      // filter already selects turn spans. run_sampling_request gives cwd.
+      otelcol.processor.filter "saha" {
+        error_mode = "ignore"
+
+        traces {
+          span = [
+            `resource.attributes["service.name"] == "t3code-server" and name == "ClaudeAgentSdkQueryRunner.trackDescendants"`,
+            `IsMatch(resource.attributes["service.name"], "^(codex_exec|codex-app-server|codex_cli_rs|T3 Code)$") and attributes["conversation.id"] == nil and name != "run_sampling_request"`,
+          ]
+        }
+
+        // Stream fragments become "other" rows that the timeline never
+        // reads. Keep completions, usage, errors and unfamiliar shapes.
+        logs {
+          log_record = [
+            `attributes["event.name"] == "codex.sse_event" and attributes["input_token_count"] == nil and attributes["error.message"] == nil and IsMatch(attributes["event.kind"], "^response\\.(custom_tool_call_input|function_call_arguments|output_text)\\.delta$")`,
+          ]
+        }
+
+        output {
+          logs   = [otelcol.processor.batch.saha.input]
+          traces = [otelcol.processor.batch.saha.input]
+        }
+      }
+
       // Keep flushing to disk every second, even while the ingest is down.
       otelcol.processor.batch "saha" {
         timeout = "1s"
@@ -47,9 +70,8 @@
       }
 
       // While Saha is down, batches wait on disk in their own files (the
-      // storage keys them by exporter and signal). 512 MiB holds about 6 h of
-      // unfiltered T3 (~185k spans/h); past that, new batches are dropped,
-      // and the raw archive covers the gap through replay.
+      // storage keys them by exporter and signal). At 512 MiB per signal
+      // new batches are dropped. Alloy's raw archive covers replay.
       otelcol.exporter.otlphttp "saha" {
         client {
           endpoint = "http://127.0.0.1:4319"
