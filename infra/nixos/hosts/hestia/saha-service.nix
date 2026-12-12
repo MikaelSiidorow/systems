@@ -36,6 +36,44 @@ in
   sops.secrets.saha-ingest-token.restartUnits = [ "saha-migrate.service" ];
   services.postgresql.package = pkgs.postgresql_18;
 
+  # Tells Gatus every 5 minutes whether the ingest answers; Gatus alerts when
+  # it doesn't, or when the reports stop. An unauthenticated export must get
+  # 401 back: the server is up and not stalled. Only the status leaves Hestia.
+  sops.secrets.gatus-hestia-token = {
+    sopsFile = ../../../../k8s/gatus/gatus-hestia-token.sops.yaml;
+    key = "stringData/token";
+  };
+  sops.templates."gatus-hestia-header".content =
+    "Authorization: Bearer ${config.sops.placeholder.gatus-hestia-token}";
+  systemd.services.saha-ingest-heartbeat = {
+    description = "Report the Saha ingest's health to Gatus";
+    path = [ pkgs.curl ];
+    serviceConfig = {
+      Type = "oneshot";
+      DynamicUser = true;
+      LoadCredential = "header:${config.sops.templates."gatus-hestia-header".path}";
+    };
+    script = ''
+      code=$(curl -sS -o /dev/null -w '%{http_code}' --max-time 10 -X POST \
+        http://${config.services.saha.ingest.address}/v1/traces) || true
+      if [ "$code" = 401 ]; then
+        query="success=true"
+      else
+        query="success=false&error=ingest+answered+$code"
+      fi
+      curl -fsS --max-time 10 --retry 2 --retry-max-time 30 -o /dev/null -X POST \
+        -H @"$CREDENTIALS_DIRECTORY/header" \
+        "https://status.miksu.app/api/v1/endpoints/hestia_saha-ingest/external?$query"
+    '';
+  };
+  systemd.timers.saha-ingest-heartbeat = {
+    wantedBy = [ "timers.target" ];
+    timerConfig = {
+      OnBootSec = "2m";
+      OnUnitActiveSec = "5m";
+    };
+  };
+
   security.acme.certs.${host} = {
     dnsProvider = "cloudflare";
     dnsResolver = "1.1.1.1:53";
