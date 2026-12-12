@@ -104,7 +104,9 @@ let
   enableInProxy = pkgs.writeShellScript "cli-proxy-api-catalog-enable" ''
     if [ -s ${dir}/models.json ] && [ -s ${dir}/codex_client_models.json ] &&
       ! ${pkgs.gnugrep}/bin/grep -q '^models:' /var/lib/cli-proxy-api/config.yaml; then
-      ${pkgs.systemd}/bin/systemctl try-restart cli-proxy-api.service
+      # --no-block: this job is ordered before the proxy, so waiting for the
+      # restart would wait on ourselves.
+      ${pkgs.systemd}/bin/systemctl --no-block try-restart cli-proxy-api.service
     fi
   '';
 in
