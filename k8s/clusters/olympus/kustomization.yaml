@@ -5,6 +5,7 @@ resources:
   - flux-ui.yaml
   - gatus.yaml
   - headscale.yaml
+  - katalyst.yaml
   - refinery.yaml
   - monitoring.yaml
   - wger.yaml
