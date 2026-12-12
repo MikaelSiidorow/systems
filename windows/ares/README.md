@@ -20,7 +20,8 @@ Its setup is declared for `winget configure`, one file per area:
   board. New RGB hardware needs adding there.
   Also no password logins, and SSH open to the tailnet only.
 - [`phobos.dsc.yaml`](phobos.dsc.yaml): `.wslconfig`, phobos's keep-alive
-  task, and services split into their own processes, so a crash elsewhere
+  task, [direct T3 access](../../infra/nixos/hosts/phobos/README.md#t3-code)
+  over Tailscale Serve, and services split into their own processes, so a crash elsewhere
   can't take WSL's network down. That's why winutil's SvcHostSplitting tweak
   is left out.
 - [`power.dsc.yaml`](power.dsc.yaml): Fast Startup off, the network card's

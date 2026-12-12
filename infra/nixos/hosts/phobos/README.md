@@ -24,11 +24,22 @@ Deploy from Hestia with `nix run ./infra#deploy -- -s ./infra#phobos`, which
 connects as root. `-s` skips the flake check of every node; see
 [docs/deploying.md](../../../../docs/deploying.md).
 
-phobos cannot see the Windows drives or run Windows programs. Windows-only
-work goes through `ssh ares`. Agents run as the user, who has no sudo (no
-password) and no Nix trust, so they cannot mount the drives themselves. Root
-is reachable from Hestia over SSH and from Windows with
-`wsl -d phobos -u root`.
+## Hestia recovery
+
+From the phone's phobos terminal, run `ssh hestia` for a shell or
+`ssh hestia 'free -h; cat /proc/pressure/memory'` for a quick check.
+The connection uses ares's tailnet address and works independently of
+Hestia's T3 server.
+
+The phobos user and its agents have passwordless access to Hestia's normal
+account. That account can administer ares and deploy as root on phobos,
+even though WSL keeps Windows drives unmounted and interop disabled.
+
+After reinstalling phobos, generate a fresh key there with
+`ssh-keygen -t ed25519 -N '' -C phobos -f ~/.ssh/id_ed25519_hestia`.
+Replace the phobos public key in [Hestia's config](../hestia/default.nix)
+and deploy Hestia. When rotating or revoking the key, also check Hestia's
+`~/.ssh/authorized_keys` for a copy added before deployment.
 
 ## Windows side
 
@@ -65,10 +76,16 @@ Check with `gh auth status`.
 
 ## T3 Code
 
-`t3code.service` listens on phobos's loopback. Hestia's `phobos-t3-tunnel`
-forwards it over SSH and Caddy serves it on the tailnet at
-`https://phobos.vpn.miksu.app:3774`. Pair a device from Hestia with
-`t3-phobos-pair`.
+`t3code.service` listens on phobos's loopback. There are two ways to pair:
+
+- For the phone, ares forwards `http://100.64.0.27:3774` over the encrypted
+  tailnet with Tailscale Serve. In a private terminal on phobos, run
+  `t3 auth pairing create --base-url http://100.64.0.27:3774 --ttl 5m`
+  and paste the one-time URL into the app. This works while ares is up even
+  if Hestia is down. Claude and Codex still use Hestia's CLIProxyAPI.
+- For HTTPS, Hestia's `phobos-t3-tunnel` forwards T3 over SSH and Caddy
+  serves it at `https://phobos.vpn.miksu.app:3774`. Run `t3-phobos-pair`
+  on Hestia.
 
 Hestia's T3 links phobos as an environment (Settings → Labs → Linked
 environments, on both sides), so agents on Hestia can start threads here. The

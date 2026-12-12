@@ -43,6 +43,21 @@ properties:
         Section: wsl2
         Key: networkingMode
         Text: nat
+    # WSL forwards phobos's T3 to Windows loopback. Keep the phone's route
+    # inside the tailnet and independent of Hestia's HTTPS tunnel.
+    - resource: PSDscResources/Script
+      id: phobosT3
+      directives:
+        description: Forward T3 to phobos through Tailscale Serve
+        securityContext: elevated
+      settings:
+        GetScript: |
+          @{ Result = (tailscale.exe serve status --json | ConvertFrom-Json).TCP.'3774'.TCPForward }
+        TestScript: |
+          (tailscale.exe serve status --json | ConvertFrom-Json).TCP.'3774'.TCPForward -eq '127.0.0.1:3774'
+        SetScript: |
+          tailscale.exe serve --bg --yes --tcp=3774 tcp://127.0.0.1:3774
+          if ($LASTEXITCODE -ne 0) { throw 'Tailscale Serve failed' }
     # ComputerManagementDsc/ScheduledTask runs an S4U task only with a stored
     # credential, which a winget configuration can't hold; without one it
     # runs as SYSTEM, which can't see the user's WSL distributions.
