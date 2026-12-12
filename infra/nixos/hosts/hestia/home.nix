@@ -32,17 +32,20 @@
       home.stateVersion = "26.05";
 
       # On Hestia, zsh 5.9.2 can use more than 6 GiB expanding a single
-      # /nix/store/*/bin/... lookup, stalling every T3 session. Check the
-      # unexpanded words of -c commands so quoted paths still work.
+      # /nix/store/*/bin/... lookup, stalling every T3 session. Inspect each
+      # parsed command before expansion. Zsh strips comments and appends
+      # heredoc bodies after the first line.
       programs.zsh.envExtra = ''
         if [[ ! -o interactive && $ZSH_EXECUTION_STRING == *'/nix/store/*/'* ]]; then
-          for store_arg in ''${(z)ZSH_EXECUTION_STRING}; do
-            if [[ $store_arg == '/nix/store/*/'* ]]; then
-              print -u2 'Broad Nix store glob blocked on Hestia. Use command -v, nix shell, or narrow the package name.'
-              exit 1
-            fi
-          done
-          unset store_arg
+          TRAPDEBUG() {
+            local word
+            for word in ''${(z)''${ZSH_DEBUG_CMD%%$'\n'*}}; do
+              if [[ $word == '/nix/store/*/'* ]]; then
+                print -u2 'Broad Nix store glob blocked on Hestia. Use command -v, nix shell, or narrow the package name.'
+                exit 1
+              fi
+            done
+          }
         fi
       '';
 

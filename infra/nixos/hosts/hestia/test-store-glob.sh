@@ -11,3 +11,7 @@ if output=$(zsh -c 'ls /nix/store/*/bin/node | head' 2>&1); then
 fi
 [[ $output == *'Broad Nix store glob blocked'* ]]
 [[ $(zsh -c 'print -r -- "/nix/store/*/bin/node"') == '/nix/store/*/bin/node' ]]
+[[ $(zsh -c 'print ok # /nix/store/*/bin/node') == ok ]]
+[[ $(zsh -c 'cat <<"EOF"
+/nix/store/*/bin/node
+EOF') == '/nix/store/*/bin/node' ]]
