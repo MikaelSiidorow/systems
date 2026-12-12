@@ -8,7 +8,7 @@ metadata:
 spec:
   url: ssh://git@github.com/KatalystSoftware/katalyst
   ref:
-    commit: "6c3449e3e20d329f1aceb29b9404a7fe0c1d589b"
+    commit: "861a7687a1cb0d185769785342f838261cf764e3"
   interval: 10m
   secretRef:
     name: katalyst-deploy-key
@@ -75,8 +75,8 @@ spec:
     - ../components/private-registry
   images:
     - name: ghcr.io/katalystsoftware/katalyst-control-plane
-      newTag: 0.1095.0
-      digest: sha256:bd4afed9166f1761d11bc7521a0b650fa7567bb9976c1b4f9c93c02ac85cf78c
+      newTag: 0.1152.0
+      digest: sha256:b1695edb44a758c2ee0a4e7810fc8d097672c6017971bc76f83e2a166cd0219f
   prune: true
   deletionPolicy: Orphan
   patches:
@@ -102,8 +102,28 @@ spec:
         spec:
           template:
             spec:
+              volumes:
+                - name: bootstrap
+                  secret:
+                    secretName: katalyst-bootstrap
+              initContainers:
+                - name: configure
+                  volumeMounts:
+                    - name: bootstrap
+                      mountPath: /bootstrap
+                      readOnly: true
+                  args:
+                    - |
+                      cp -R /bundle/. /app/
+                      sh /app/configure.sh /app /vars/vars.json /bootstrap/bootstrap.json
+                      mkdir -p /data/do /data/r2
               containers:
                 - name: workerd
+                  # The Kernel rename needs a fresh store. Switch prefixes with
+                  # the image so a rollback reopens the old Cell, including Search.
+                  env:
+                    - name: WORKERD_CLUSTER_BUCKET
+                      value: s3://katalyst-cluster/control-plane-kernel
                   resources:
                     requests:
                       cpu: 100m

@@ -9,6 +9,7 @@ resources:
   - katalyst-threads-bucket.sops.yaml
   - katalyst-control-plane-cluster-key.sops.yaml
   - katalyst-control-plane-vars.sops.yaml
+  - katalyst-bootstrap.sops.yaml
   - rustfs.yaml
   - rustfs-setup.yaml
   - config.yaml
