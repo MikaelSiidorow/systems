@@ -10,30 +10,27 @@ The user is not watching; they read your final message later. Own the work from 
 "full stop" grants, for this task only:
 
 - pushing and `--force-with-lease` on the task's branches, its stack included, marking the PR ready, requesting the reviewers the repo's docs name;
-- the test methods Proof needs (running the app, browser, simulators, screenshots), even where repo docs say to ask first. Rules on *how* to test still apply; harness approval prompts still apply.
+- the test methods `prove-it` needs (running the app, browser, simulators, screenshots), even where repo docs say to ask first. Rules on *how* to test still apply; harness approval prompts still apply.
 
 Never merge, enable auto-merge, enter a merge queue or push to the default branch. If auto-merge is already on, turn it off and say so.
 
 ## Steps
 
 1. **Finish the change** with the smallest change that works. On the default branch, branch first.
-2. **Prove it** (see Proof).
-3. **Draft PR**. Use `file-pr` to open or update the PR with the proof from step 2. Handle existing comments with `address-review`.
-4. **Review while draft**: `review-rounds`, then push its fixes.
-5. **Draft hold**, only when the user asked to keep it a draft, meaning they will read it first: `rebase` if behind, then `babysit-pr`, skipping its review rounds, until the draft is green; checks that run only on ready PRs show on the card as deferred. Hand off the card (see Report) with the verdict **ready for your read** and end the turn. Continue when the user approves; if the diff has changed since their card, hand off a new one first.
-6. **Ready**: `rebase` if behind (after a hold, a rebase that changes the diff goes back to step 5), `gh pr ready`, request the reviewers the repo's docs name.
-7. **Bots and CI**: `babysit-pr` until green, skipping its review rounds. Prove each fix before pushing it.
-8. **Gate, then hand off** (see Gate and Report).
+2. **Verify** with `prove-it` against the PR target. Commit the scoped changes and fixes. Carry the proof, review count and verdict forward.
+3. **Draft PR**. Use `file-pr` to open or update the PR with that proof. Handle existing comments with `address-review`.
+4. **Draft hold**, only when the user asked to keep it a draft. Run `babysit-pr` until draft checks pass. Report **ready for your read** with ready-only checks deferred, or **blocked** if the verdict is **Not yet**. End the turn. Continue on approval. If the diff changes, repeat the hold.
+5. **Ready**. `rebase` if behind, refresh affected proof and the verdict, honour any draft hold, then mark ready and request the reviewers the repo names.
+6. **Bots and CI**. Run `babysit-pr` until green.
+7. **Gate, then hand off** (see Gate and Report).
 
 End the turn only at the draft hold's hand-off; anywhere else, ending the turn while something is pending stops the work. In T3, `babysit-pr`'s watch wakes you.
 
-## Proof
-
-Use evidence observed in this session. For a bug, reproduce the failure and watch the same case pass after the fix. Run the checks CI runs. Add a focused regression test when the behaviour has none. Exercise UI and runtime changes in the app. During verification, capture the visual described in the `one-pager` skill's `PR.md`.
-
 ## Gate
 
-On the latest HEAD: proof covers every change, any PR media is current, required checks are green, review bots have finished with each finding fixed or dismissed with a reason, no human review requests changes, and the branch is up to date and mergeable.
+**Not yet** blocks opening a PR unless the user explicitly requested a draft. It always blocks marking ready and merging. Resolve the gap or report the blocker.
+
+On the latest HEAD, require **Ship** or **Ship with caveats**, current PR proof and media, green required checks, completed bot reviews with every finding fixed or dismissed with a reason, no human requesting changes and an up-to-date, mergeable branch.
 
 ## Asking
 
@@ -47,6 +44,6 @@ Call `unwatch_pull_request` first. Use `one-pager` for a single PR handoff. Keep
 
 - title, link, final HEAD, and the verdict: **ready for your read**, **ready**, **waiting on approval** or **blocked** and why;
 - size (`+/-` lines, files) and the PR's Risk line;
-- any scope changes and proof the visual leaves out, such as before → after numbers;
-- **Review council**: each reviewer, human or bot, and each `review-rounds` model, with its rounds, findings fixed or dismissed, and its verdict on the final HEAD: **clean**, **open**, **pending**, **skipped on draft** or **stale**;
+- the `confidence` verdict, evidence the visual leaves out, any scope changes and remaining gaps;
+- reviewers and rounds used, material fixes, and any pending, skipped or stale reviews;
 - the decisions you made, and the open `- [ ]` items the user owns.

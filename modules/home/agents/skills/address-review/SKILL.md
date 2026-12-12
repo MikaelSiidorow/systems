@@ -27,7 +27,7 @@ Check each item against the source before acting. Sort it into one bucket:
 
 ## 3. Act
 
-- **real**: smallest fix, prefer deleting or narrowing code. Run the covering checks, commit, push, then reply with what changed and the commit.
+- **real**: smallest fix, prefer deleting or narrowing code. Run the covering checks. If `prove-it` already ran, refresh affected claims and its verdict within the same review budget. Commit, push, then reply with what changed and the commit.
 - **false positive**: reply with the reason and file:line evidence, then resolve.
 - **out of scope**: reply declining in one line, then list it as a follow-up in your report.
 - **flake**: rerun once (`gh run rerun --failed`) and say so in the report.
