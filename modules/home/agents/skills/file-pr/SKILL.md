@@ -11,7 +11,7 @@ Follow the repo's title convention and required PR format (skill, template, docs
 
 Read `PR.md` in the `one-pager` skill for the title, opening sentence and visual. Reuse proof from the caller or capture it now. Keep the rest to proof, risk and required fields. Put useful detail behind one `<details>` block.
 
-**Proof.** Give the shortest observed result the visual leaves out, such as a failing check that now passes. Put it in the template's verification section or under `## Proof`. List gaps as `- [ ]` items with an owner.
+**Proof.** Reuse the current `prove-it` result or assess the available evidence with `confidence`. Start the template's verification section or `## Proof` with **Confidence** followed by the verdict in inline code. Give the shortest observed result the visual leaves out. List gaps as `- [ ]` items with an owner. For **Not yet**, open a draft only if explicitly requested and name the blocker.
 
 **Risk.** Name the blast radius and whether a revert fully undoes the change. For a one-way door, say what persists and how to recover. Use the template's risk section or a closing `Risk:` line.
 
