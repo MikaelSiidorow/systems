@@ -65,10 +65,16 @@ Check with `gh auth status`.
 
 ## T3 Code
 
-`t3code.service` listens on phobos's loopback. Hestia's `phobos-t3-tunnel`
-forwards it over SSH and Caddy serves it on the tailnet at
-`https://phobos.vpn.miksu.app:3774`. Pair a device from Hestia with
-`t3-phobos-pair`.
+`t3code.service` listens on phobos's loopback. There are two ways to pair:
+
+- For the phone, ares forwards `http://100.64.0.27:3774` over the encrypted
+  tailnet with Tailscale Serve. In a private terminal on phobos, run
+  `t3 auth pairing create --base-url http://100.64.0.27:3774 --ttl 5m`
+  and paste the one-time URL into the app. This works while ares is up even
+  if Hestia is down. Claude and Codex still use Hestia's CLIProxyAPI.
+- For HTTPS, Hestia's `phobos-t3-tunnel` forwards T3 over SSH and Caddy
+  serves it at `https://phobos.vpn.miksu.app:3774`. Run `t3-phobos-pair`
+  on Hestia.
 
 Hestia's T3 links phobos as an environment (Settings → Labs → Linked
 environments, on both sides), so agents on Hestia can start threads here. The
