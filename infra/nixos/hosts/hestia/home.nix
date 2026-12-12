@@ -31,6 +31,21 @@
       ];
       home.stateVersion = "26.05";
 
+      # On Hestia, zsh 5.9.2 can use more than 6 GiB expanding a single
+      # /nix/store/*/bin/... lookup, stalling every T3 session. Check the
+      # unexpanded words of -c commands so quoted paths still work.
+      programs.zsh.envExtra = ''
+        if [[ ! -o interactive && $ZSH_EXECUTION_STRING == *'/nix/store/*/'* ]]; then
+          for store_arg in ''${(z)ZSH_EXECUTION_STRING}; do
+            if [[ $store_arg == '/nix/store/*/'* ]]; then
+              print -u2 'Broad Nix store glob blocked on Hestia. Use command -v, nix shell, or narrow the package name.'
+              exit 1
+            fi
+          done
+          unset store_arg
+        fi
+      '';
+
       # Agent traces and events go to the local Alloy queue, which forwards
       # them to the cluster with the host metrics. Content stays in the
       # host's archive; Alloy strips it before forwarding.
