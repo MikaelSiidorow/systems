@@ -142,6 +142,27 @@ properties:
       settings:
         id: Roblox.Roblox
         source: winget
+    # WinGetPackage misses the standalone installer's roblox-studio-admin
+    # entry. Adopt it in place so applying the config won't launch Studio.
+    - resource: PSDscResources/Script
+      id: Roblox.RobloxStudio
+      directives:
+        description: Roblox Studio installed for all users
+        securityContext: elevated
+      settings:
+        GetScript: |
+          $key = 'HKLM:\SOFTWARE\WOW6432Node\Microsoft\Windows\CurrentVersion\Uninstall\roblox-studio-admin'
+          @{ Result = [string](Get-ItemPropertyValue $key InstallLocation -ErrorAction SilentlyContinue) }
+        TestScript: |
+          $key = 'HKLM:\SOFTWARE\WOW6432Node\Microsoft\Windows\CurrentVersion\Uninstall\roblox-studio-admin'
+          $dir = Get-ItemPropertyValue $key InstallLocation -ErrorAction SilentlyContinue
+          [bool]($dir -and (Test-Path -LiteralPath (Join-Path $dir 'RobloxStudioBeta.exe') -PathType Leaf))
+        SetScript: |
+          winget install --id Roblox.RobloxStudio --exact --source winget --accept-package-agreements --accept-source-agreements --disable-interactivity | Out-Null
+          if ($LASTEXITCODE -ne 0) { throw "Roblox Studio install failed ($LASTEXITCODE)" }
+          $key = 'HKLM:\SOFTWARE\WOW6432Node\Microsoft\Windows\CurrentVersion\Uninstall\roblox-studio-admin'
+          $dir = Get-ItemPropertyValue $key InstallLocation -ErrorAction Stop
+          if (!(Test-Path -LiteralPath (Join-Path $dir 'RobloxStudioBeta.exe') -PathType Leaf)) { throw 'Studio executable missing after install' }
     - resource: Microsoft.WinGet.DSC/WinGetPackage
       id: Rustlang.Rustup
       settings:
