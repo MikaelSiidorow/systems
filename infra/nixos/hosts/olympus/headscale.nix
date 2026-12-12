@@ -51,10 +51,13 @@ let
           dst = [ "tag:infra:443" ];
         }
         {
-          # Hestia's agents run Windows-only game builds on ares over SSH.
+          # Hestia uses SSH and the native Windows T3 environment on ares.
           action = "accept";
           src = [ "tag:home-subnet-router" ];
-          dst = [ "100.64.0.27:22" ];
+          dst = [
+            "100.64.0.27:22"
+            "100.64.0.27:3776"
+          ];
         }
         {
           # olympus sends its nightly restic backups to Hestia's rest-server.
