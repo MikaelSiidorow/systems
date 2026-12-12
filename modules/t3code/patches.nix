@@ -45,9 +45,9 @@ in
       # Antigravity's ACP process also lives for the whole thread, so as with
       # Claude its hooks parent every turn to the first turn's span.
       why = "Give Antigravity the turn span its OTel hook reads; T3 passes it the thread ID but not the trace.";
-      find = "prepareSpawn\\(runtimeInput\\.cwd, threadEnvironment === void 0 \\? processEnvironment : \\{\\s*\\.\\.\\.processEnvironment,\\s*\\.\\.\\.threadEnvironment\\s*\\}\\)";
+      find = "prepareSpawn\\(runtimeInput\\.cwd, threadEnvironment === void 0 \\? processEnvironment : \\{\\s*\\.\\.\\.processEnvironment,\\s*\\.\\.\\.threadEnvironment\\s*\\}";
       regex = true;
-      replace = "prepareSpawn(runtimeInput.cwd, { ...processEnvironment, ...(threadEnvironment ?? {}), ...(yield* ${spanTrace}.pipe(t3pMap((trace) => trace === void 0 ? {} : { TRACEPARENT: trace.traceparent }))) })";
+      replace = "prepareSpawn(runtimeInput.cwd, { ...processEnvironment, ...(threadEnvironment ?? {}), ...(yield* ${spanTrace}.pipe(t3pMap((trace) => trace === void 0 ? {} : { TRACEPARENT: trace.traceparent }))) }";
     }
     {
       why = "Parent Codex app-server turns to the turn span through the JSON-RPC envelope (pingdotgg/t3code#31694).";
@@ -74,9 +74,9 @@ in
       # Codex's shared app-server records no request field but the trace
       # context on its spans or events; its thread ID is conversation.id.
       why = "Map each T3 thread to Codex's conversation.id on every turn.";
-      find = "const startNativeTurn = fn\\(\"CodexAdapterV2\\.startNativeTurn\"\\)\\(function\\* \\(turnInput, codexInput\\) \\{\\s*const threadId = yield\\* getNativeThreadId\\(turnInput\\.providerThread\\);";
+      find = "const startNativeTurn = fn\\(\"CodexAdapterV2\\.startNativeTurn\"\\)\\(function\\* \\(turnInput, codexInput, continuesRestartGoal = false\\) \\{\\s*const threadId = yield\\* getNativeThreadId\\(turnInput\\.providerThread\\);";
       regex = true;
-      replace = "const startNativeTurn = fn(\"CodexAdapterV2.startNativeTurn\")(function* (turnInput, codexInput) { const threadId = yield* getNativeThreadId(turnInput.providerThread); yield* t3pAnnotateCurrentSpan({ \"orchestration_v2.thread_id\": turnInput.threadId, \"codex.conversation_id\": threadId });";
+      replace = "const startNativeTurn = fn(\"CodexAdapterV2.startNativeTurn\")(function* (turnInput, codexInput, continuesRestartGoal = false) { const threadId = yield* getNativeThreadId(turnInput.providerThread); yield* t3pAnnotateCurrentSpan({ \"orchestration_v2.thread_id\": turnInput.threadId, \"codex.conversation_id\": threadId });";
     }
   ]
   # About a third of T3's spans (upstream t3code#28196). Their children parent
