@@ -26,9 +26,10 @@
     ];
 
     environment.etc."alloy/config.alloy".text = ''
-      // Short batches keep Saha's view live.
+      // Each batch refreshes the sessions it touches under row locks.
+      // Coalesce bursts and let one request per signal drain the queue.
       otelcol.processor.batch "saha" {
-        timeout = "1s"
+        timeout = "5s"
 
         output {
           metrics = [otelcol.exporter.otlphttp.saha.input]
@@ -57,9 +58,10 @@
         }
 
         sending_queue {
-          sizer      = "bytes"
-          queue_size = 536870912
-          storage    = otelcol.storage.file.queue.handler
+          sizer         = "bytes"
+          queue_size    = 536870912
+          num_consumers = 1
+          storage       = otelcol.storage.file.queue.handler
         }
 
         retry_on_failure {
