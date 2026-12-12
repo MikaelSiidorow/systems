@@ -5,7 +5,7 @@ description: Take the work end to end to a merged PR. Use when the user says "fu
 
 # Full send
 
-Follow the `full-stop` skill's grant, steps, proof, gate and asking rules. "full send" adds the permission to merge this PR, so its no-merge rule does not apply; it also skips the draft hold unless the user asked for a draft. Instead of handing off at the gate, merge.
+Follow `full-stop` through its gate, including `prove-it` and the final confidence verdict. "full send" adds permission to merge this PR. Keep the draft hold only if the user asked for a draft. At the gate, merge instead of handing off.
 
 ## Merge
 

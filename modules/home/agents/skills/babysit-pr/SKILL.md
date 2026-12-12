@@ -9,9 +9,8 @@ Own the PR until it is green. Make routine calls yourself; bring the user only a
 
 ## 1. Prepare
 
-- Use the attached PR or the current branch's PR, drafts included. With no PR yet, file one with `file-pr` first.
-- If the PR is behind or conflicts with its base, run `rebase` first so review runs on the final base.
-- Run `review-rounds` on the branch unless the user or a calling skill skipped it, or it already ran on this HEAD. Push its fixes.
+- Use the attached PR or the current branch's PR, drafts included. Run `rebase` first if behind or conflicting.
+- Reuse the caller's `prove-it` result for the current diff. Refresh affected claims after a rebase. If proof is missing, run `prove-it` once unless explicitly skipped. Commit and push verified fixes. With no PR yet, pass the proof to `file-pr`.
 
 ## 2. Watch
 
@@ -27,10 +26,12 @@ Only the thread that owns the PR watches it; a delegated child task hands the PR
 - Confirm checks and reviews belong to the current HEAD; results for an older HEAD do not count.
 - Run `address-review` for new feedback and failures.
 - If `mergeStateStatus` is `BEHIND` or `DIRTY`, run `rebase`. `watch_pull_request` wakes on conflicts but not on behind, so check it on every wake.
-- Fixes prompted by CI or review count against a budget of **3 fix rounds**. Past it, hand back.
+- Reuse proof from `address-review`. For changes still uncovered, resume `prove-it` with the existing review count. If only CI results changed, update the verdict with `confidence`, including after a successful rerun.
+- Refresh the PR description when its confidence verdict, proof or media goes stale. Preserve unrelated edits.
+- Allow **3 fix rounds** for external CI or review feedback. This budget is separate from independent review. Past it, hand back.
 - Hand back when the PR is green, you are blocked, or only the user can answer a question or make a call. Otherwise end the turn with no message and keep watching.
 
-Green means: required checks pass on the current HEAD, every review thread is resolved, and the expected review bots have posted. Neutral or skipped results alone do not prove green. Review bots often skip drafts; on a draft, green covers checks and existing threads only.
+Green means required checks pass on the current HEAD, every review thread is resolved and expected bots have finished. Neutral or skipped results alone do not prove green. On drafts, only draft checks and existing threads count. If CI is green but the verdict is still **Not yet**, hand back as blocked.
 
 ## 4. Hand back
 

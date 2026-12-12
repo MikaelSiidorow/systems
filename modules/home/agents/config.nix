@@ -379,6 +379,15 @@ let
       ];
     };
 
+    confidence = {
+      source = ./skills/confidence;
+      agents = [
+        "codex"
+        "antigravity"
+        "claude-code"
+      ];
+    };
+
     dependency-prs = {
       source = ./skills/dependency-prs;
       agents = [
@@ -451,6 +460,15 @@ let
       ];
     };
 
+    prove-it = {
+      source = ./skills/prove-it;
+      agents = [
+        "codex"
+        "antigravity"
+        "claude-code"
+      ];
+    };
+
     rebase = {
       source = ./skills/rebase;
       agents = [
@@ -471,15 +489,6 @@ let
 
     review-pr = {
       source = ./skills/review-pr;
-      agents = [
-        "codex"
-        "antigravity"
-        "claude-code"
-      ];
-    };
-
-    review-rounds = {
-      source = ./skills/review-rounds;
       agents = [
         "codex"
         "antigravity"

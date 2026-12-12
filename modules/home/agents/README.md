@@ -21,7 +21,8 @@ Each skill in [`skills/`](skills/) is installed for Claude Code, Codex and, outs
 | [ticket-kickoff](skills/ticket-kickoff/SKILL.md) | Start or plan work from a Linear or GitHub ticket, slicing big changes into a stack |
 | [file-pr](skills/file-pr/SKILL.md) | Open a draft PR in the repo's format |
 | [file-ticket](skills/file-ticket/SKILL.md) | File a ticket in the right team, project and queue |
-| [review-rounds](skills/review-rounds/SKILL.md) | Codex reviews a branch in a loop, fixing until clean; Claude only on escalation |
+| [prove-it](skills/prove-it/SKILL.md) | Verify a branch, review the evidence once and recheck only high-risk fixes. Say "council" for all three reviewers |
+| [confidence](skills/confidence/SKILL.md) | Assess existing proof and gaps without running more checks |
 | [review-pr](skills/review-pr/SKILL.md) | Review someone else's PR: is it safe to merge, what needs my eyes |
 | [address-review](skills/address-review/SKILL.md) | Fix, reply to and resolve review comments and failing checks |
 | [babysit-pr](skills/babysit-pr/SKILL.md) | Watch a PR through review bots and CI, fixing until green |
@@ -38,6 +39,8 @@ Each skill in [`skills/`](skills/) is installed for Claude Code, Codex and, outs
 | [unslop](skills/unslop/SKILL.md) | Cut AI tells and padding from prose |
 | [writing-for-agents](skills/writing-for-agents/SKILL.md) | Guidance for writing skills and AGENTS.md files |
 | [agent-traces](skills/agent-traces/SKILL.md) | Query my agents' own traces, events and cost from Grafana (hosts with telemetry only) |
+
+The split between verification and confidence reporting comes from [Kalle's skills](https://github.com/kahlstrm/skills).
 
 Some skills are adapted from other people's work under MIT: `babysit-pr`, `file-pr`, `full-send`, `full-stop`, `modernize` and `takeover` from Theo Browne; `grilling`, `retro` and `writing-for-agents` from Matt Pocock, plus parts of `file-pr`; `unslop` from Siqi Chen. Each one keeps its `LICENSE`. The rest are mine.
 
