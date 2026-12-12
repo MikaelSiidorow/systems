@@ -1,5 +1,3 @@
-# Self-hosted personal Katalyst Cell on olympus: single-node rustfs + workerd
-# control plane pulled from KatalystSoftware/katalyst's deploy/kubernetes/ base.
 apiVersion: source.toolkit.fluxcd.io/v1
 kind: GitRepository
 metadata:
@@ -8,7 +6,7 @@ metadata:
 spec:
   url: ssh://git@github.com/KatalystSoftware/katalyst
   ref:
-    commit: "861a7687a1cb0d185769785342f838261cf764e3"
+    commit: "a7e3ea5494a1cd525ea5bcbab0ccad4f454a0b6d"
   interval: 10m
   secretRef:
     name: katalyst-deploy-key
@@ -19,7 +17,7 @@ spec:
 apiVersion: kustomize.toolkit.fluxcd.io/v1
 kind: Kustomization
 metadata:
-  name: katalyst
+  name: katalyst-source
   namespace: flux-system
 spec:
   interval: 10m
@@ -31,7 +29,30 @@ spec:
   sourceRef:
     kind: GitRepository
     name: flux-system
-  path: ./k8s/katalyst
+  path: ./k8s/katalyst-source
+  decryption:
+    provider: sops
+    secretRef:
+      name: sops-age
+  prune: true
+  deletionPolicy: Orphan
+  wait: true
+---
+apiVersion: kustomize.toolkit.fluxcd.io/v1
+kind: Kustomization
+metadata:
+  name: katalyst
+  namespace: flux-system
+spec:
+  interval: 10m
+  retryInterval: 1m
+  timeout: 10m
+  dependsOn:
+    - name: katalyst-source
+  sourceRef:
+    kind: GitRepository
+    name: katalyst-deploy
+  path: ./deploy/kubernetes/overlays/olympus/resources
   decryption:
     provider: sops
     secretRef:
@@ -52,8 +73,6 @@ spec:
             kustomize.toolkit.fluxcd.io/prune: disabled
   wait: true
 ---
-# Editing SOPS Secrets (vars.json, bucket, cluster-key) does not auto-roll pods:
-# run `kubectl -n katalyst rollout restart deploy/katalyst-control-plane`.
 apiVersion: kustomize.toolkit.fluxcd.io/v1
 kind: Kustomization
 metadata:
@@ -68,66 +87,7 @@ spec:
   sourceRef:
     kind: GitRepository
     name: katalyst-deploy
-  path: ./deploy/kubernetes/control-plane
-  targetNamespace: katalyst
-  components:
-    - ../components/control-plane-netpol
-    - ../components/private-registry
-  images:
-    - name: ghcr.io/katalystsoftware/katalyst-control-plane
-      newTag: 0.1152.0
-      digest: sha256:b1695edb44a758c2ee0a4e7810fc8d097672c6017971bc76f83e2a166cd0219f
+  path: ./deploy/kubernetes/overlays/olympus/control-plane
   prune: true
   deletionPolicy: Orphan
-  patches:
-    - target:
-        kind: Deployment
-        name: katalyst-control-plane
-      patch: |
-        - op: replace
-          path: /spec/replicas
-          value: 1
-        - op: replace
-          path: /spec/strategy
-          value:
-            type: Recreate
-    - target:
-        kind: Deployment
-        name: katalyst-control-plane
-      patch: |
-        apiVersion: apps/v1
-        kind: Deployment
-        metadata:
-          name: katalyst-control-plane
-        spec:
-          template:
-            spec:
-              volumes:
-                - name: bootstrap
-                  secret:
-                    secretName: katalyst-bootstrap
-              initContainers:
-                - name: configure
-                  volumeMounts:
-                    - name: bootstrap
-                      mountPath: /bootstrap
-                      readOnly: true
-                  args:
-                    - |
-                      cp -R /bundle/. /app/
-                      sh /app/configure.sh /app /vars/vars.json /bootstrap/bootstrap.json
-                      mkdir -p /data/do /data/r2
-              containers:
-                - name: workerd
-                  # The Kernel rename needs a fresh store. Switch prefixes with
-                  # the image so a rollback reopens the old Cell, including Search.
-                  env:
-                    - name: WORKERD_CLUSTER_BUCKET
-                      value: s3://katalyst-cluster/control-plane-kernel
-                  resources:
-                    requests:
-                      cpu: 100m
-                      memory: 128Mi
-                    limits:
-                      memory: 512Mi
   wait: true
