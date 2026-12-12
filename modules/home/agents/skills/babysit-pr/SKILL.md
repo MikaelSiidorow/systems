@@ -26,7 +26,8 @@ Only the thread that owns the PR watches it; a delegated child task hands the PR
 - Confirm checks and reviews belong to the current HEAD; results for an older HEAD do not count.
 - Run `address-review` for new feedback and failures.
 - If `mergeStateStatus` is `BEHIND` or `DIRTY`, run `rebase`. `watch_pull_request` wakes on conflicts but not on behind, so check it on every wake.
-- Reuse proof from `address-review`. For changes still uncovered, resume `prove-it` with the existing review count. Refresh stale PR media. If only CI results changed, update the verdict with `confidence`, including after a successful rerun.
+- Reuse proof from `address-review`. For changes still uncovered, resume `prove-it` with the existing review count. If only CI results changed, update the verdict with `confidence`, including after a successful rerun.
+- Refresh the PR description when its confidence verdict, proof or media goes stale. Preserve unrelated edits.
 - Allow **3 fix rounds** for external CI or review feedback. This budget is separate from independent review. Past it, hand back.
 - Hand back when the PR is green, you are blocked, or only the user can answer a question or make a call. Otherwise end the turn with no message and keep watching.
 
