@@ -99,6 +99,17 @@ Keep Quad9 DoH as the global resolver; only `home.arpa` should use the split
 DNS route. Restrict access to the advertised subnet with Headscale policy
 grants before treating the setup as complete.
 
+## Remote Nix builds
+
+Hestia can send one x86_64-linux build at a time to [Phobos](../phobos/README.md)
+through the same SSH jump and root key used for deployments. It keeps one
+local slot for when Phobos is busy or Ares is off. Phobos can fetch cached
+inputs itself. Hestia still stores the outputs.
+
+Check connectivity with `nix store info --store ssh-ng://root@phobos`.
+Use `nix build -j0` for a build that must run remotely. It can fail if Phobos
+is offline.
+
 ## OpenWrt deployment
 
 The Cerberus and Hermes OpenWrt configurations live in this repository. Router

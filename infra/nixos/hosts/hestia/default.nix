@@ -85,8 +85,21 @@ in
     };
   };
 
-  # Hestia builds and deploys the flake-pinned router configurations.
+  # Reuse the system-wide SSH jump through ares and the phobos deploy key.
+  # One job can use all 16 CPUs and shares WSL's 24 GiB with dev stacks.
+  nix.distributedBuilds = true;
+  nix.buildMachines = [
+    {
+      hostName = "phobos";
+      sshUser = "root";
+      protocol = "ssh-ng";
+      systems = [ "x86_64-linux" ];
+      maxJobs = 1;
+      supportedFeatures = [ "big-parallel" ];
+    }
+  ];
   nix.settings = {
+    builders-use-substitutes = true;
     experimental-features = [
       "nix-command"
       "flakes"
@@ -94,8 +107,8 @@ in
     # llm-agents packages (Codex is a heavy Rust build) are only cached here.
     extra-substituters = [ "https://cache.numtide.com" ];
     extra-trusted-public-keys = [ "niks3.numtide.com-1:DTx8wZduET09hRmMtKdQDxNNthLQETkc/yaX7M4qK0g=" ];
-    # The defaults (12 jobs x all cores) likely froze Hestia during a remote deploy build.
-    max-jobs = 2;
+    # Keep a local slot for when ares is off or phobos is busy.
+    max-jobs = 1;
     cores = 6;
     # Agent builds filled the disk; collect garbage mid-build below 10G free, up to 50G.
     min-free = 10 * 1024 * 1024 * 1024;
@@ -208,6 +221,7 @@ in
     # Agents run Windows-only game builds on the gaming PC. Its OpenSSH lacks
     # post-quantum key exchange; the session already runs inside Tailscale.
     Host ares
+      ConnectTimeout 5
       User User
       IdentityFile /home/${username}/.ssh/id_ed25519_ares
       IdentitiesOnly yes
