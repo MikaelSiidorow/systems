@@ -27,6 +27,7 @@ Each skill in [`skills/`](skills/) is installed for Claude Code, Codex and, outs
 | [babysit-pr](skills/babysit-pr/SKILL.md) | Watch a PR through review bots and CI, fixing until green |
 | [full-stop](skills/full-stop/SKILL.md) | Take work to a green PR ready for review |
 | [full-send](skills/full-send/SKILL.md) | Take work to a merged PR |
+| [one-pager](skills/one-pager/SKILL.md) | Show a PR handoff, decision, system or project update in one visual summary |
 | [takeover](skills/takeover/SKILL.md) | Pick up a PR, branch or agent thread and finish it |
 | [rebase](skills/rebase/SKILL.md) | Rebase onto a fresh base and resolve conflicts |
 | [modernize](skills/modernize/SKILL.md) | Check an old PR still belongs, then bring it up to date |

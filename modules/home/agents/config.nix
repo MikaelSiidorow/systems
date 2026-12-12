@@ -442,6 +442,15 @@ let
       ];
     };
 
+    one-pager = {
+      source = ./skills/one-pager;
+      agents = [
+        "codex"
+        "antigravity"
+        "claude-code"
+      ];
+    };
+
     rebase = {
       source = ./skills/rebase;
       agents = [
