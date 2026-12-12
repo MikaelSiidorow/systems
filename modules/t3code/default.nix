@@ -15,33 +15,45 @@
 }:
 let
   upstream = inputs.llm-agents.packages.${pkgs.stdenv.hostPlatform.system}.t3code;
-  # 0.1.11 signs Antigravity in on headless hosts like Hestia, and llm-agents
-  # still has 0.1.10. This builds from source on each host (the bundle
-  # patches target 0.1.11, so the Mac needs it too). Drop it once
-  # llm-agents ships 0.1.11 (numtide/llm-agents.nix#12578). The Rust helpers
-  # stay on llm-agents' source.
+  # llm-agents is stuck on 0.1.14 (its update jobs time out,
+  # numtide/llm-agents.nix#12706). This builds 0.1.16 from source on each
+  # host. Drop it once llm-agents ships 0.1.16. The Rust helpers stay on
+  # llm-agents' source.
   unwrapped =
-    if pkgs.lib.versionAtLeast upstream.version "0.1.11" then
+    if pkgs.lib.versionAtLeast upstream.version "0.1.16" then
       upstream.unwrapped
     else
-      upstream.unwrapped.overrideAttrs (old: rec {
-        version = "0.1.11";
-        src = pkgs.fetchFromGitHub {
-          owner = "pingdotgg";
-          repo = "t3code";
-          tag = "v${version}";
-          hash = "sha256-oI8gyTWFgtTmVK+0cVQaEcfO8EzxUUOW5s8JFG/z/U8=";
-        };
-        pnpmDeps = old.pnpmDeps.overrideAttrs {
-          inherit src;
-          outputHash = "sha256-bq+hxFjUgRk0NYaMkz7rtpyQtQ3ora5J2efi9fiRk9k=";
-        };
-        preBuild =
-          builtins.replaceStrings
-            [ "update-release-package-versions.ts ${old.version}" ]
-            [ "update-release-package-versions.ts ${version}" ]
-            old.preBuild;
-      });
+      # 0.1.16's lockfile needs pnpm 12.26; older pnpm rejects it as outdated.
+      (upstream.unwrapped.override { pnpm_11 = runtimePkgs.callPackage ./pnpm.nix { }; }).overrideAttrs
+        (old: rec {
+          version = "0.1.16";
+          src = pkgs.fetchFromGitHub {
+            owner = "pingdotgg";
+            repo = "t3code";
+            tag = "v${version}";
+            hash = "sha256-g7iwYrCBnxcIZ/oOC7JmHyY3Z32dVq6R5j0+1MJtw8M=";
+          };
+          pnpmDeps = old.pnpmDeps.overrideAttrs {
+            inherit src;
+            # pnpm 12 fetches each platform's own native packages.
+            outputHash =
+              {
+                x86_64-linux = "sha256-1XoFlocX3y1ooVNEarvs5JI2STwzPNSq1b9RnJT9m84=";
+                aarch64-darwin = "sha256-I6ZxEp3DFggj07Pcwak/+RkfUhu9HI8VRB4c5NtKlAU=";
+              }
+              .${pkgs.stdenv.hostPlatform.system};
+          };
+          # 0.1.15 minifies the server bundle, which mangles the local names
+          # patches.nix anchors on. Keep it readable.
+          postPatch = (old.postPatch or "") + ''
+            substituteInPlace apps/server/vite.config.ts --replace-fail "minify: true," "minify: false,"
+          '';
+          preBuild =
+            builtins.replaceStrings
+              [ "update-release-package-versions.ts ${old.version}" ]
+              [ "update-release-package-versions.ts ${version}" ]
+              old.preBuild;
+        });
   runtimePkgs = inputs.llm-agents.inputs.nixpkgs.legacyPackages.${pkgs.stdenv.hostPlatform.system};
   telemetryFlags = pkgs.lib.escapeShellArgs (
     [
