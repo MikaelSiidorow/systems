@@ -66,8 +66,20 @@ let
       base=https://raw.githubusercontent.com/router-for-me/models/refs/heads/main
       curl -fsS --max-time 60 "$base/models.json" -o "$tmp/up-models.json"
       curl -fsS --max-time 60 "$base/codex_client_models.json" -o "$tmp/up-codex.json"
-      codex debug models > "$tmp/live.json"
-      jq -e '.models | length > 0' "$tmp/live.json" > /dev/null
+      # These files replace upstream's for every provider, so a broken Codex
+      # login must not hold back upstream's updates: keep the models the last
+      # run added, publish, and fail afterwards so it shows.
+      live_failed=
+      if ! { codex debug models > "$tmp/live.json" &&
+        jq -e '.models | length > 0' "$tmp/live.json" > /dev/null; }; then
+        live_failed=1
+        echo "codex debug models failed; keeping the models the last run added" >&2
+        if [ -s "${dir}/codex_client_models.json" ]; then
+          cp "${dir}/codex_client_models.json" "$tmp/live.json"
+        else
+          echo '{"models": []}' > "$tmp/live.json"
+        fi
+      fi
 
       jq --slurpfile live "$tmp/live.json" -f ${codexFilter} \
         "$tmp/up-codex.json" > "$tmp/codex_client_models.json"
@@ -83,8 +95,18 @@ let
         install -m 0640 "$tmp/$f" "${dir}/.$f"
         mv -f "${dir}/.$f" "${dir}/$f"
       done
+      [ -z "$live_failed" ]
     '';
   };
+  # The proxy reads the catalog setting only at start. If it started before
+  # the first good run (cli-proxy-api.nix skips missing files), restart it
+  # once; afterwards it rereads the files every 3 hours by itself.
+  enableInProxy = pkgs.writeShellScript "cli-proxy-api-catalog-enable" ''
+    if [ -s ${dir}/models.json ] && [ -s ${dir}/codex_client_models.json ] &&
+      ! ${pkgs.gnugrep}/bin/grep -q '^models:' /var/lib/cli-proxy-api/config.yaml; then
+      ${pkgs.systemd}/bin/systemctl try-restart cli-proxy-api.service
+    fi
+  '';
 in
 {
   # setgid, so the files the job writes are in the proxy's group.
@@ -104,6 +126,8 @@ in
       Type = "oneshot";
       User = username;
       ExecStart = "${update}/bin/cli-proxy-api-catalog";
+      # As root ("+"): the proxy's config and restarting it are not the user's.
+      ExecStopPost = "+${enableInProxy}";
     };
   };
 }
