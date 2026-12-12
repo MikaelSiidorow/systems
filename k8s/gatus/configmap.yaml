@@ -54,9 +54,9 @@ data:
         group: Hestia
         token: ${GATUS_HESTIA_TOKEN}
         heartbeat:
-          # Hestia reports every 5 minutes; a heartbeat missed for this long
-          # means Hestia or its timer is down.
-          interval: 15m
+          # Hestia reports every 5 minutes. Gatus counts one failure per
+          # empty interval, so two missed intervals take at least 15 minutes.
+          interval: 7m30s
         alerts:
           - type: telegram
             enabled: true

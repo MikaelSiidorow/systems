@@ -38,7 +38,7 @@ in
 
   # Tells Gatus every 5 minutes whether the ingest answers; Gatus alerts when
   # it doesn't, or when the reports stop. An unauthenticated export must get
-  # 401 back: the server is up and not stalled. Only the status leaves Hestia.
+  # 401 back. This checks HTTP liveness only, without writing any telemetry.
   sops.secrets.gatus-hestia-token = {
     sopsFile = ../../../../k8s/gatus/gatus-hestia-token.sops.yaml;
     key = "stringData/token";
