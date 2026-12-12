@@ -27,7 +27,8 @@ let
       ]
   '';
   # The routing catalog: a clone of the same-family entry in each codex-*
-  # plan section that has one.
+  # plan section that has one and lacks the model. Upstream can add a model
+  # here before the client catalog.
   routingFilter = pkgs.writeText "routing-catalog.jq" ''
     def family: split("-") | last;
     ($upCodex[0].models | map(.slug)) as $have
@@ -35,8 +36,9 @@ let
     | with_entries(
         if (.key | startswith("codex-")) then
           .value as $section
+          | ($section | map(.id)) as $ids
           | .value += [
-              $new[] | . as $m
+              $new[] | select(.slug as $s | $ids | index($s) | not) | . as $m
               | first($section[] | select((.id | family) == ($m.slug | family)))
               | .id = $m.slug
               | .display_name = $m.display_name
