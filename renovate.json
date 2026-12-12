@@ -59,6 +59,14 @@
   ],
   "packageRules": [
     {
+      "description": "This Flux revision is updated manually with its image pin",
+      "matchManagers": ["flux"],
+      "matchFileNames": ["k8s/clusters/olympus/katalyst.yaml"],
+      "matchDatasources": ["git-refs"],
+      "matchDepNames": ["katalyst-deploy"],
+      "enabled": false
+    },
+    {
       "description": "Flake inputs are updated by update-flake-lock.yml",
       "matchFileNames": ["**/flake.nix", "**/flake.lock"],
       "enabled": false
