@@ -29,6 +29,8 @@ Its setup is declared for `winget configure`, one file per area:
   power, and automatic Windows updates off (on purpose), with no drivers
   through Windows Update and Windows pinned to 25H2. The BIOS's Wake-on-LAN
   setting is outside its reach.
+- [`t3.dsc.yaml`](t3.dsc.yaml) runs [native Windows T3](#native-windows-t3)
+  at boot for projects that need the Windows toolchain.
 
 Windows security fixes go in only when asked, from Hestia:
 `./update.sh` lists the pending security and critical updates and changes
@@ -101,3 +103,29 @@ say why.
 Left out: runtimes that apps pull in themselves, games managed by their
 launchers, and Store apps that winget can't find. The Visual Studio Build
 Tools entry doesn't pin its workloads.
+
+## Native Windows T3
+
+After joining the tailnet, run `windows/ares/configure.sh apply t3` from Hestia.
+The `t3-ares` task starts the standalone CLI as the Windows user at boot,
+without elevation or a desktop login. Tailscale Serve forwards port 3776 to
+Windows loopback. Phobos keeps port 3774. The two servers have separate
+projects, sessions and provider logins.
+
+In a Windows terminal, install and sign in to Codex or Claude if needed.
+If `t3` isn't on PATH, use `& "$HOME\.local\bin\t3.cmd"`. Add each checkout,
+then copy the one-time pairing URL into the phone app:
+
+```powershell
+t3 project add "$HOME\Documents\git\<repo>"
+t3 auth pairing create --base-url http://100.64.0.27:3776 --ttl 5m
+```
+
+For Hestia, enable Linked environments in T3 settings on both machines
+and link the same address with a fresh pairing code. New installs enable
+the setting on ares. Existing T3 settings are preserved.
+
+Update the CLI with `t3 update`. When no threads are running, restart
+`t3-ares` with `Stop-ScheduledTask t3-ares` and `Start-ScheduledTask t3-ares`
+from an elevated PowerShell. Avoid `t3 service install`, which would add
+a second task that requires an interactive login.
