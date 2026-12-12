@@ -100,7 +100,16 @@ properties:
         TestScript: |
           $t = Get-ScheduledTask t3-ares -ErrorAction SilentlyContinue
           $launcher = Get-Content "$env:USERPROFILE\.local\bin\t3.cmd" -Raw
+          # T3 reads policy only at startup. Reapply after a policy edit
+          # without running the user's CLI from this elevated resource.
+          $runtime = "$env:USERPROFILE\.t3\userdata\server-runtime.json"
+          if (!(Test-Path -LiteralPath $runtime)) { return $false }
+          $server = Get-Content -LiteralPath $runtime -Raw | ConvertFrom-Json
+          $policy = 'C:\Program Files\T3Code\policy.json'
+          if (!(Test-Path -LiteralPath $policy)) { return $false }
           [bool]($t -and $t.State -eq 'Running' -and $t.Actions.Count -eq 1 -and
+            $server.managedPolicy.source -eq $policy -and
+            ([DateTimeOffset]$server.startedAt).UtcDateTime -ge (Get-Item -LiteralPath $policy).LastWriteTimeUtc -and
             $launcher -match '(?m)^"([^"]+\\t3\.exe)" %\*\s*$' -and $t.Actions[0].Execute -eq $Matches[1] -and
             $t.Actions[0].WorkingDirectory -eq $env:USERPROFILE -and $t.Actions[0].Arguments -eq 'serve --host 127.0.0.1 --port 3776' -and
             $t.Triggers.Count -eq 1 -and $t.Triggers[0].CimClass.CimClassName -eq 'MSFT_TaskBootTrigger' -and $t.Triggers[0].Enabled -and

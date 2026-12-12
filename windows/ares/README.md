@@ -129,8 +129,9 @@ populate the sidebar.
 Both Windows binaries are upstream builds without the Nix patches. The
 machine policy in `C:\Program Files\T3Code\policy.json` disables T3 product
 analytics and relay tracing. Provider settings are separate. After a policy
-change, restart Desktop and the server when idle and verify the running
-server with `t3 policy show`.
+change, close Desktop and run `windows/ares/configure.sh apply t3` when idle.
+This restarts the server if it predates the policy file or didn't load it. Verify it with
+`t3 policy show`, then reopen Desktop.
 
 In a Windows terminal, install and sign in to Codex or Claude if needed.
 If `t3` isn't on PATH, use `& "$HOME\.local\bin\t3.cmd"`. Add each checkout,
