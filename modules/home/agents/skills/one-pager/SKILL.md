@@ -11,7 +11,7 @@ Use the current thread by default. If another skill calls you, include every ite
 
 Pick the smallest view that answers the reader's question.
 
-- **PR** — Put the verdict and PR link first. Show before → after evidence with relevant screenshots or recordings. Keep risk, checks and review status visible, including anything skipped or stale.
+- **PR** — Use the [PR format](PR.md). Put the verdict beside the linked title. Show checks, risk and open decisions below the visual. Keep skipped or stale reviews visible.
 - **Decision** — Compare the current approach and options against the same criteria. Lead with your pick and the trade-off that matters.
 - **System** — Trace one concrete request or piece of data through the components. Label arrows with what crosses each boundary.
 - **Progress** — Show what shipped, what's running and what's blocked. End with any decision the reader needs to make.
