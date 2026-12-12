@@ -6,6 +6,7 @@ Renovate and the flake-lock workflows open the PRs. Renovate runs on Mondays, ex
 
 - Workstations and openwrt flake locks.
 - The weekly infra flake lock, unless its olympus closure brings a new k3s or kernel minor, or a PostgreSQL or systemd major (`deploy.yml` enables auto-merge). Hestia still needs a manual deploy, and a kernel bump a reboot.
+- Saha pin bumps from `hirsi.yml`, which first moves Saha to Hirsi's latest main once Saha's module VM test passes; same rule. Hestia's nightly prebuild builds them, and hestia-switch stays manual.
 - The weekly GitHub Actions group (minor/patch/digest; majors get their own grouped PR for review), but only when it doesn't touch `deploy.yml` or `k8s-rollout.yml`. A shared action like `actions/checkout` pulls those in, so expect to review it most weeks.
 - `k8s/**` minor/patch chart and image updates (not 0.x), three days after release, except the monitoring stack (alloy, kube-prometheus-stack, loki, tempo) and `k8s/infrastructure/` (Traefik, cert-manager). A release without a publish date (images outside Docker Hub) never gets a PR; force it from the Dependency Dashboard.
 - Bot Terraform PRs whose plan shows no changes (`deploy.yml` enables auto-merge).
