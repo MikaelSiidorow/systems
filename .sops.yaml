@@ -14,6 +14,15 @@ creation_rules:
       - age:
           - *mikael_pq
           - *ci
+  # Gatus's push token for Hestia's heartbeats: Flux gives it to Gatus, and
+  # Hestia's sops-nix reads the same file.
+  - path_regex: ^k8s/gatus/gatus-hestia-token\.sops\.yaml$
+    encrypted_regex: ^(data|stringData)$
+    key_groups:
+      - age:
+          - *mikael_pq
+          - *olympus
+          - *hestia
   - path_regex: ^k8s/.*\.sops\.yaml$
     encrypted_regex: ^(data|stringData)$
     key_groups:

@@ -61,6 +61,11 @@ spec:
                 secretKeyRef:
                   name: gatus-backup-token
                   key: token
+            - name: GATUS_HESTIA_TOKEN
+              valueFrom:
+                secretKeyRef:
+                  name: gatus-hestia-token
+                  key: token
       volumes:
         - name: config
           configMap:
