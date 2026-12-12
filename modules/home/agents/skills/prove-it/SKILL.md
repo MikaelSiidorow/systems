@@ -24,10 +24,12 @@ Skip independent review for trivial edits with passing checks unless requested. 
 | Reviewer | When | Question |
 | --- | --- | --- |
 | GPT-6.3 Astra (high) | Behaviour, infrastructure and other substantive code changes | Which real caller breaks, or which claim does the evidence miss? |
-| Claude Fable 5.2 | Alongside Astra for security, auth, secrets or irreversible data changes, or on request | Which trust boundary or data guarantee can fail? |
-| Gemini 4 Neon | Substantial writing or an explicit clarity pass | What could a reader misunderstand or act on incorrectly? |
+| Claude Fable 5.2 (high) | Alongside Astra for security, auth, secrets or irreversible data changes, or on request | Which trust boundary or data guarantee can fail? |
+| Gemini 4 Neon (high) | Substantial writing or an explicit clarity pass | What could a reader misunderstand or act on incorrectly? |
 
-Honour the user's model choices and skips. In T3, use `orchestrator_capabilities` to resolve the models and options. Start a fresh `delegate_task` per reviewer (role `review`, fresh request ID). Elsewhere use a read-only reviewer on the selected model. Report unavailable or failed reviews as gaps.
+Honour the user's model choices and skips. In T3, resolve models with `orchestrator_capabilities`. Set `high` in `target.options` using Codex's `reasoningEffort`, Claude's `effort` or Antigravity's `thought_level`. Start a fresh `delegate_task` per reviewer (role `review`, fresh request ID). Elsewhere use a read-only reviewer on the selected model.
+
+If Fable is out of quota, skip Claude and continue with the other reviewers, even for a council. Only a security review (including auth or secrets) may use Opus 5.5 as a fallback, limited to the security questions. Report skips and fallbacks. Count unavailable or failed reviews as gaps.
 
 Give each reviewer a self-contained, read-only brief with the checkout path, base, candidate, uncommitted paths, intent, exclusions, evidence, gaps and their question. Tell them to report only, without edits, posts or further delegation. Keep the diff unchanged while they read it.
 
