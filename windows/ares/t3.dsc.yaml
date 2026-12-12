@@ -29,7 +29,8 @@ properties:
             Remove-Item -LiteralPath $installer -ErrorAction SilentlyContinue
           }
     # 't3 service install' on Windows requires an interactive login. Use
-    # the user's limited token at boot so Wake-on-LAN is enough.
+    # the user's limited token at boot so Wake-on-LAN is enough. Run the
+    # launcher target directly: stopping cmd.exe leaves t3.exe running.
     - resource: PSDscResources/Script
       id: t3Task
       dependsOn:
@@ -42,9 +43,10 @@ properties:
           @{ Result = [string](Get-ScheduledTask t3-ares -ErrorAction SilentlyContinue | Select-Object -ExpandProperty State) }
         TestScript: |
           $t = Get-ScheduledTask t3-ares -ErrorAction SilentlyContinue
+          $launcher = Get-Content "$env:USERPROFILE\.local\bin\t3.cmd" -Raw
           [bool]($t -and $t.State -eq 'Running' -and $t.Actions.Count -eq 1 -and
-            $t.Actions[0].Execute -eq 'cmd.exe' -and $t.Actions[0].WorkingDirectory -eq $env:USERPROFILE -and
-            $t.Actions[0].Arguments -eq '/d /c .local\bin\t3.cmd serve --host 127.0.0.1 --port 3776' -and
+            $launcher -match '(?m)^"([^"]+\\t3\.exe)" %\*\s*$' -and $t.Actions[0].Execute -eq $Matches[1] -and
+            $t.Actions[0].WorkingDirectory -eq $env:USERPROFILE -and $t.Actions[0].Arguments -eq 'serve --host 127.0.0.1 --port 3776' -and
             $t.Triggers.Count -eq 1 -and $t.Triggers[0].CimClass.CimClassName -eq 'MSFT_TaskBootTrigger' -and $t.Triggers[0].Enabled -and
             $t.Principal.UserId -eq $env:USERNAME -and $t.Principal.LogonType -eq 'S4U' -and $t.Principal.RunLevel -eq 'Limited' -and
             $t.Settings.ExecutionTimeLimit -eq 'PT0S' -and $t.Settings.RestartCount -eq 3 -and $t.Settings.RestartInterval -eq 'PT1M' -and
@@ -56,7 +58,9 @@ properties:
             New-Item -ItemType Directory -Force $dir | Out-Null
             [IO.File]::WriteAllText("$dir\settings.json", '{"linkedEnvironmentsEnabled":true}')
           }
-          $a = New-ScheduledTaskAction -Execute cmd.exe -WorkingDirectory $env:USERPROFILE -Argument '/d /c .local\bin\t3.cmd serve --host 127.0.0.1 --port 3776'
+          $launcher = Get-Content "$env:USERPROFILE\.local\bin\t3.cmd" -Raw
+          if ($launcher -notmatch '(?m)^"([^"]+\\t3\.exe)" %\*\s*$') { throw 'Unexpected T3 launcher' }
+          $a = New-ScheduledTaskAction -Execute $Matches[1] -WorkingDirectory $env:USERPROFILE -Argument 'serve --host 127.0.0.1 --port 3776'
           $t = New-ScheduledTaskTrigger -AtStartup
           $p = New-ScheduledTaskPrincipal -UserId $env:USERNAME -LogonType S4U -RunLevel Limited
           $s = New-ScheduledTaskSettingsSet -ExecutionTimeLimit 0 -RestartCount 3 -RestartInterval (New-TimeSpan -Minutes 1) -AllowStartIfOnBatteries -DontStopIfGoingOnBatteries

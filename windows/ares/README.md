@@ -125,7 +125,7 @@ For Hestia, enable Linked environments in T3 settings on both machines
 and link the same address with a fresh pairing code. New installs enable
 the setting on ares. Existing T3 settings are preserved.
 
-Update the CLI with `t3 update`. When no threads are running, restart
-`t3-ares` with `Stop-ScheduledTask t3-ares` and `Start-ScheduledTask t3-ares`
-from an elevated PowerShell. Avoid `t3 service install`, which would add
-a second task that requires an interactive login.
+When no threads are running, update the CLI with `t3 update` and rerun
+`windows/ares/configure.sh apply t3` from Hestia to point the task at the
+new executable. Avoid `t3 service install`, which would add a second task
+that requires an interactive login.
