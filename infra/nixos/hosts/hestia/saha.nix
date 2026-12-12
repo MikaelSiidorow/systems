@@ -64,11 +64,12 @@
           storage       = otelcol.storage.file.queue.handler
 
           // Coalesce queued writes that contend for the same session locks.
-          // Flush at 1 MiB or after 4s. Split below Saha's 16 MiB body limit.
+          // Flush at 1 MiB or after 4s. Match Saha's 16 MiB body limit:
+          // a lower split limit would drop large indivisible records.
           batch {
             sizer         = "bytes"
             min_size      = 1048576
-            max_size      = 12582912
+            max_size      = 16777216
             flush_timeout = "4s"
           }
         }
