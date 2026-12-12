@@ -93,9 +93,20 @@ in
       hostName = "phobos";
       sshUser = "root";
       protocol = "ssh-ng";
-      systems = [ "x86_64-linux" ];
+      systems = [
+        "x86_64-linux"
+        "i686-linux"
+        "x86_64-v1-linux"
+        "x86_64-v2-linux"
+        "x86_64-v3-linux"
+      ];
       maxJobs = 1;
-      supportedFeatures = [ "big-parallel" ];
+      supportedFeatures = [
+        "benchmark"
+        "big-parallel"
+        "kvm"
+        "nixos-test"
+      ];
     }
   ];
   nix.settings = {
@@ -107,12 +118,38 @@ in
     # llm-agents packages (Codex is a heavy Rust build) are only cached here.
     extra-substituters = [ "https://cache.numtide.com" ];
     extra-trusted-public-keys = [ "niks3.numtide.com-1:DTx8wZduET09hRmMtKdQDxNNthLQETkc/yaX7M4qK0g=" ];
-    # Keep a local slot for when ares is off or phobos is busy.
+    # Default to one local slot until the first successful probe.
     max-jobs = 1;
     cores = 6;
     # Agent builds filled the disk; collect garbage mid-build below 10G free, up to 50G.
     min-free = 10 * 1024 * 1024 * 1024;
     max-free = 50 * 1024 * 1024 * 1024;
+  };
+  # Nix clients read max-jobs at startup. With zero local slots they wait
+  # for a busy phobos. Keep the optional include writable only by root.
+  nix.extraOptions = "!include /run/nix-phobos.conf";
+  systemd.services.nix-phobos = {
+    description = "Check whether Phobos can take Nix builds";
+    after = [ "network-online.target" ];
+    wants = [ "network-online.target" ];
+    path = [ pkgs.openssh ];
+    serviceConfig.Type = "oneshot";
+    script = ''
+      if timeout 12 ${config.nix.package}/bin/nix store info --store ssh-ng://root@phobos >/dev/null 2>&1; then
+        echo 'max-jobs = 0' > /run/nix-phobos.conf.tmp
+        mv /run/nix-phobos.conf.tmp /run/nix-phobos.conf
+      else
+        rm -f /run/nix-phobos.conf
+      fi
+    '';
+  };
+  systemd.timers.nix-phobos = {
+    wantedBy = [ "timers.target" ];
+    timerConfig = {
+      OnBootSec = "10s";
+      OnUnitInactiveSec = "1min";
+      AccuracySec = "5s";
+    };
   };
   # Builds (agents', hestia-switch's, the prebuild's) yield to the services:
   # a kernel module build at load 23 slowed Postgres, Home Assistant and the

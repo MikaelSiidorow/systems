@@ -101,14 +101,16 @@ grants before treating the setup as complete.
 
 ## Remote Nix builds
 
-Hestia can send one x86_64-linux build at a time to [Phobos](../phobos/README.md)
-through the same SSH jump and root key used for deployments. It keeps one
-local slot for when Phobos is busy or Ares is off. Phobos can fetch cached
-inputs itself. Hestia still stores the outputs.
+Hestia sends one build at a time to [Phobos](../phobos/README.md) through
+the deployment SSH jump and root key. New builds wait for a busy Phobos.
+Nix still builds derivations marked `preferLocalBuild` locally and copies
+remote outputs back to Hestia.
 
-Check connectivity with `nix store info --store ssh-ng://root@phobos`.
-Use `nix build -j0` for a build that must run remotely. It can fail if Phobos
-is offline.
+`nix-phobos.timer` checks the remote Nix store about once a minute. Check
+`nix config show max-jobs` for the current default. Zero means remote builds,
+one allows local fallback before the first successful check or after a failed
+check. If Phobos goes offline mid-build, rerun the command after the next
+check. To build locally immediately, use `nix build -j1 --builders ""`.
 
 ## OpenWrt deployment
 
