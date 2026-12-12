@@ -121,6 +121,11 @@ use, open **Environments → Add environment** in Desktop and pair with
 & "$HOME\.local\bin\t3.cmd" auth pairing create --base-url http://127.0.0.1:3776 --ttl 5m
 ```
 
+To see all three machines' threads under **Working**, also add Hestia
+(`https://hestia.vpn.miksu.app:3773`) and Phobos (`http://127.0.0.1:3774`)
+in Desktop. Generate a fresh code on each server. Agent links alone don't
+populate the sidebar.
+
 Both Windows binaries are upstream builds without the Nix patches. The
 machine policy in `C:\Program Files\T3Code\policy.json` disables T3 product
 analytics and relay tracing. Provider settings are separate. After a policy
