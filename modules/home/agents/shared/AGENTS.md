@@ -18,6 +18,8 @@ Defaults across projects. Project files, templates and repo skills extend these 
 
 **Leave no processes behind.** Anything that outlives its command runs through the tool's background option or under `timeout`, not detached with `&`, `nohup` or `setsid`; if you detach one on purpose, report its PID. Inside the sandbox `pkill` and `pgrep` see only their own command's processes, if any, so stop leftovers and confirm they are gone outside it.
 
+**Keep heavy jobs off Hestia.** Hestia also serves T3, Home Assistant and the databases. Run simulations, parallel test workers, headless browsers, game exports and large builds on Phobos (the `phobos WSL` linked environment) or in CI. If Phobos is unavailable, run one worker at a time.
+
 **Be brief.** Lead with the answer or action; report results, not the tool calls behind them. Keep warnings that change the advice. Code, errors, commits: normal English. When I ask for your opinion, lead with your pick and why; if alternatives are genuinely close, compare them briefly. PR descriptions, review replies and tickets: lead with the why, skip the change inventory.
 
 **Show media inline.** Embed screenshots and videos in the chat when possible.
