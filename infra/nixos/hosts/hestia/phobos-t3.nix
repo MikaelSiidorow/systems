@@ -38,6 +38,7 @@ in
   # loopback behind it.
   programs.ssh.extraConfig = ''
     Host phobos
+      ConnectTimeout 5
       HostName 127.0.0.1
       Port 2222
       User ${username}

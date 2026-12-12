@@ -99,6 +99,22 @@ Keep Quad9 DoH as the global resolver; only `home.arpa` should use the split
 DNS route. Restrict access to the advertised subnet with Headscale policy
 grants before treating the setup as complete.
 
+## Remote Nix builds
+
+Hestia sends one build at a time to [Phobos](../phobos/README.md) through
+the deployment SSH jump and root key. New builds wait for a busy Phobos,
+even for derivations marked `preferLocalBuild`. Nix copies the results
+back to Hestia. [ADR 0004](../../../../docs/adr/0004-phobos-builder.md)
+explains why this gives Phobos root control over Hestia's system packages.
+
+`nix-phobos.timer` checks the remote Nix store about once a minute. Check
+`nix config show max-jobs` for the current default. Zero means remote builds,
+one allows local fallback before the first successful check or after a failed
+check. If Phobos goes offline mid-build, rerun the command after the next
+check. To build locally immediately, use `nix build -j1 --builders ""`.
+Rebuild checks and repairs need a local slot. Use `nix build --rebuild -j1`
+or add `-j1` to the repair command while Phobos is online.
+
 ## OpenWrt deployment
 
 The Cerberus and Hermes OpenWrt configurations live in this repository. Router
