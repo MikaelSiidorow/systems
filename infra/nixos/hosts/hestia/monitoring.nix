@@ -16,9 +16,8 @@ in
   # their raw OTLP is also archived in /var/lib/alloy/archive.
   services.alloy.enable = true;
 
-  # Also send agent telemetry to Saha's dev ingest (saha.nix). Turn it off
-  # when Saha will be down for more than a few hours: once its queue is full,
-  # Alloy logs a dropped batch every second.
+  # Turn off Saha's exporter during a long outage. Once its queue fills,
+  # Alloy drops new batches and logs an error for each one.
   services.saha-export.enable = true;
 
   # otelcol.storage.file and otelcol.exporter.file are public preview.

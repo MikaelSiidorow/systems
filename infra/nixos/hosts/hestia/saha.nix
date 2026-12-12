@@ -26,7 +26,7 @@
     ];
 
     environment.etc."alloy/config.alloy".text = ''
-      // Short batches keep Saha's view live.
+      // Keep flushing to disk every second, even while the ingest is down.
       otelcol.processor.batch "saha" {
         timeout = "1s"
 
@@ -57,9 +57,21 @@
         }
 
         sending_queue {
-          sizer      = "bytes"
-          queue_size = 536870912
-          storage    = otelcol.storage.file.queue.handler
+          sizer         = "bytes"
+          queue_size    = 536870912
+          // A retry can occupy one worker while the other keeps sending.
+          num_consumers = 2
+          storage       = otelcol.storage.file.queue.handler
+
+          // Coalesce queued writes that contend for the same session locks.
+          // Flush at 1 MiB or after 4s. Match Saha's 16 MiB body limit:
+          // a lower split limit would drop large indivisible records.
+          batch {
+            sizer         = "bytes"
+            min_size      = 1048576
+            max_size      = 16777216
+            flush_timeout = "4s"
+          }
         }
 
         retry_on_failure {
