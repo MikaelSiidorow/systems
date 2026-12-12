@@ -29,7 +29,7 @@ End the turn only at the draft hold's hand-off; anywhere else, ending the turn w
 
 ## Proof
 
-Use evidence observed in this session. For a bug, reproduce the failure and watch the same case pass after the fix. Run the checks CI runs. Add a focused regression test when the behaviour has none. Exercise UI and runtime changes in the app. Capture the [PR visual](../one-pager/PR.md) during verification.
+Use evidence observed in this session. For a bug, reproduce the failure and watch the same case pass after the fix. Run the checks CI runs. Add a focused regression test when the behaviour has none. Exercise UI and runtime changes in the app. During verification, capture the visual described in the `one-pager` skill's `PR.md`.
 
 ## Gate
 
@@ -43,7 +43,7 @@ Use the harness's question tool (`AskUserQuestion`, `request_user_input`) with t
 
 ## Report
 
-Call `unwatch_pull_request` first. Use [one-pager](../one-pager/SKILL.md) for a single PR handoff. Keep the following details compact and fold long review histories behind a summary.
+Call `unwatch_pull_request` first. Use `one-pager` for a single PR handoff. Keep the following details compact and fold long review histories behind a summary.
 
 - title, link, final HEAD, and the verdict: **ready for your read**, **ready**, **waiting on approval** or **blocked** and why;
 - size (`+/-` lines, files) and the PR's Risk line;

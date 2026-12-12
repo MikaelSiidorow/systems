@@ -9,7 +9,7 @@ Check whether the branch already has a PR; if so, update it instead. The base is
 
 Follow the repo's title convention and required PR format (skill, template, docs, then recent merged PRs). Tick only what you verified. Link the ticket if named.
 
-Use [one-pager's PR format](../one-pager/PR.md) for the title, opening sentence and visual. Reuse proof from the caller or capture it now. Keep the rest to proof, risk and required fields. Put useful detail behind one `<details>` block.
+Read `PR.md` in the `one-pager` skill for the title, opening sentence and visual. Reuse proof from the caller or capture it now. Keep the rest to proof, risk and required fields. Put useful detail behind one `<details>` block.
 
 **Proof.** Give the shortest observed result the visual leaves out, such as a failing check that now passes. Put it in the template's verification section or under `## Proof`. List gaps as `- [ ]` items with an owner.
 
