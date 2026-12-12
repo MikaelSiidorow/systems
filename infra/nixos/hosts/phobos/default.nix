@@ -32,6 +32,7 @@ in
 {
   # NixOS inside WSL2 on ares, the Windows gaming PC. See README.md.
   imports = [
+    ../ares-t3.nix
     inputs.home-manager.nixosModules.home-manager
     inputs.katalyst.nixosModules.katalystd
   ];

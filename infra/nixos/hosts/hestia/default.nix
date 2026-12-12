@@ -33,6 +33,7 @@ let
 in
 {
   imports = [
+    ../ares-t3.nix
     ./ares-port.nix
     ./backups.nix
     ./cli-proxy-api.nix
