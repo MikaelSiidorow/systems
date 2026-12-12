@@ -4,27 +4,83 @@
 properties:
   configurationVersion: 0.2.0
   resources:
+    # T3 reads this machine-wide policy at startup in both Desktop and the
+    # standalone server. WinGet installs upstream binaries without our Nix patches.
+    - resource: PSDscResources/Script
+      id: t3Privacy
+      directives:
+        description: Disable T3 product analytics and relay tracing
+        securityContext: elevated
+      settings:
+        GetScript: |
+          @{ Result = [string](Test-Path 'C:\Program Files\T3Code\policy.json') }
+        TestScript: |
+          $file = 'C:\Program Files\T3Code\policy.json'
+          if (!(Test-Path -LiteralPath $file)) { return $false }
+          $policy = Get-Content -LiteralPath $file -Raw | ConvertFrom-Json -ErrorAction Stop
+          $policy.limits.telemetry -eq $false
+        SetScript: |
+          $dir = 'C:\Program Files\T3Code'
+          New-Item -ItemType Directory -Force $dir -ErrorAction Stop | Out-Null
+          $file = "$dir\policy.json"
+          if (Test-Path -LiteralPath $file) { throw 'Set limits.telemetry to false in the existing T3 policy' }
+          [IO.File]::WriteAllText($file, '{"schemaVersion":1,"organization":"Ares","limits":{"telemetry":false}}')
+    # The boot task owns ~/.t3. Desktop tries to start a second server by
+    # default, then exits on the ownership lock. Only manage this JSON key.
+    - resource: PSDscResources/Script
+      id: t3DesktopClient
+      settings:
+        GetScript: |
+          $file = "$env:USERPROFILE\.t3\userdata\desktop-settings.json"
+          @{ Result = [string](Test-Path -LiteralPath $file) }
+        TestScript: |
+          $file = "$env:USERPROFILE\.t3\userdata\desktop-settings.json"
+          if (!(Test-Path -LiteralPath $file)) { return $false }
+          $settings = Get-Content -LiteralPath $file -Raw | ConvertFrom-Json -AsHashtable -ErrorAction Stop
+          $settings['localEnvironmentEnabled'] -eq $false
+        SetScript: |
+          $ErrorActionPreference = 'Stop'
+          $dir = "$env:USERPROFILE\.t3\userdata"
+          New-Item -ItemType Directory -Force $dir | Out-Null
+          $file = "$dir\desktop-settings.json"
+          $settings = if (Test-Path -LiteralPath $file) {
+            Get-Content -LiteralPath $file -Raw | ConvertFrom-Json -AsHashtable
+          } else { @{} }
+          $settings['localEnvironmentEnabled'] = $false
+          [IO.File]::WriteAllText($file, ($settings | ConvertTo-Json -Depth 100))
+    - resource: Microsoft.WinGet.DSC/WinGetPackage
+      id: T3Tools.T3Code
+      dependsOn:
+        - t3Privacy
+        - t3DesktopClient
+      settings:
+        id: T3Tools.T3Code
+        source: winget
     # The winget T3 package is the desktop app. The standalone CLI bundles
     # its runtime and maintains the same launcher across 't3 update'.
     - resource: PSDscResources/Script
       id: t3Cli
+      dependsOn:
+        - t3Privacy
       settings:
         GetScript: |
           @{ Result = [string](Test-Path "$env:USERPROFILE\.local\bin\t3.cmd") }
         TestScript: |
           $cli = "$env:USERPROFILE\.local\bin\t3.cmd"
           if (!(Test-Path $cli)) { return $false }
-          & $cli --version | Out-Null
-          $LASTEXITCODE -eq 0
+          $version = & $cli --version
+          $LASTEXITCODE -eq 0 -and $version -match '^t3 v(\d+\.\d+\.\d+)' -and [version]$Matches[1] -ge [version]'0.1.16'
         SetScript: |
           $ErrorActionPreference = 'Stop'
           $installer = Join-Path $env:TEMP ("t3-" + [guid]::NewGuid() + ".ps1")
           try {
-            Invoke-WebRequest -UseBasicParsing https://raw.githubusercontent.com/pingdotgg/t3code/v0.1.15/scripts/install.ps1 -OutFile $installer
+            Invoke-WebRequest -UseBasicParsing https://raw.githubusercontent.com/pingdotgg/t3code/v0.1.16/scripts/install.ps1 -OutFile $installer
             if ((Get-FileHash $installer).Hash -ne 'd24dd0357bd107d3643aeeb1e80eaebf2cb8d84928a5bbed3682a9a6b491f92c') { throw 'T3 installer checksum mismatch' }
-            $env:T3CODE_VERSION = '0.1.15'
-            powershell.exe -NoProfile -NonInteractive -ExecutionPolicy Bypass -File $installer
-            if ($LASTEXITCODE -ne 0) { throw 'T3 installation failed' }
+            $env:T3CODE_VERSION = '0.1.16'
+            # The installer writes progress and success to stderr. DSC
+            # treats unredirected stderr as a failed resource.
+            $output = powershell.exe -NoProfile -NonInteractive -ExecutionPolicy Bypass -File $installer 2>&1
+            if ($LASTEXITCODE -ne 0) { throw "T3 installation failed: $output" }
           } finally {
             Remove-Item -LiteralPath $installer -ErrorAction SilentlyContinue
           }
@@ -44,7 +100,16 @@ properties:
         TestScript: |
           $t = Get-ScheduledTask t3-ares -ErrorAction SilentlyContinue
           $launcher = Get-Content "$env:USERPROFILE\.local\bin\t3.cmd" -Raw
+          # T3 reads policy only at startup. Reapply after a policy edit
+          # without running the user's CLI from this elevated resource.
+          $runtime = "$env:USERPROFILE\.t3\userdata\server-runtime.json"
+          if (!(Test-Path -LiteralPath $runtime)) { return $false }
+          $server = Get-Content -LiteralPath $runtime -Raw | ConvertFrom-Json
+          $policy = 'C:\Program Files\T3Code\policy.json'
+          if (!(Test-Path -LiteralPath $policy)) { return $false }
           [bool]($t -and $t.State -eq 'Running' -and $t.Actions.Count -eq 1 -and
+            $server.managedPolicy.source -eq $policy -and
+            ([DateTimeOffset]$server.startedAt).UtcDateTime -ge (Get-Item -LiteralPath $policy).LastWriteTimeUtc -and
             $launcher -match '(?m)^"([^"]+\\t3\.exe)" %\*\s*$' -and $t.Actions[0].Execute -eq $Matches[1] -and
             $t.Actions[0].WorkingDirectory -eq $env:USERPROFILE -and $t.Actions[0].Arguments -eq 'serve --host 127.0.0.1 --port 3776' -and
             $t.Triggers.Count -eq 1 -and $t.Triggers[0].CimClass.CimClassName -eq 'MSFT_TaskBootTrigger' -and $t.Triggers[0].Enabled -and
