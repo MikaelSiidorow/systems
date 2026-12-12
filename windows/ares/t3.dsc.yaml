@@ -1,0 +1,87 @@
+# yaml-language-server: $schema=https://aka.ms/configuration-dsc-schema/0.2
+#
+# Native Windows T3, independent of the WSL server on 3774.
+properties:
+  configurationVersion: 0.2.0
+  resources:
+    # The winget T3 package is the desktop app. The standalone CLI bundles
+    # its runtime and maintains the same launcher across 't3 update'.
+    - resource: PSDscResources/Script
+      id: t3Cli
+      settings:
+        GetScript: |
+          @{ Result = [string](Test-Path "$env:USERPROFILE\.local\bin\t3.cmd") }
+        TestScript: |
+          $cli = "$env:USERPROFILE\.local\bin\t3.cmd"
+          if (!(Test-Path $cli)) { return $false }
+          & $cli --version | Out-Null
+          $LASTEXITCODE -eq 0
+        SetScript: |
+          $ErrorActionPreference = 'Stop'
+          $installer = Join-Path $env:TEMP ("t3-" + [guid]::NewGuid() + ".ps1")
+          try {
+            Invoke-WebRequest -UseBasicParsing https://raw.githubusercontent.com/pingdotgg/t3code/v0.1.15/scripts/install.ps1 -OutFile $installer
+            if ((Get-FileHash $installer).Hash -ne 'd24dd0357bd107d3643aeeb1e80eaebf2cb8d84928a5bbed3682a9a6b491f92c') { throw 'T3 installer checksum mismatch' }
+            $env:T3CODE_VERSION = '0.1.15'
+            powershell.exe -NoProfile -NonInteractive -ExecutionPolicy Bypass -File $installer
+            if ($LASTEXITCODE -ne 0) { throw 'T3 installation failed' }
+          } finally {
+            Remove-Item -LiteralPath $installer -ErrorAction SilentlyContinue
+          }
+    # 't3 service install' on Windows requires an interactive login. Use
+    # the user's limited token at boot so Wake-on-LAN is enough. Run the
+    # launcher target directly: stopping cmd.exe leaves t3.exe running.
+    - resource: PSDscResources/Script
+      id: t3Task
+      dependsOn:
+        - t3Cli
+      directives:
+        description: Run native T3 at boot as the Windows user
+        securityContext: elevated
+      settings:
+        GetScript: |
+          @{ Result = [string](Get-ScheduledTask t3-ares -ErrorAction SilentlyContinue | Select-Object -ExpandProperty State) }
+        TestScript: |
+          $t = Get-ScheduledTask t3-ares -ErrorAction SilentlyContinue
+          $launcher = Get-Content "$env:USERPROFILE\.local\bin\t3.cmd" -Raw
+          [bool]($t -and $t.State -eq 'Running' -and $t.Actions.Count -eq 1 -and
+            $launcher -match '(?m)^"([^"]+\\t3\.exe)" %\*\s*$' -and $t.Actions[0].Execute -eq $Matches[1] -and
+            $t.Actions[0].WorkingDirectory -eq $env:USERPROFILE -and $t.Actions[0].Arguments -eq 'serve --host 127.0.0.1 --port 3776' -and
+            $t.Triggers.Count -eq 1 -and $t.Triggers[0].CimClass.CimClassName -eq 'MSFT_TaskBootTrigger' -and $t.Triggers[0].Enabled -and
+            $t.Principal.UserId -eq $env:USERNAME -and $t.Principal.LogonType -eq 'S4U' -and $t.Principal.RunLevel -eq 'Limited' -and
+            $t.Settings.ExecutionTimeLimit -eq 'PT0S' -and $t.Settings.RestartCount -eq 3 -and $t.Settings.RestartInterval -eq 'PT1M' -and
+            -not $t.Settings.DisallowStartIfOnBatteries -and -not $t.Settings.StopIfGoingOnBatteries)
+        SetScript: |
+          $ErrorActionPreference = 'Stop'
+          $dir = "$env:USERPROFILE\.t3\userdata"
+          if (!(Test-Path "$dir\settings.json")) {
+            New-Item -ItemType Directory -Force $dir | Out-Null
+            [IO.File]::WriteAllText("$dir\settings.json", '{"linkedEnvironmentsEnabled":true}')
+          }
+          $launcher = Get-Content "$env:USERPROFILE\.local\bin\t3.cmd" -Raw
+          if ($launcher -notmatch '(?m)^"([^"]+\\t3\.exe)" %\*\s*$') { throw 'Unexpected T3 launcher' }
+          $a = New-ScheduledTaskAction -Execute $Matches[1] -WorkingDirectory $env:USERPROFILE -Argument 'serve --host 127.0.0.1 --port 3776'
+          $t = New-ScheduledTaskTrigger -AtStartup
+          $p = New-ScheduledTaskPrincipal -UserId $env:USERNAME -LogonType S4U -RunLevel Limited
+          $s = New-ScheduledTaskSettingsSet -ExecutionTimeLimit 0 -RestartCount 3 -RestartInterval (New-TimeSpan -Minutes 1) -AllowStartIfOnBatteries -DontStopIfGoingOnBatteries
+          $old = Get-ScheduledTask t3-ares -ErrorAction SilentlyContinue
+          if ($old -and $old.State -eq 'Running') { Stop-ScheduledTask t3-ares }
+          Register-ScheduledTask -TaskName t3-ares -Action $a -Trigger $t -Principal $p -Settings $s -Force | Out-Null
+          Start-ScheduledTask t3-ares
+    # Tailscale manages individual TCP forwards through its CLI.
+    - resource: PSDscResources/Script
+      id: t3Serve
+      dependsOn:
+        - t3Task
+      directives:
+        description: Forward the Windows T3 listener over the tailnet
+        securityContext: elevated
+      settings:
+        GetScript: |
+          @{ Result = (tailscale.exe serve status --json | Out-String) }
+        TestScript: |
+          $config = tailscale.exe serve status --json | ConvertFrom-Json -AsHashtable
+          [bool]($config['TCP'] -and $config['TCP']['3776'] -and $config['TCP']['3776']['TCPForward'] -eq '127.0.0.1:3776')
+        SetScript: |
+          tailscale.exe serve --bg --yes --tcp=3776 tcp://127.0.0.1:3776
+          if ($LASTEXITCODE -ne 0) { throw 'Tailscale Serve failed' }
