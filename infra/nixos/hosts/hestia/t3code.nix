@@ -68,11 +68,16 @@ in
   };
   networking.firewall.interfaces.tailscale0.allowedTCPPorts = [ 3773 ];
 
-  # Shared memory cap for T3 agent services (t3code + katalystd): agents run
+  # Shared caps for T3 agent services (t3code + katalystd): agents run
   # solvers and builds that took the 15G host to OOM and starved zigbee2mqtt.
+  # Parallel simulators also drove the load past 50 on 12 cores, so agents
+  # get at most 8 cores and yield CPU and disk to the host's services.
   systemd.slices.t3-agents.sliceConfig = {
     MemoryHigh = "9G";
     MemoryMax = "11G";
+    CPUQuota = "800%";
+    CPUWeight = 50;
+    IOWeight = 50;
   };
 
   systemd.services.t3code = {
