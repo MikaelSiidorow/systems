@@ -1,6 +1,6 @@
 ---
 name: confidence
-description: Assess existing evidence when asked "how confident are we?", "what's verified?" or for a change verdict.
+description: Assess existing evidence for "how confident are we?", "what's verified?" or a change verdict.
 ---
 
 # Confidence
@@ -18,10 +18,10 @@ For each behaviour the user relies on and each material risk, cite the strongest
 
 Name the observation, command or source. A mocked test can verify the caller while the integration remains unverified. Reuse earlier results only where the relevant code, inputs and environment still match. A reviewer's agreement adds no evidence by itself.
 
-Lead with the verdict and the claim or revision it covers.
+Choose the first matching verdict for the claim or revision.
 
 - **Not yet** if a real bug, failing required check or material gap remains. Say what would clear it.
 - **Ship with caveats** if the remaining uncertainty is bounded and safe to accept. Name who or what can check it.
 - **Ship** when the evidence covers the intended behaviour and material risks.
 
-Keep the evidence and gaps together in the caller's report. The verdict grants no permission to publish or merge.
+On its own, lead with the verdict and what it covers. When called by another skill, return the verdict, evidence and gaps for its report. The verdict grants no permission to publish or merge.

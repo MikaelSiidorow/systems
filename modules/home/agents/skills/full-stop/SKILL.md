@@ -20,15 +20,13 @@ Never merge, enable auto-merge, enter a merge queue or push to the default branc
 2. **Verify** with `prove-it` against the PR target. Commit the scoped changes and fixes. Carry the proof, review count and verdict forward.
 3. **Draft PR**. Use `file-pr` to open or update the PR with that proof. Handle existing comments with `address-review`.
 4. **Draft hold**, only when the user asked to keep it a draft. Run `babysit-pr` until draft checks pass. Report **ready for your read** with ready-only checks deferred, or **blocked** if the verdict is **Not yet**. End the turn. Continue on approval. If the diff changes, repeat the hold.
-5. **Ready**. `rebase` if behind, refresh affected proof and the verdict, honour any draft hold, then mark ready and request the reviewers the repo names.
+5. **Ready**. `rebase` if behind, refresh affected proof and the verdict, and honour any draft hold. Mark ready only on **Ship** or **Ship with caveats**, then request the reviewers the repo names.
 6. **Bots and CI**. Run `babysit-pr` until green.
 7. **Gate, then hand off** (see Gate and Report).
 
-End the turn only at the draft hold's hand-off; anywhere else, ending the turn while something is pending stops the work. In T3, `babysit-pr`'s watch wakes you.
+In T3, end the turn when `babysit-pr` arms the watch. Resume on its next event.
 
 ## Gate
-
-**Not yet** blocks opening a PR unless the user explicitly requested a draft. It always blocks marking ready and merging. Resolve the gap or report the blocker.
 
 On the latest HEAD, require **Ship** or **Ship with caveats**, current PR proof and media, green required checks, completed bot reviews with every finding fixed or dismissed with a reason, no human requesting changes and an up-to-date, mergeable branch.
 
