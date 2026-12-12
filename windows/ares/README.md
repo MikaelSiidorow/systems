@@ -29,8 +29,8 @@ Its setup is declared for `winget configure`, one file per area:
   power, and automatic Windows updates off (on purpose), with no drivers
   through Windows Update and Windows pinned to 25H2. The BIOS's Wake-on-LAN
   setting is outside its reach.
-- [`t3.dsc.yaml`](t3.dsc.yaml) runs [native Windows T3](#native-windows-t3)
-  at boot for projects that need the Windows toolchain.
+- [`t3.dsc.yaml`](t3.dsc.yaml) installs T3 Code Desktop and starts the
+  [native Windows server](#native-windows-t3) at boot.
 
 Windows security fixes go in only when asked, from Hestia:
 `./update.sh` lists the pending security and critical updates and changes
@@ -112,6 +112,21 @@ without elevation or a desktop login. Tailscale Serve forwards port 3776 to
 Windows loopback. Phobos keeps port 3774. The two servers have separate
 projects, sessions and provider logins.
 
+Desktop uses the boot task's server. Keep Local environment off so Desktop
+doesn't start a second server against the same `~\.t3` directory. On first
+use, open **Environments → Add environment** in Desktop and pair with
+`http://127.0.0.1:3776` using a fresh code from PowerShell:
+
+```powershell
+& "$HOME\.local\bin\t3.cmd" auth pairing create --base-url http://127.0.0.1:3776 --ttl 5m
+```
+
+Both Windows binaries are upstream builds without the Nix patches. The
+machine policy in `C:\Program Files\T3Code\policy.json` disables T3 product
+analytics and relay tracing. Provider settings are separate. After a policy
+change, restart Desktop and the server when idle and verify the running
+server with `t3 policy show`.
+
 In a Windows terminal, install and sign in to Codex or Claude if needed.
 If `t3` isn't on PATH, use `& "$HOME\.local\bin\t3.cmd"`. Add each checkout,
 then copy the one-time pairing URL into the phone app:
@@ -125,6 +140,9 @@ For Hestia, enable Linked environments in T3 settings on both machines
 and link the same address with a fresh pairing code. New installs enable
 the setting on ares. Existing T3 settings are preserved.
 
+WinGet manages Desktop (`T3Tools.T3Code`). Update it with
+`winget upgrade -e --id T3Tools.T3Code`. The CLI installs separately.
+DSC installs 0.1.16 and keeps newer versions.
 When no threads are running, update the CLI with `t3 update` and rerun
 `windows/ares/configure.sh apply t3` from Hestia to point the task at the
 new executable. Avoid `t3 service install`, which would add a second task
