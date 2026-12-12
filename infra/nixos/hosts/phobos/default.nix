@@ -60,10 +60,8 @@ in
     ];
   };
 
-  # Agents run as the user, so it gets no way to root: no passwordless sudo
-  # (it has no password) and no Nix trust. Otherwise an agent could mount the
-  # Windows drives that wsl.conf leaves unmounted. Hestia deploys as root;
-  # Windows can still reach root with `wsl -d phobos -u root`.
+  # No local passwordless sudo or Nix trust. Agents can still reach root
+  # through Hestia's deploy key via the recovery shell below.
   security.sudo.wheelNeedsPassword = true;
 
   # Windows's own OpenSSH has port 22 on ares. Hestia reaches this one through
@@ -84,6 +82,21 @@ in
     linger = true;
   };
   users.users.root.openssh.authorizedKeys.keys = [ hestiaKey ];
+
+  # Reach Hestia over the tailnet even when its T3 server is down.
+  programs.ssh.extraConfig = ''
+    Host hestia
+      HostName hestia.vpn.miksu.app
+      User ${username}
+      IdentityFile ~/.ssh/id_ed25519_hestia
+      IdentitiesOnly yes
+      IdentityAgent none
+      StrictHostKeyChecking yes
+  '';
+  programs.ssh.knownHosts.hestia = {
+    hostNames = [ "hestia.vpn.miksu.app" ];
+    publicKey = "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIN5EnbyFToqAoGfMv3vLl0pCr41ZQ9+F9U0zhQecvq7t";
+  };
 
   # Dev stacks and heavy checks run here to keep load off Hestia. Rootless,
   # as on Hestia, since the docker group would be root without a password.
