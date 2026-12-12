@@ -43,11 +43,6 @@ let
               }
               .${pkgs.stdenv.hostPlatform.system};
           };
-          # 0.1.15 minifies the server bundle, which mangles the local names
-          # patches.nix anchors on. Keep it readable.
-          postPatch = (old.postPatch or "") + ''
-            substituteInPlace apps/server/vite.config.ts --replace-fail "minify: true," "minify: false,"
-          '';
           preBuild =
             builtins.replaceStrings
               [ "update-release-package-versions.ts ${old.version}" ]
