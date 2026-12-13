@@ -50,6 +50,17 @@ data:
             failure-threshold: 1
             success-threshold: 1
 
+      - name: Olympus state
+        group: Backups
+        token: ${GATUS_BACKUP_TOKEN}
+        heartbeat:
+          interval: 26h
+        alerts:
+          - type: telegram
+            enabled: true
+            failure-threshold: 1
+            success-threshold: 1
+
       - name: Saha ingest
         group: Hestia
         token: ${GATUS_HESTIA_TOKEN}

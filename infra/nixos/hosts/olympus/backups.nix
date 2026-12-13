@@ -2,6 +2,10 @@
 # (docs/adr/0003-backups-with-restic.md).
 { config, pkgs, ... }:
 let
+  sqlite = "${pkgs.sqlite}/bin/sqlite3";
+  pvcStorage = "/var/lib/rancher/k3s/storage";
+  # Consistent SQLite copies for the state backup, removed after each run.
+  stateCopies = "/var/cache/restic-state";
   rejectOffTailnet = "-d 100.64.0.3/32 -p tcp --dport 8000 ! -o tailscale0 -j REJECT --reject-with tcp-reset";
   reportToGatus = endpoint: ''
     if [ "$SERVICE_RESULT" = success ]; then
@@ -82,6 +86,50 @@ in
     };
   };
 
+  # Headscale's keys and database, Gatus's history and wger's uploads. Both
+  # SQLite databases are copied with `.backup` first, so each snapshot holds
+  # a consistent copy even while Headscale and Gatus keep writing.
+  services.restic.backups.hestia-state = {
+    repository = "rest:http://100.64.0.3:8000/olympus/";
+    passwordFile = config.sops.secrets.restic-password.path;
+    environmentFile = config.sops.templates."restic-rest-server.env".path;
+    initialize = true;
+    backupPrepareCommand = ''
+      #!${pkgs.runtimeShell}
+      set -euo pipefail
+      shopt -s nullglob
+      rm -rf ${stateCopies}
+      install -d -m 700 ${stateCopies}
+      ${sqlite} /var/lib/headscale/db.sqlite ".backup ${stateCopies}/headscale.sqlite"
+      gatus=(${pvcStorage}/pvc-*_gatus_gatus-data)
+      if [ "''${#gatus[@]}" -ne 1 ]; then
+        echo "Expected one gatus-data PVC directory, found ''${#gatus[@]}" >&2
+        exit 1
+      fi
+      ${sqlite} "''${gatus[0]}/gatus.db" ".backup ${stateCopies}/gatus.sqlite"
+    '';
+    dynamicFilesFrom = ''
+      #!${pkgs.runtimeShell}
+      set -euo pipefail
+      shopt -s nullglob
+      keys=(/var/lib/headscale/*.key)
+      media=(${pvcStorage}/pvc-*_wger_wger-media)
+      if [ "''${#keys[@]}" -eq 0 ] || [ "''${#media[@]}" -ne 1 ]; then
+        echo "Missing Headscale keys or the wger-media PVC directory" >&2
+        exit 1
+      fi
+      printf '%s\n' ${stateCopies} "''${keys[@]}" "''${media[0]}"
+    '';
+    backupCleanupCommand = "rm -rf ${stateCopies}";
+    extraBackupArgs = [ "--tag=state" ];
+    pruneOpts = [ ];
+    timerConfig = {
+      OnCalendar = "*-*-* 01:30:00 UTC";
+      RandomizedDelaySec = "10m";
+      Persistent = true;
+    };
+  };
+
   # Gatus's push token, read from the same file Flux gives Gatus.
   sops.secrets.gatus-backup-token = {
     sopsFile = ../../../../k8s/gatus/gatus-backup-token.sops.yaml;
@@ -108,6 +156,15 @@ in
       "tailscaled.service"
     ];
     postStop = reportToGatus "backups_olympus-katalyst";
+  };
+
+  systemd.services.restic-backups-hestia-state = {
+    after = [
+      "headscale.service"
+      "k3s.service"
+      "tailscaled.service"
+    ];
+    postStop = reportToGatus "backups_olympus-state";
   };
 
   # The rest-server login is HTTP basic auth over plain HTTP, safe only inside
