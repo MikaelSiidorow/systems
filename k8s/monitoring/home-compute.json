@@ -1,0 +1,645 @@
+{
+  "uid": "home-compute",
+  "title": "Home Compute",
+  "tags": ["home"],
+  "schemaVersion": 39,
+  "timezone": "browser",
+  "refresh": "30s",
+  "time": {
+    "from": "now-3h",
+    "to": "now"
+  },
+  "panels": [
+    {
+      "id": 1,
+      "type": "stat",
+      "title": "Ares · Windows C:",
+      "description": "Status reflects samples in the last 90 seconds. Missing data can mean power off or an interrupted connection.",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "prometheus"
+      },
+      "gridPos": {
+        "x": 0,
+        "y": 0,
+        "w": 12,
+        "h": 4
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "count(present_over_time(ares_memory_available_bytes{instance=\"ares\"}[90s])) or vector(0)",
+          "legendFormat": "Status",
+          "instant": true,
+          "range": false
+        },
+        {
+          "refId": "B",
+          "expr": "last_over_time(ares_cpu_usage_ratio{instance=\"ares\"}[90s])",
+          "legendFormat": "CPU",
+          "instant": true,
+          "range": false
+        },
+        {
+          "refId": "C",
+          "expr": "last_over_time(ares_memory_available_bytes{instance=\"ares\"}[90s])",
+          "legendFormat": "RAM available",
+          "instant": true,
+          "range": false
+        },
+        {
+          "refId": "D",
+          "expr": "last_over_time(ares_disk_available_bytes{instance=\"ares\"}[90s])",
+          "legendFormat": "Disk free",
+          "instant": true,
+          "range": false
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "bytes",
+          "decimals": 1,
+          "noValue": "—",
+          "color": {
+            "mode": "fixed",
+            "fixedColor": "blue"
+          }
+        },
+        "overrides": [
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Status"
+            },
+            "properties": [
+              {
+                "id": "unit",
+                "value": "none"
+              },
+              {
+                "id": "mappings",
+                "value": [
+                  {
+                    "type": "value",
+                    "options": {
+                      "0": {
+                        "text": "Offline",
+                        "color": "text"
+                      },
+                      "1": {
+                        "text": "Online",
+                        "color": "green"
+                      }
+                    }
+                  }
+                ]
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "CPU"
+            },
+            "properties": [
+              {
+                "id": "unit",
+                "value": "percentunit"
+              },
+              {
+                "id": "decimals",
+                "value": 0
+              }
+            ]
+          }
+        ]
+      },
+      "options": {
+        "reduceOptions": {
+          "calcs": ["lastNotNull"],
+          "fields": "",
+          "values": false
+        },
+        "textMode": "value_and_name",
+        "colorMode": "value",
+        "graphMode": "none",
+        "justifyMode": "center",
+        "orientation": "horizontal",
+        "wideLayout": false
+      }
+    },
+    {
+      "id": 2,
+      "type": "stat",
+      "title": "Hestia · Linux /",
+      "description": "Status reflects samples in the last 90 seconds. Missing data can mean power off or an interrupted connection.",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "prometheus"
+      },
+      "gridPos": {
+        "x": 12,
+        "y": 0,
+        "w": 12,
+        "h": 4
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "count(present_over_time(node_memory_MemAvailable_bytes{instance=\"hestia\",job=\"node-exporter\"}[90s])) or vector(0)",
+          "legendFormat": "Status",
+          "instant": true,
+          "range": false
+        },
+        {
+          "refId": "B",
+          "expr": "1 - avg(sum without (mode) (rate(node_cpu_seconds_total{instance=\"hestia\",job=\"node-exporter\",mode=~\"idle|iowait|steal\"}[$__rate_interval])))",
+          "legendFormat": "CPU",
+          "instant": true,
+          "range": false
+        },
+        {
+          "refId": "C",
+          "expr": "last_over_time(node_memory_MemAvailable_bytes{instance=\"hestia\",job=\"node-exporter\"}[90s])",
+          "legendFormat": "RAM available",
+          "instant": true,
+          "range": false
+        },
+        {
+          "refId": "D",
+          "expr": "last_over_time(node_filesystem_avail_bytes{instance=\"hestia\",job=\"node-exporter\",mountpoint=\"/\"}[90s])",
+          "legendFormat": "Disk free",
+          "instant": true,
+          "range": false
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "bytes",
+          "decimals": 1,
+          "noValue": "—",
+          "color": {
+            "mode": "fixed",
+            "fixedColor": "green"
+          }
+        },
+        "overrides": [
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Status"
+            },
+            "properties": [
+              {
+                "id": "unit",
+                "value": "none"
+              },
+              {
+                "id": "mappings",
+                "value": [
+                  {
+                    "type": "value",
+                    "options": {
+                      "0": {
+                        "text": "No data",
+                        "color": "text"
+                      },
+                      "1": {
+                        "text": "Online",
+                        "color": "green"
+                      }
+                    }
+                  }
+                ]
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "CPU"
+            },
+            "properties": [
+              {
+                "id": "unit",
+                "value": "percentunit"
+              },
+              {
+                "id": "decimals",
+                "value": 0
+              }
+            ]
+          }
+        ]
+      },
+      "options": {
+        "reduceOptions": {
+          "calcs": ["lastNotNull"],
+          "fields": "",
+          "values": false
+        },
+        "textMode": "value_and_name",
+        "colorMode": "value",
+        "graphMode": "none",
+        "justifyMode": "center",
+        "orientation": "horizontal",
+        "wideLayout": false
+      }
+    },
+    {
+      "id": 3,
+      "type": "timeseries",
+      "title": "CPU usage",
+      "description": "",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "prometheus"
+      },
+      "gridPos": {
+        "x": 0,
+        "y": 4,
+        "w": 12,
+        "h": 8
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "last_over_time(ares_cpu_usage_ratio{instance=\"ares\"}[90s])",
+          "legendFormat": "Ares",
+          "instant": false,
+          "range": true
+        },
+        {
+          "refId": "B",
+          "expr": "1 - avg(sum without (mode) (rate(node_cpu_seconds_total{instance=\"hestia\",job=\"node-exporter\",mode=~\"idle|iowait|steal\"}[$__rate_interval])))",
+          "legendFormat": "Hestia",
+          "instant": false,
+          "range": true
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "percentunit",
+          "min": 0,
+          "max": 1,
+          "custom": {
+            "lineWidth": 2,
+            "fillOpacity": 6,
+            "spanNulls": false,
+            "showPoints": "never"
+          }
+        },
+        "overrides": [
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Ares"
+            },
+            "properties": [
+              {
+                "id": "color",
+                "value": {
+                  "mode": "fixed",
+                  "fixedColor": "blue"
+                }
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Hestia"
+            },
+            "properties": [
+              {
+                "id": "color",
+                "value": {
+                  "mode": "fixed",
+                  "fixedColor": "green"
+                }
+              }
+            ]
+          }
+        ]
+      },
+      "options": {
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        },
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom",
+          "showLegend": true
+        }
+      }
+    },
+    {
+      "id": 4,
+      "type": "timeseries",
+      "title": "RAM in use",
+      "description": "",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "prometheus"
+      },
+      "gridPos": {
+        "x": 12,
+        "y": 4,
+        "w": 12,
+        "h": 8
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "1 - last_over_time(ares_memory_available_bytes{instance=\"ares\"}[90s]) / last_over_time(ares_memory_total_bytes{instance=\"ares\"}[90s])",
+          "legendFormat": "Ares",
+          "instant": false,
+          "range": true
+        },
+        {
+          "refId": "B",
+          "expr": "1 - last_over_time(node_memory_MemAvailable_bytes{instance=\"hestia\",job=\"node-exporter\"}[90s]) / last_over_time(node_memory_MemTotal_bytes{instance=\"hestia\",job=\"node-exporter\"}[90s])",
+          "legendFormat": "Hestia",
+          "instant": false,
+          "range": true
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "percentunit",
+          "min": 0,
+          "max": 1,
+          "custom": {
+            "lineWidth": 2,
+            "fillOpacity": 6,
+            "spanNulls": false,
+            "showPoints": "never"
+          }
+        },
+        "overrides": [
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Ares"
+            },
+            "properties": [
+              {
+                "id": "color",
+                "value": {
+                  "mode": "fixed",
+                  "fixedColor": "blue"
+                }
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Hestia"
+            },
+            "properties": [
+              {
+                "id": "color",
+                "value": {
+                  "mode": "fixed",
+                  "fixedColor": "green"
+                }
+              }
+            ]
+          }
+        ]
+      },
+      "options": {
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        },
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom",
+          "showLegend": true
+        }
+      }
+    },
+    {
+      "id": 5,
+      "type": "timeseries",
+      "title": "Disk space used or reserved",
+      "description": "Space unavailable to the user on C: and /. Windows includes the Phobos virtual disk.",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "prometheus"
+      },
+      "gridPos": {
+        "x": 0,
+        "y": 12,
+        "w": 12,
+        "h": 8
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "1 - last_over_time(ares_disk_available_bytes{instance=\"ares\"}[90s]) / last_over_time(ares_disk_total_bytes{instance=\"ares\"}[90s])",
+          "legendFormat": "Ares",
+          "instant": false,
+          "range": true
+        },
+        {
+          "refId": "B",
+          "expr": "1 - last_over_time(node_filesystem_avail_bytes{instance=\"hestia\",job=\"node-exporter\",mountpoint=\"/\"}[90s]) / last_over_time(node_filesystem_size_bytes{instance=\"hestia\",job=\"node-exporter\",mountpoint=\"/\"}[90s])",
+          "legendFormat": "Hestia",
+          "instant": false,
+          "range": true
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "percentunit",
+          "min": 0,
+          "max": 1,
+          "custom": {
+            "lineWidth": 2,
+            "fillOpacity": 6,
+            "spanNulls": false,
+            "showPoints": "never"
+          }
+        },
+        "overrides": [
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Ares"
+            },
+            "properties": [
+              {
+                "id": "color",
+                "value": {
+                  "mode": "fixed",
+                  "fixedColor": "blue"
+                }
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Hestia"
+            },
+            "properties": [
+              {
+                "id": "color",
+                "value": {
+                  "mode": "fixed",
+                  "fixedColor": "green"
+                }
+              }
+            ]
+          }
+        ]
+      },
+      "options": {
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        },
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom",
+          "showLegend": true
+        }
+      }
+    },
+    {
+      "id": 6,
+      "type": "timeseries",
+      "title": "Disk I/O",
+      "description": "Windows C: and the NVMe drive hosting Hestia’s root filesystem. Reads and writes are bytes per second.",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "prometheus"
+      },
+      "gridPos": {
+        "x": 12,
+        "y": 12,
+        "w": 12,
+        "h": 8
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "last_over_time(ares_disk_read_bytes_per_second{instance=\"ares\"}[90s])",
+          "legendFormat": "Ares read",
+          "instant": false,
+          "range": true
+        },
+        {
+          "refId": "B",
+          "expr": "rate(node_disk_read_bytes_total{instance=\"hestia\",job=\"node-exporter\",device=\"nvme0n1\"}[$__rate_interval])",
+          "legendFormat": "Hestia read",
+          "instant": false,
+          "range": true
+        },
+        {
+          "refId": "C",
+          "expr": "last_over_time(ares_disk_write_bytes_per_second{instance=\"ares\"}[90s])",
+          "legendFormat": "Ares write",
+          "instant": false,
+          "range": true
+        },
+        {
+          "refId": "D",
+          "expr": "rate(node_disk_written_bytes_total{instance=\"hestia\",job=\"node-exporter\",device=\"nvme0n1\"}[$__rate_interval])",
+          "legendFormat": "Hestia write",
+          "instant": false,
+          "range": true
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "Bps",
+          "min": 0,
+          "custom": {
+            "lineWidth": 2,
+            "fillOpacity": 6,
+            "spanNulls": false,
+            "showPoints": "never"
+          }
+        },
+        "overrides": [
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Ares read"
+            },
+            "properties": [
+              {
+                "id": "color",
+                "value": {
+                  "mode": "fixed",
+                  "fixedColor": "blue"
+                }
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Hestia read"
+            },
+            "properties": [
+              {
+                "id": "color",
+                "value": {
+                  "mode": "fixed",
+                  "fixedColor": "green"
+                }
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Ares write"
+            },
+            "properties": [
+              {
+                "id": "color",
+                "value": {
+                  "mode": "fixed",
+                  "fixedColor": "purple"
+                }
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Hestia write"
+            },
+            "properties": [
+              {
+                "id": "color",
+                "value": {
+                  "mode": "fixed",
+                  "fixedColor": "orange"
+                }
+              }
+            ]
+          }
+        ]
+      },
+      "options": {
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        },
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom",
+          "showLegend": true
+        }
+      }
+    }
+  ]
+}

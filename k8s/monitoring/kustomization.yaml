@@ -9,3 +9,12 @@ resources:
   - loki.yaml
   - tempo.yaml
   - alloy.yaml
+configMapGenerator:
+  - name: home-compute
+    namespace: monitoring
+    files:
+      - home-compute.json
+    options:
+      disableNameSuffixHash: true
+      labels:
+        grafana_dashboard: "1"
