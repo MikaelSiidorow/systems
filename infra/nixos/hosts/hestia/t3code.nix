@@ -10,10 +10,7 @@ let
     # Alloy keeps only the turn spans; see monitoring.nix.
     otlpTracesUrl = "http://127.0.0.1:4318/v1/traces";
     # T3 runs Codex and Claude through this host's CLIProxyAPI.
-    codex = import ../../../../modules/codex-proxy.nix {
-      inherit pkgs;
-      inherit codex;
-    };
+    codex = codexProxy;
     claude = import ../../../../modules/claude-proxy.nix {
       inherit pkgs;
       claude = claudeCode;
@@ -35,6 +32,7 @@ let
     '';
   };
   codex = import ../../../../modules/codex-native.nix { inherit pkgs; };
+  codexProxy = import ../../../../modules/codex-proxy.nix { inherit pkgs codex; };
   claudeHestia = import ../../../../modules/claude-proxy.nix {
     inherit pkgs;
     claude = claudeCode;
@@ -67,6 +65,9 @@ in
     '';
   };
   networking.firewall.interfaces.tailscale0.allowedTCPPorts = [ 3773 ];
+
+  # katalystd checks codex --version on its own PATH before reporting health.
+  services.katalystd.extraPath = [ codexProxy ];
 
   # Shared caps for T3 agent services (t3code + katalystd): agents run
   # solvers and builds that took the 15G host to OOM and starved zigbee2mqtt.
