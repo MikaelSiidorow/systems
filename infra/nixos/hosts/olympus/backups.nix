@@ -3,6 +3,7 @@
 { config, pkgs, ... }:
 let
   sqlite = "${pkgs.sqlite}/bin/sqlite3";
+  headscale = config.services.headscale.settings;
   pvcStorage = "/var/lib/rancher/k3s/storage";
   # Consistent SQLite copies for the state backup, removed after each run.
   stateCopies = "/var/cache/restic-state";
@@ -98,24 +99,38 @@ in
       #!${pkgs.runtimeShell}
       set -euo pipefail
       shopt -s nullglob
+      # sqlite3 would create a missing database and back up an empty one.
+      copy_db() {
+        if [ ! -s "$1" ]; then
+          echo "Missing database $1" >&2
+          exit 1
+        fi
+        ${sqlite} "$1" ".backup $2"
+      }
       rm -rf ${stateCopies}
       install -d -m 700 ${stateCopies}
-      ${sqlite} /var/lib/headscale/db.sqlite ".backup ${stateCopies}/headscale.sqlite"
+      copy_db ${headscale.database.sqlite.path} ${stateCopies}/headscale.sqlite
       gatus=(${pvcStorage}/pvc-*_gatus_gatus-data)
       if [ "''${#gatus[@]}" -ne 1 ]; then
         echo "Expected one gatus-data PVC directory, found ''${#gatus[@]}" >&2
         exit 1
       fi
-      ${sqlite} "''${gatus[0]}/gatus.db" ".backup ${stateCopies}/gatus.sqlite"
+      copy_db "''${gatus[0]}/gatus.db" ${stateCopies}/gatus.sqlite
     '';
     dynamicFilesFrom = ''
       #!${pkgs.runtimeShell}
       set -euo pipefail
       shopt -s nullglob
-      keys=(/var/lib/headscale/*.key)
+      keys=(${headscale.noise.private_key_path} ${headscale.derp.server.private_key_path})
       media=(${pvcStorage}/pvc-*_wger_wger-media)
-      if [ "''${#keys[@]}" -eq 0 ] || [ "''${#media[@]}" -ne 1 ]; then
-        echo "Missing Headscale keys or the wger-media PVC directory" >&2
+      for key in "''${keys[@]}"; do
+        if [ ! -s "$key" ]; then
+          echo "Missing Headscale key $key" >&2
+          exit 1
+        fi
+      done
+      if [ "''${#media[@]}" -ne 1 ]; then
+        echo "Expected one wger-media PVC directory, found ''${#media[@]}" >&2
         exit 1
       fi
       printf '%s\n' ${stateCopies} "''${keys[@]}" "''${media[0]}"
