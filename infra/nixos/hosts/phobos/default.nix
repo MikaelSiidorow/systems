@@ -6,6 +6,7 @@
 }:
 let
   agentPkgs = inputs.llm-agents.packages.${pkgs.stdenv.hostPlatform.system};
+  dockerHost = "unix:///run/user/1000/docker.sock";
   # Hestia's id_ed25519_ares.
   hestiaKey = "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIOHegJFqJw57FKfiH3wnYId7EwJA76JcuZvqmOFD+7Ot hestia";
   # Both run through Hestia's CLIProxyAPI on the tailnet, which phobos reaches
@@ -59,6 +60,18 @@ in
       "nix-command"
       "flakes"
     ];
+  };
+  # WSL is often off overnight. Catch up on missed runs, keeping rollback
+  # generations and yielding to interactive work on ares.
+  nix.gc = {
+    automatic = true;
+    dates = "daily";
+    persistent = true;
+    randomizedDelaySec = "10min";
+  };
+  systemd.services.nix-gc.serviceConfig = {
+    Nice = 19;
+    IOSchedulingClass = "idle";
   };
 
   # No local passwordless sudo or Nix trust. Agents can still reach root
@@ -120,6 +133,37 @@ in
     MemoryMax = "10G";
   };
 
+  systemd.user.services.docker-prune = {
+    description = "Trim unused Docker build cache and old dangling images";
+    unitConfig.ConditionUser = username;
+    requires = [ "docker.service" ];
+    after = [ "docker.service" ];
+    environment.DOCKER_HOST = dockerHost;
+    serviceConfig.Type = "oneshot";
+    path = [
+      pkgs.docker
+      pkgs.util-linux
+    ];
+    script = ''
+      docker builder prune --force --max-used-space 20GB
+
+      # Hirsi can reuse untagged images by ID between tests. Reproducible
+      # builds can date even a brand new image to 1980.
+      exec 9>"$XDG_RUNTIME_DIR/hirsi-host.lock"
+      flock -n 9 || exit 0
+      docker image prune --force --filter until=168h
+    '';
+  };
+  systemd.user.timers.docker-prune = {
+    wantedBy = [ "timers.target" ];
+    unitConfig.ConditionUser = username;
+    timerConfig = {
+      OnCalendar = "daily";
+      Persistent = true;
+      RandomizedDelaySec = "10min";
+    };
+  };
+
   environment.systemPackages = [
     t3code
     claude
@@ -162,7 +206,7 @@ in
     environment = {
       HOME = "/home/${username}";
       # T3 starts terminals and agents without a login shell.
-      DOCKER_HOST = "unix:///run/user/1000/docker.sock";
+      DOCKER_HOST = dockerHost;
     };
     serviceConfig = {
       User = username;
@@ -199,7 +243,7 @@ in
       pkgs.docker
     ];
     extraEnvironment = {
-      DOCKER_HOST = "unix:///run/user/1000/docker.sock";
+      DOCKER_HOST = dockerHost;
       KATALYST_CONTROL_PLANE_URL = "https://katalyst.miksu.app";
       KATALYST_MACHINE_ID = "phobos";
     };
