@@ -7,6 +7,11 @@
 let
   ares = "100.64.0.27";
   key = if config.networking.hostName == "phobos" then "id_ed25519_ares_t3" else "id_ed25519_ares";
+  ssh =
+    if config.networking.hostName == "hestia" then
+      import ./hestia/ares-ssh.nix pkgs
+    else
+      "${pkgs.openssh}/bin/ssh";
 in
 {
   programs.ssh.knownHosts.ares = {
@@ -24,7 +29,7 @@ in
     Unit.Description = "Forward the Windows T3 server on ares to loopback";
     Service = {
       ExecStart = builtins.concatStringsSep " " [
-        "${pkgs.openssh}/bin/ssh -NT -o BatchMode=yes -o StrictHostKeyChecking=yes"
+        "${ssh} -NT -o BatchMode=yes -o StrictHostKeyChecking=yes"
         "-o IdentitiesOnly=yes -o IdentityAgent=none -i %h/.ssh/${key}"
         "-o ExitOnForwardFailure=yes -o ConnectTimeout=8 -o WarnWeakCrypto=no"
         "-o ServerAliveInterval=15 -o ServerAliveCountMax=3"

@@ -46,6 +46,7 @@ let
       rgb_pid=""
       low_since=""
       last_seen=$(date +%s)
+      standby="$RUNTIME_DIRECTORY/standby"
 
       set_port() {
         if timeout 20 ssh -o BatchMode=yes -o ConnectTimeout=5 \
@@ -69,6 +70,7 @@ let
       # offAfterSeconds before the port can close again.
       wake() {
         echo "waking ares"
+        rm -f "$standby"
         # Forget the cached state so only a successful set_port counts.
         applied=""
         for _ in 1 2 3; do
@@ -111,17 +113,14 @@ let
         local now=$1 power=$2
         if [ -n "$power" ]; then
           last_seen=$now
-        elif (( now - last_seen >= ${toString staleSeconds} )); then
+        fi
+        if (( power >= ${toString onWatts} || now - last_seen >= ${toString staleSeconds} )); then
           low_since=""
+          [ ! -e "$standby" ] || rm -f "$standby"
           [ "$applied" = up ] || set_port up
           return
         fi
         if [ -n "$power" ]; then
-          if (( power >= ${toString onWatts} )); then
-            low_since=""
-            [ "$applied" = up ] || set_port up
-            return
-          fi
           if (( power < ${toString offWatts} )); then
             low_since=''${low_since:-$now}
           else
@@ -129,6 +128,7 @@ let
           fi
         fi
         if [ -n "$low_since" ] && (( now - low_since >= ${toString offAfterSeconds} )); then
+          [ -e "$standby" ] || touch "$standby"
           if [ "$applied" != down ] || (( now - applied_at >= ${toString reassertSeconds} )); then
             set_port down
           fi
@@ -183,6 +183,8 @@ in
       "network-online.target"
     ];
     serviceConfig = {
+      # Both tunnel users can see standby. systemd removes it on watcher exit.
+      RuntimeDirectory = "ares-port";
       ExecStart = "${aresPort}/bin/ares-port";
       # Fail open: however the watcher stops, a running ares must not stay
       # offline.
