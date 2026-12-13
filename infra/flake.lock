@@ -131,11 +131,11 @@
         "treefmt-nix": "treefmt-nix"
       },
       "locked": {
-        "lastModified": 1796574385,
-        "narHash": "sha256-jrB6GwBHY7u/Emaf85PAhQ2sG7KKXzmpb5rnt8reXyE=",
+        "lastModified": 1797155869,
+        "narHash": "sha256-nDyar8C5CHlexb360qJ9wv3b7V6NAw0C4/15NqryQ2g=",
         "ref": "refs/heads/main",
-        "rev": "c768489b5fbae06d8d20ec4f43cb303fa82ed4af",
-        "revCount": 846,
+        "rev": "add7c51b58f9f4705f498c68500d94b1305787ef",
+        "revCount": 1058,
         "type": "git",
         "url": "ssh://git@github.com/MikaelSiidorow/hirsi"
       },
@@ -409,11 +409,11 @@
         "treefmt-nix": "treefmt-nix_2"
       },
       "locked": {
-        "lastModified": 1797092816,
-        "narHash": "sha256-06/7ue5CZwICv+sH1TGFDzRQ0lAXTSasY2OZRrIApY8=",
+        "lastModified": 1797158270,
+        "narHash": "sha256-d9rsL1bpaP8ZXnjLKslqyQvcRU5ibsAvrjLq2tjdasg=",
         "ref": "refs/heads/main",
-        "rev": "b1f59ca42c40c76e120d5b49f40ba8759a2ba6b8",
-        "revCount": 186,
+        "rev": "30001469aec09cede88e87967cc5ea5a3b9ad675",
+        "revCount": 187,
         "type": "git",
         "url": "ssh://git@github.com/MikaelSiidorow/saha"
       },
