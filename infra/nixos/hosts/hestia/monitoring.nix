@@ -29,6 +29,10 @@ in
     prometheus.exporter.unix "host" {
       enable_collectors = ["systemd"]
 
+      textfile {
+        directory = "/run/openwrt-metrics"
+      }
+
       // Restart counts catch a crash loop, which reads as mostly active.
       systemd {
         enable_restarts = true
