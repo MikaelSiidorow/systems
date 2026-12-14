@@ -14,7 +14,7 @@ Its setup is declared for `winget configure`, one file per area:
   an apply replaces them. Other extensions come from Settings Sync.
 - [`metrics.dsc.yaml`](metrics.dsc.yaml) runs the `ares-metrics` task at boot
   for the [Home Compute dashboard](https://grafana.miksu.app/d/home-compute/home-compute).
-  It needs PowerShell 7 from `apps`. From Hestia, run
+  It uses built-in Windows PowerShell. From Hestia, run
   `windows/ares/configure.sh apply metrics` to install or repair it and
   `windows/ares/configure.sh test metrics` to check the script and task.
   See [observability](../../docs/observability.md#home-compute) for the
