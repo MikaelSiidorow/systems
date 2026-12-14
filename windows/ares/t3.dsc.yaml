@@ -115,7 +115,7 @@ properties:
           $ErrorActionPreference = 'Stop'
           $dir = "$env:LOCALAPPDATA\agy\bin"
           $cli = "$dir\agy.exe"
-          $hasWorkingCli = (Test-Path -LiteralPath $cli -PathType Leaf) -and (try { $null = & $cli --version 2>$null; $LASTEXITCODE -eq 0 } catch { $false })
+          $hasWorkingCli = (Test-Path -LiteralPath $cli -PathType Leaf) -and $(try { $null = & $cli --version 2>$null; $LASTEXITCODE -eq 0 } catch { $false })
           $installOutput = ''
           if (-not $hasWorkingCli) {
             if (Test-Path -LiteralPath $cli) { Remove-Item -LiteralPath $cli -Force }
@@ -162,7 +162,7 @@ properties:
           $ErrorActionPreference = 'Stop'
           $dir = "$env:USERPROFILE\.local\bin"
           $cli = "$dir\claude.exe"
-          $hasWorkingCli = (Test-Path -LiteralPath $cli -PathType Leaf) -and (try { $null = & $cli --version 2>$null; $LASTEXITCODE -eq 0 } catch { $false })
+          $hasWorkingCli = (Test-Path -LiteralPath $cli -PathType Leaf) -and $(try { $null = & $cli --version 2>$null; $LASTEXITCODE -eq 0 } catch { $false })
           $installOutput = ''
           if (-not $hasWorkingCli) {
             $installer = Join-Path $env:TEMP ("claude-" + [guid]::NewGuid() + ".ps1")
@@ -252,7 +252,7 @@ properties:
             Join-Path $p 'codex.exe'
           }
           $cli = & $resolveCli
-          $hasWorkingCli = (Test-Path -LiteralPath $cli -PathType Leaf) -and (try { $null = & $cli --version 2>$null; $LASTEXITCODE -eq 0 } catch { $false })
+          $hasWorkingCli = (Test-Path -LiteralPath $cli -PathType Leaf) -and $(try { $null = & $cli --version 2>$null; $LASTEXITCODE -eq 0 } catch { $false })
           $installOutput = ''
           if (-not $hasWorkingCli) {
             $installer = Join-Path $env:TEMP ("codex-" + [guid]::NewGuid() + ".ps1")
