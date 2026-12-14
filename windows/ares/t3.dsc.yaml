@@ -84,6 +84,54 @@ properties:
           } finally {
             Remove-Item -LiteralPath $installer -ErrorAction SilentlyContinue
           }
+    # Official native installer rather than WinGet's community-maintained
+    # Google.AntigravityCLI portable package, so agy's built-in background
+    # auto-updater doesn't fight WinGet/UniGetUI tracking.
+    - resource: PSDscResources/Script
+      id: agyCli
+      directives:
+        description: Antigravity CLI (agy) installed via official installer
+      settings:
+        GetScript: |
+          $cli = "$env:LOCALAPPDATA\agy\bin\agy.exe"
+          $ver = if (Test-Path -LiteralPath $cli -PathType Leaf) {
+            try { (& $cli --version 2>$null | Out-String).Trim() } catch { '' }
+          } else { '' }
+          @{ Result = $ver }
+        TestScript: |
+          $dir = "$env:LOCALAPPDATA\agy\bin"
+          $cli = "$dir\agy.exe"
+          if (!(Test-Path -LiteralPath $cli -PathType Leaf)) { return $false }
+          $userPath = ([Environment]::GetEnvironmentVariable('Path', 'User') -split ';') | ForEach-Object { $_.Trim().TrimEnd('\') }
+          if ($userPath -notcontains $dir) { return $false }
+          try { $null = & $cli --version 2>$null; $LASTEXITCODE -eq 0 } catch { $false }
+        SetScript: |
+          $ErrorActionPreference = 'Stop'
+          $dir = "$env:LOCALAPPDATA\agy\bin"
+          $cli = "$dir\agy.exe"
+          $hasWorkingCli = (Test-Path -LiteralPath $cli -PathType Leaf) -and (try { $null = & $cli --version 2>$null; $LASTEXITCODE -eq 0 } catch { $false })
+          $installOutput = ''
+          if (-not $hasWorkingCli) {
+            if (Test-Path -LiteralPath $cli) { Remove-Item -LiteralPath $cli -Force }
+            $installer = Join-Path $env:TEMP ("agy-" + [guid]::NewGuid() + ".ps1")
+            try {
+              Invoke-WebRequest -UseBasicParsing https://antigravity.google/cli/install.ps1 -OutFile $installer
+              $installOutput = (& $installer *>&1 | Out-String).Trim()
+            } finally {
+              Remove-Item -LiteralPath $installer -ErrorAction SilentlyContinue
+            }
+          }
+          if (!(Test-Path -LiteralPath $cli -PathType Leaf)) {
+            throw "Antigravity CLI installation failed: $installOutput"
+          }
+          $userPath = ([Environment]::GetEnvironmentVariable('Path', 'User') -split ';') | ForEach-Object { $_.Trim().TrimEnd('\') }
+          if ($userPath -notcontains $dir) {
+            $pathOutput = (& $cli install *>&1 | Out-String).Trim()
+            $userPath = ([Environment]::GetEnvironmentVariable('Path', 'User') -split ';') | ForEach-Object { $_.Trim().TrimEnd('\') }
+            if ($userPath -notcontains $dir) { throw "Antigravity CLI PATH setup failed: $pathOutput" }
+          }
+          $null = & $cli --version 2>$null
+          if ($LASTEXITCODE -ne 0) { throw "Antigravity CLI version check failed ($LASTEXITCODE): $installOutput" }
     # 't3 service install' on Windows requires an interactive login. Use
     # the user's limited token at boot so Wake-on-LAN is enough. Run the
     # launcher target directly: stopping cmd.exe leaves t3.exe running.
