@@ -121,6 +121,21 @@ The Cerberus and Hermes OpenWrt configurations live in this repository. Router
 deployment runs from Hestia's `/etc/nixos-repo` checkout and uses the
 SOPS-managed `router-deploy-ssh-key` provided by this Hestia configuration.
 
+## OpenWrt metrics
+
+![OpenWrt counters travel over SSH to Hestia and through Alloy to Olympus](openwrt-metrics.png)
+
+`openwrt-metrics.timer` reads both devices every minute with the deployment
+key. After switching Hestia, check `openwrt_up` in Grafana Explore for a 1
+from each device. If a poll fails, check `journalctl -u openwrt-metrics`.
+
+Compare `openwrt_wifi_signal_dbm` and `rate(openwrt_wifi_tx_retries_total[5m])`
+with `8 * rate(openwrt_wan_receive_bytes_total[5m])` for WAN bits per second.
+A reset in `openwrt_wifi_connected_seconds` suggests a reassociation. The
+client label is the first 12 hex digits of SHA-256 over the lowercase,
+colon-separated Wi-Fi address without a newline. A rotated address starts a
+new series.
+
 ## Ares port
 
 `ares-port.service` keeps Cerberus port `lan1`, the gaming PC ares, shut while

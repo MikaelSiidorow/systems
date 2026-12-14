@@ -46,6 +46,7 @@ in
     ./phobos-t3.nix
     ./home-assistant.nix
     ./monitoring.nix
+    ./openwrt-metrics.nix
     ./reverse-proxy.nix
     ./saha.nix
     ./saha-service.nix
