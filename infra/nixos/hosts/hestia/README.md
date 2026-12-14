@@ -127,7 +127,9 @@ SOPS-managed `router-deploy-ssh-key` provided by this Hestia configuration.
 
 `openwrt-metrics.timer` reads both devices every minute with the deployment
 key. After switching Hestia, check `openwrt_up` in Grafana Explore for a 1
-from each device. If a poll fails, check `journalctl -u openwrt-metrics`.
+from each device. If a poll fails, check `journalctl -u openwrt-metrics`. If
+the collector itself stops, its last readings stay until a reboot:
+`time() - node_textfile_mtime_seconds` gives their age.
 
 Compare `openwrt_wifi_signal_dbm` and `rate(openwrt_wifi_tx_retries_total[5m])`
 with `8 * rate(openwrt_wan_receive_bytes_total[5m])` for WAN bits per second.

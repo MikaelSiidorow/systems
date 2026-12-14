@@ -6,12 +6,20 @@
     publicKey = "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIJRPuUu53OWnvg4PkCnHMVWc5ibkZsERwdmw1smMRg7X";
   };
 
+  # Not DynamicUser: that moves a preserved runtime directory under
+  # /run/private, which Alloy cannot read.
+  users.users.openwrt-metrics = {
+    isSystemUser = true;
+    group = "openwrt-metrics";
+  };
+  users.groups.openwrt-metrics = { };
+
   systemd.services.openwrt-metrics = {
     description = "Collect OpenWrt counters for Alloy";
     path = [ pkgs.openssh ];
     serviceConfig = {
       Type = "oneshot";
-      DynamicUser = true;
+      User = "openwrt-metrics";
       LoadCredential = "router-key:${config.sops.secrets.router-deploy-ssh-key.path}";
       RuntimeDirectory = "openwrt-metrics";
       RuntimeDirectoryPreserve = "yes";

@@ -82,7 +82,8 @@ def hermes():
             yield f"wifi_connected_seconds{{{labels}}} {int(fields[2])}"
         elif fields[:1] == ["signal:"]:
             yield f"wifi_signal_dbm{{{labels}}} {int(fields[1])}"
-        elif fields[1:2] == ["bitrate:"]:
+        # A station that has sent no data yet reports "(unknown)".
+        elif fields[1:2] == ["bitrate:"] and fields[3:4] == ["MBit/s"]:
             yield f"wifi_{fields[0]}_bits_per_second{{{labels}}} {float(fields[2]) * 1e6}"
         elif fields[:1] == ["tx"] and fields[1] in ("packets:", "retries:", "failed:"):
             yield f"wifi_tx_{fields[1][:-1]}_total{{{labels}}} {int(fields[2])}"
@@ -92,7 +93,8 @@ for name, collect in (("cerberus", cerberus), ("hermes", hermes)):
     try:
         samples = [f"openwrt_{sample}\n" for sample in collect()]
         up = 1
-    except (subprocess.SubprocessError, ValueError, IndexError) as error:
+    # Catch everything: an uncaught error would leave the last file in place.
+    except Exception as error:  # noqa: BLE001
         print(f"{name} collection failed: {error}")
         samples = []
         up = 0
