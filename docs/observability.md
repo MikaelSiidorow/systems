@@ -34,6 +34,29 @@ Metrics, logs, and traces for the K3s cluster, deployed as Flux HelmReleases (`k
 - **OTLP logs**: Refinery app sends OTLP logs to Alloy, which converts and pushes to Loki
 - **Hestia**: the host's Alloy (`infra/nixos/hosts/hestia/monitoring.nix`) ships host metrics and the journal, and accepts OTLP from local agents on `127.0.0.1:4318`. It forwards everything over the tailnet to the cluster Alloy (`100.64.0.1:4318`) through an on-disk queue that retries for 24h, so a cluster or tailnet outage delays data instead of dropping it
 
+## Home Compute
+
+[Home Compute](https://grafana.miksu.app/d/home-compute/home-compute) compares
+Windows on Ares with Linux on Hestia. The top row shows current readings.
+The charts show CPU and memory usage, disk space and read/write throughput.
+Windows C: includes the Phobos virtual disk. Hestia shows space on `/` and
+I/O on its backing NVMe drive. After 90 seconds without samples Ares shows
+as offline, which can also mean the collector or tailnet is unavailable.
+There is no alert for an idle or powered-off Ares.
+
+The [Windows task](../windows/ares/metrics.dsc.yaml) runs as the limited
+Windows user and posts seven gauges every 15 seconds to the existing Alloy
+OTLP endpoint over Tailscale. It sends only CPU usage, total and available
+RAM, total and available C: space, and C: read and write rates. It opens no
+listener and sends no logs, processes or agent activity. Samples missed
+during an outage are dropped. Tailnet viewers, including CI, can read the
+metrics for the Prometheus retention period.
+
+Check `count({job="windows-host",instance="ares",__name__=~"ares_.+"})`
+in Grafana Explore while Ares is on. Expect seven series. Flux provisions
+the [dashboard](../k8s/monitoring/home-compute.json) through Grafana's
+dashboard ConfigMap watcher.
+
 ## Agent telemetry
 
 Claude Code and Codex on Hestia and tpad send traces, events and metrics, and Antigravity traces, to a local Alloy queue at `127.0.0.1:4318`, which forwards them to the cluster Alloy. On Hestia that is the host's own Alloy; on tpad it is a user service with the same disk queue and 24h of retries (`workstations/hosts/tpad/telemetry.nix`), so data from the laptop arrives once it is back online. A host opts in by setting `agents.telemetry` (`modules/home/agents/config.nix`), which adds the OTel settings to both agents' config baselines and installs the `agent-traces` skill. The Mac sends to its own stack instead (below), so work sessions never reach the cluster.

@@ -12,6 +12,13 @@ Its setup is declared for `winget configure`, one file per area:
   with Remote-SSH, and a `hestia` SSH alias, which Zed's remote projects use
   too. It owns all of `~/.ssh/config`: add other hosts in `dev.dsc.yaml`, or
   an apply replaces them. Other extensions come from Settings Sync.
+- [`metrics.dsc.yaml`](metrics.dsc.yaml) runs the `ares-metrics` task at boot
+  for the [Home Compute dashboard](https://grafana.miksu.app/d/home-compute/home-compute).
+  It uses built-in Windows PowerShell. From Hestia, run
+  `windows/ares/configure.sh apply metrics` to install or repair it and
+  `windows/ares/configure.sh test metrics` to check the script and task.
+  See [observability](../../docs/observability.md#home-compute) for the
+  data it sends and how to verify delivery.
 - [`ssh.dsc.yaml`](ssh.dsc.yaml): the OpenSSH server and the keys allowed to
   log in as an administrator, including Hestia's agents, tpad, the restricted
   phobos T3 tunnel and the forced-command keys behind Home Assistant's

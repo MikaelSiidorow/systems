@@ -1,0 +1,81 @@
+# yaml-language-server: $schema=https://aka.ms/configuration-dsc-schema/0.2
+properties:
+  configurationVersion: 0.2.0
+  resources:
+    - resource: PSDscResources/Script
+      id: hostMetrics
+      directives:
+        description: Send Windows host counters to Alloy over the tailnet
+        securityContext: elevated
+      settings:
+        GetScript: |
+          @{ Result = [string](Get-ScheduledTask ares-metrics -ErrorAction SilentlyContinue | Select-Object -ExpandProperty State) }
+        TestScript: |
+          $path = 'C:\Program Files\AresMetrics\metrics.ps1'
+          if (!(Test-Path -LiteralPath $path)) { return $false }
+          # SHA256 of the UTF-8 collector below with LF endings and no final newline.
+          if ((Get-FileHash -LiteralPath $path).Hash -ne '28fe5157b909fccebb0e0c931cfee828f281d0f4fc24a6b942756357aa5fc5f7') { return $false }
+          $t = Get-ScheduledTask ares-metrics -ErrorAction SilentlyContinue
+          [bool]($t -and $t.State -eq 'Running' -and $t.Actions.Count -eq 1 -and
+            $t.Actions[0].Execute -eq "$env:SystemRoot\System32\WindowsPowerShell\v1.0\powershell.exe" -and
+            $t.Actions[0].Arguments -eq ('-NoLogo -NoProfile -NonInteractive -ExecutionPolicy RemoteSigned -File "' + $path + '"') -and
+            $t.Triggers.Count -eq 1 -and $t.Triggers[0].CimClass.CimClassName -eq 'MSFT_TaskBootTrigger' -and $t.Triggers[0].Enabled -and
+            $t.Principal.UserId -eq $env:USERNAME -and $t.Principal.LogonType -eq 'S4U' -and $t.Principal.RunLevel -eq 'Limited' -and
+            $t.Settings.ExecutionTimeLimit -eq 'PT0S' -and $t.Settings.RestartCount -eq 3 -and $t.Settings.RestartInterval -eq 'PT1M' -and
+            -not $t.Settings.DisallowStartIfOnBatteries -and -not $t.Settings.StopIfGoingOnBatteries)
+        SetScript: |
+          $ErrorActionPreference = 'Stop'
+          # PowerShell 7 can be a Store alias. Use the inbox executable at boot.
+          $pwsh = "$env:SystemRoot\System32\WindowsPowerShell\v1.0\powershell.exe"
+          $path = 'C:\Program Files\AresMetrics\metrics.ps1'
+          $collector = @'
+          $ErrorActionPreference = 'Stop'
+          [Net.WebRequest]::DefaultWebProxy = $null
+          $ram = (Get-CimInstance Win32_OperatingSystem).TotalVisibleMemorySize * 1024
+          $disk = [IO.DriveInfo]::new('C')
+          $resource = @{ attributes = @(
+            @{ key = 'service.name'; value = @{ stringValue = 'windows-host' } }
+            @{ key = 'service.instance.id'; value = @{ stringValue = 'ares' } }
+          ) }
+          $counters = @(
+            '\Processor(_Total)\% Processor Time'
+            '\Memory\Available Bytes'
+            '\LogicalDisk(C:)\Disk Read Bytes/sec'
+            '\LogicalDisk(C:)\Disk Write Bytes/sec'
+          )
+          Get-Counter -Counter $counters -SampleInterval 15 -Continuous | ForEach-Object {
+            $sample = $_.CounterSamples
+            $time = ([DateTimeOffset]$_.Timestamp).ToUnixTimeMilliseconds().ToString() + '000000'
+            $values = @{
+              cpu_usage_ratio = $sample[0].CookedValue / 100
+              memory_available_bytes = $sample[1].CookedValue
+              memory_total_bytes = $ram
+              disk_read_bytes_per_second = $sample[2].CookedValue
+              disk_write_bytes_per_second = $sample[3].CookedValue
+              disk_available_bytes = $disk.AvailableFreeSpace
+              disk_total_bytes = $disk.TotalSize
+            }
+            $metrics = foreach ($key in $values.Keys) {
+              $point = @{ timeUnixNano = $time; asDouble = [double]$values[$key] }
+              @{ name = "ares_$key"; gauge = @{ dataPoints = @($point) } }
+            }
+            $batch = @{ resource = $resource; scopeMetrics = @(@{ metrics = $metrics }) }
+            $body = @{ resourceMetrics = @($batch) } | ConvertTo-Json -Depth 12 -Compress
+            # The tailnet can be down at boot. Drop missed samples and try the next one.
+            try {
+              Invoke-RestMethod -Method Post -Uri 'http://100.64.0.1:4318/v1/metrics' -UseBasicParsing -MaximumRedirection 0 -TimeoutSec 5 -ContentType 'application/json' -Body $body | Out-Null
+            } catch {
+              Write-Warning $_.Exception.Message
+            }
+          }
+          '@
+          New-Item -ItemType Directory -Force (Split-Path $path) | Out-Null
+          [IO.File]::WriteAllText($path, $collector.Replace([string][char]13, ''))
+          $action = New-ScheduledTaskAction -Execute $pwsh -Argument ('-NoLogo -NoProfile -NonInteractive -ExecutionPolicy RemoteSigned -File "' + $path + '"')
+          $trigger = New-ScheduledTaskTrigger -AtStartup
+          $principal = New-ScheduledTaskPrincipal -UserId $env:USERNAME -LogonType S4U -RunLevel Limited
+          $settings = New-ScheduledTaskSettingsSet -ExecutionTimeLimit 0 -RestartCount 3 -RestartInterval (New-TimeSpan -Minutes 1) -AllowStartIfOnBatteries -DontStopIfGoingOnBatteries
+          $old = Get-ScheduledTask ares-metrics -ErrorAction SilentlyContinue
+          if ($old -and $old.State -eq 'Running') { Stop-ScheduledTask ares-metrics }
+          Register-ScheduledTask -TaskName ares-metrics -Action $action -Trigger $trigger -Principal $principal -Settings $settings -Force | Out-Null
+          Start-ScheduledTask ares-metrics
