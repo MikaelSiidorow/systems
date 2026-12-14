@@ -84,6 +84,12 @@ properties:
           } finally {
             Remove-Item -LiteralPath $installer -ErrorAction SilentlyContinue
           }
+    # Required on PATH by T3's Antigravity sign-in flow.
+    - resource: Microsoft.WinGet.DSC/WinGetPackage
+      id: OpenJS.NodeJS.LTS
+      settings:
+        id: OpenJS.NodeJS.LTS
+        source: winget
     # Official native installer rather than WinGet's community-maintained
     # Google.AntigravityCLI portable package, so agy's built-in background
     # auto-updater doesn't fight WinGet/UniGetUI tracking.

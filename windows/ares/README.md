@@ -37,8 +37,8 @@ Its setup is declared for `winget configure`, one file per area:
   power, and automatic Windows updates off (on purpose), with no drivers
   through Windows Update and Windows pinned to 25H2. The BIOS's Wake-on-LAN
   setting is outside its reach.
-- [`t3.dsc.yaml`](t3.dsc.yaml) installs T3 Code Desktop, the coding agent CLIs
-  (`agy`, `claude`, `codex`), and starts the
+- [`t3.dsc.yaml`](t3.dsc.yaml) installs T3 Code Desktop, Node.js LTS, the
+  coding agent CLIs (`agy`, `claude`, `codex`), and starts the
   [native Windows server](#native-windows-t3) at boot.
 
 Windows security fixes go in only when asked, from Hestia:
@@ -148,7 +148,8 @@ change, close Desktop and run `windows/ares/configure.sh apply t3` when idle.
 This restarts the server if it predates the policy file or didn't load it. Verify it with
 `t3 policy show`, then reopen Desktop.
 
-`t3.dsc.yaml` installs the native coding agent CLIs via their official
+`t3.dsc.yaml` installs Node.js LTS (`OpenJS.NodeJS.LTS`, required on `PATH` by
+T3's Antigravity sign-in) and the native coding agent CLIs via their official
 self-updating installers (outside WinGet): Antigravity (`agy` in
 `%LOCALAPPDATA%\agy\bin`), Claude Code (`claude` in `%USERPROFILE%\.local\bin`),
 and Codex (`codex` in `%LOCALAPPDATA%\Programs\OpenAI\Codex\bin`). Sign in to
