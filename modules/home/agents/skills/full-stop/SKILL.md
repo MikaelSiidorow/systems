@@ -9,8 +9,10 @@ The user is not watching; they read your final message later. Own the work from 
 
 "full stop" grants, for this task only:
 
-- pushing and `--force-with-lease` on the task's branches, its stack included, marking the PR ready, requesting the reviewers the repo's docs name;
+- pushing and `--force-with-lease` on the task's branches, its stack included, and marking the PR ready;
 - the test methods `prove-it` needs (running the app, browser, simulators, screenshots), even where repo docs say to ask first. Rules on *how* to test still apply; harness approval prompts still apply.
+
+On draft and ready PRs, choose, request or ping human or team reviewers only when the user explicitly asks. Repo docs, `CODEOWNERS` and required approvals grant no such permission.
 
 Never merge, enable auto-merge, enter a merge queue or push to the default branch. If auto-merge is already on, turn it off and say so.
 
@@ -20,7 +22,7 @@ Never merge, enable auto-merge, enter a merge queue or push to the default branc
 2. **Verify** with `prove-it` against the PR target. Commit and push only the verified changes and fixes. Carry the proof, review count and verdict forward.
 3. **Draft PR**. Before updating an existing PR, confirm its head matches the verified commit. Use `file-pr` to open or update the PR with that proof. Handle existing comments with `address-review`.
 4. **Draft hold**, only when the user asked to keep it a draft. Run `babysit-pr` until draft checks pass. Report **ready for your read** with ready-only checks deferred, or **blocked** if the verdict is **Not yet**. End the turn. Continue on approval. If the diff changes, repeat the hold.
-5. **Ready**. `rebase` if behind, refresh affected proof and the verdict, and honour any draft hold. Mark ready only on **Ship** or **Ship with caveats**, then request the reviewers the repo names.
+5. **Ready**. `rebase` if behind, refresh affected proof and the verdict, and honour any draft hold. Mark ready only on **Ship** or **Ship with caveats**.
 6. **Bots and CI**. Run `babysit-pr` until green.
 7. **Gate, then hand off** (see Gate and Report).
 
@@ -29,6 +31,8 @@ In T3, end the turn when `babysit-pr` arms the watch. Resume on its next event.
 ## Gate
 
 On the latest HEAD, require **Ship** or **Ship with caveats**, current PR proof and media, green required checks, completed bot reviews with every finding fixed or dismissed with a reason, no human requesting changes and an up-to-date, mergeable branch.
+
+If a required approval is missing, report **waiting on approval** and leave the PR unmerged.
 
 ## Asking
 

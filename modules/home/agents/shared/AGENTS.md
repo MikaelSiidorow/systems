@@ -24,6 +24,8 @@ Defaults across projects. Project files, templates and repo skills extend these 
 
 **Show media inline.** Embed screenshots and videos in the chat when possible.
 
+**GitHub PRs.** Use `gh` for all PR creation and media uploads. Never use T3 Code's `pull_request_create`.
+
 **Commits.** Match the repo's convention: its docs, then recent `git log`. Without one: conventional commits, all lowercase with an optional scope (e.g. `feat: add parser`, `fix(hestia): ...`), body included.
 
 **Development environments.** Use the project's declared tool environment. If it is already loaded, run commands normally; otherwise prefer `direnv exec <project-root> <command>`, `nix develop [flake] -c <command>`, or `mise exec -- <command>` as appropriate. Use the project's documented flake path when it lives outside the checkout.

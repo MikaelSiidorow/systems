@@ -1,9 +1,11 @@
 ---
 name: file-pr
-description: Open a draft PR in the repo's format. Use when the user asks to file, open or create a PR.
+description: Use when the user asks to create a PR, update its description, or attach images or videos to it.
 ---
 
 # File PR
+
+For attachments alone, check the media for secrets and private details, then go straight to **Publish**. Target the requested PR and omit body flags to preserve its description.
 
 Check whether the branch already has a PR; if so, update it instead. The base is the one the caller names (a stacked slice targets the slice before it), else the default branch; use it for the diff and `--base`. Review the diff against it to make sure it matches the goal.
 
@@ -19,9 +21,15 @@ Run the title and body through `unslop`. Check the text and media for secrets an
 
 ## Publish
 
-Open a draft with `gh pr create --draft` or update the existing PR with `gh pr edit`. Put `![demo](./demo.mp4)` or `![what changed](./flow.png)` directly below the opening sentence and pass the matching `--attach ./demo.mp4` or `--attach ./flow.png`. Use a bare path for video. Verify the published body points to the uploaded media. If an upload failed, check for an existing PR before retrying.
+Create a draft with `gh pr create --draft` or update an existing PR with `gh pr edit`.
 
-If GraphQL is rate-limited, use `gh api repos/{owner}/{repo}/pulls -f title=… -f head=… -f base=… -F draft=true -F body=@<file>` with media placeholders until uploads work again. Report the URL and anything only the user can fill.
+Pass one `--attach` per file. When writing the body, use the same path in Markdown and on the command line, e.g. `![demo](./demo.mp4)` with `--attach ./demo.mp4`.
+
+If GraphQL rate-limits draft creation, confirm the branch still has no PR before using `gh api repos/{owner}/{repo}/pulls -f title=… -f head=… -f base=… -F draft=true -F body=@<file>` with media placeholders.
+
+In T3 Code, immediately call `link_pull_request` with the full URL after creation, even if an upload failed. If creation failed without a URL, check for an existing PR before retrying.
+
+Verify every intended file has an uploaded URL in the published body. Retry only missing files with `gh pr edit`. Report the PR URL and any remaining gaps.
 
 ---
 
