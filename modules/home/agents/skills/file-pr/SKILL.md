@@ -1,6 +1,6 @@
 ---
 name: file-pr
-description: Create a draft PR, update a PR description or attach images and videos to a PR.
+description: Use when the user asks to create a PR, update its description, or attach images or videos to it.
 ---
 
 # File PR
