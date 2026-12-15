@@ -120,9 +120,22 @@ properties:
           $ErrorActionPreference = 'Stop'
           $dir = "$env:LOCALAPPDATA\agy\bin"
           $cli = "$dir\agy.exe"
+          # Ensure User Path includes $dir before running the upstream installer
+          # so it sees the entry already present and won't rewrite REG_EXPAND_SZ.
+          $envKey = [Microsoft.Win32.Registry]::CurrentUser.CreateSubKey('Environment')
+          try {
+            $rawPath = [string]$envKey.GetValue('Path', '', [Microsoft.Win32.RegistryValueOptions]::DoNotExpandEnvironmentNames)
+            $userPath = ($rawPath -split ';') | Where-Object { $_ -ne '' } | ForEach-Object { [Environment]::ExpandEnvironmentVariables($_).Trim().TrimEnd('\') }
+            if ($userPath -notcontains $dir) {
+              $newPath = if ([string]::IsNullOrWhiteSpace($rawPath)) { $dir } else { ($rawPath.TrimEnd(';')) + ';' + $dir }
+              $envKey.SetValue('Path', $newPath, [Microsoft.Win32.RegistryValueKind]::ExpandString)
+            }
+          } finally {
+            $envKey.Dispose()
+          }
           $hasCli = (Test-Path -LiteralPath $cli -PathType Leaf) -and ((Get-Item -LiteralPath $cli -Force).Length -gt 0)
           if (-not $hasCli) {
-            $taskName = 't3-install-agy-' + [guid]::NewGuid().ToString('N').Substring(0, 8)
+            $taskName = 't3-install-agy'
             $cmd = @(
               '$ErrorActionPreference = ''Stop'''
               '$PSDefaultParameterValues[''Invoke-WebRequest:UseBasicParsing''] = $true'
@@ -145,6 +158,7 @@ properties:
             $action = New-ScheduledTaskAction -Execute $pwsh -WorkingDirectory $env:USERPROFILE -Argument "-NoLogo -NoProfile -NonInteractive -ExecutionPolicy Bypass -EncodedCommand $encoded"
             $principal = New-ScheduledTaskPrincipal -UserId $env:USERNAME -LogonType S4U -RunLevel Limited
             $settings = New-ScheduledTaskSettingsSet -ExecutionTimeLimit (New-TimeSpan -Minutes 10) -AllowStartIfOnBatteries -DontStopIfGoingOnBatteries
+            Unregister-ScheduledTask -TaskName $taskName -Confirm:$false -ErrorAction SilentlyContinue
             Register-ScheduledTask -TaskName $taskName -Action $action -Principal $principal -Settings $settings -Force | Out-Null
             try {
               Start-ScheduledTask -TaskName $taskName
@@ -165,17 +179,6 @@ properties:
           }
           if (!(Test-Path -LiteralPath $cli -PathType Leaf) -or (Get-Item -LiteralPath $cli -Force).Length -eq 0) {
             throw 'Antigravity CLI binary missing after install'
-          }
-          $envKey = [Microsoft.Win32.Registry]::CurrentUser.CreateSubKey('Environment')
-          try {
-            $rawPath = [string]$envKey.GetValue('Path', '', [Microsoft.Win32.RegistryValueOptions]::DoNotExpandEnvironmentNames)
-            $userPath = ($rawPath -split ';') | Where-Object { $_ -ne '' } | ForEach-Object { [Environment]::ExpandEnvironmentVariables($_).Trim().TrimEnd('\') }
-            if ($userPath -notcontains $dir) {
-              $newPath = if ([string]::IsNullOrWhiteSpace($rawPath)) { $dir } else { ($rawPath.TrimEnd(';')) + ';' + $dir }
-              $envKey.SetValue('Path', $newPath, [Microsoft.Win32.RegistryValueKind]::ExpandString)
-            }
-          } finally {
-            $envKey.Dispose()
           }
     # Official native installer rather than WinGet, so Claude Code's built-in
     # self-updater doesn't fight WinGet/UniGetUI tracking. Check presence only
@@ -206,9 +209,22 @@ properties:
           $ErrorActionPreference = 'Stop'
           $dir = "$env:USERPROFILE\.local\bin"
           $cli = "$dir\claude.exe"
+          # Ensure User Path includes $dir before running the upstream installer
+          # so it sees the entry already present and won't rewrite REG_EXPAND_SZ.
+          $envKey = [Microsoft.Win32.Registry]::CurrentUser.CreateSubKey('Environment')
+          try {
+            $rawPath = [string]$envKey.GetValue('Path', '', [Microsoft.Win32.RegistryValueOptions]::DoNotExpandEnvironmentNames)
+            $userPath = ($rawPath -split ';') | Where-Object { $_ -ne '' } | ForEach-Object { [Environment]::ExpandEnvironmentVariables($_).Trim().TrimEnd('\') }
+            if ($userPath -notcontains $dir) {
+              $newPath = if ([string]::IsNullOrWhiteSpace($rawPath)) { $dir } else { ($rawPath.TrimEnd(';')) + ';' + $dir }
+              $envKey.SetValue('Path', $newPath, [Microsoft.Win32.RegistryValueKind]::ExpandString)
+            }
+          } finally {
+            $envKey.Dispose()
+          }
           $hasCli = (Test-Path -LiteralPath $cli -PathType Leaf) -and ((Get-Item -LiteralPath $cli -Force).Length -gt 0)
           if (-not $hasCli) {
-            $taskName = 't3-install-claude-' + [guid]::NewGuid().ToString('N').Substring(0, 8)
+            $taskName = 't3-install-claude'
             $cmd = @(
               '$ErrorActionPreference = ''Stop'''
               '$PSDefaultParameterValues[''Invoke-WebRequest:UseBasicParsing''] = $true'
@@ -230,6 +246,7 @@ properties:
             $action = New-ScheduledTaskAction -Execute $pwsh -WorkingDirectory $env:USERPROFILE -Argument "-NoLogo -NoProfile -NonInteractive -ExecutionPolicy Bypass -EncodedCommand $encoded"
             $principal = New-ScheduledTaskPrincipal -UserId $env:USERNAME -LogonType S4U -RunLevel Limited
             $settings = New-ScheduledTaskSettingsSet -ExecutionTimeLimit (New-TimeSpan -Minutes 10) -AllowStartIfOnBatteries -DontStopIfGoingOnBatteries
+            Unregister-ScheduledTask -TaskName $taskName -Confirm:$false -ErrorAction SilentlyContinue
             Register-ScheduledTask -TaskName $taskName -Action $action -Principal $principal -Settings $settings -Force | Out-Null
             try {
               Start-ScheduledTask -TaskName $taskName
@@ -250,17 +267,6 @@ properties:
           }
           if (!(Test-Path -LiteralPath $cli -PathType Leaf) -or (Get-Item -LiteralPath $cli -Force).Length -eq 0) {
             throw 'Claude Code binary missing after install'
-          }
-          $envKey = [Microsoft.Win32.Registry]::CurrentUser.CreateSubKey('Environment')
-          try {
-            $rawPath = [string]$envKey.GetValue('Path', '', [Microsoft.Win32.RegistryValueOptions]::DoNotExpandEnvironmentNames)
-            $userPath = ($rawPath -split ';') | Where-Object { $_ -ne '' } | ForEach-Object { [Environment]::ExpandEnvironmentVariables($_).Trim().TrimEnd('\') }
-            if ($userPath -notcontains $dir) {
-              $newPath = if ([string]::IsNullOrWhiteSpace($rawPath)) { $dir } else { ($rawPath.TrimEnd(';')) + ';' + $dir }
-              $envKey.SetValue('Path', $newPath, [Microsoft.Win32.RegistryValueKind]::ExpandString)
-            }
-          } finally {
-            $envKey.Dispose()
           }
     # Official native installer rather than WinGet, so Codex's standalone
     # self-updater doesn't fight WinGet/UniGetUI tracking. Check presence only
@@ -359,10 +365,23 @@ properties:
             }
             return $null
           }
+          # Ensure User Path includes $dir before running the upstream installer
+          # so Codex's Path-Contains check matches and skips its REG_SZ rewrite.
+          $envKey = [Microsoft.Win32.Registry]::CurrentUser.CreateSubKey('Environment')
+          try {
+            $rawPath = [string]$envKey.GetValue('Path', '', [Microsoft.Win32.RegistryValueOptions]::DoNotExpandEnvironmentNames)
+            $userPath = ($rawPath -split ';') | Where-Object { $_ -ne '' } | ForEach-Object { [Environment]::ExpandEnvironmentVariables($_).Trim().TrimEnd('\') }
+            if ($userPath -notcontains $dir) {
+              $newPath = if ([string]::IsNullOrWhiteSpace($rawPath)) { $dir } else { ($rawPath.TrimEnd(';')) + ';' + $dir }
+              $envKey.SetValue('Path', $newPath, [Microsoft.Win32.RegistryValueKind]::ExpandString)
+            }
+          } finally {
+            $envKey.Dispose()
+          }
           $cli = & $resolveCli
           $hasCli = $null -ne $cli -and (Get-Item -LiteralPath $cli -Force).Length -gt 0
           if (-not $hasCli) {
-            $taskName = 't3-install-codex-' + [guid]::NewGuid().ToString('N').Substring(0, 8)
+            $taskName = 't3-install-codex'
             $cmd = @(
               '$ErrorActionPreference = ''Stop'''
               '$PSDefaultParameterValues[''Invoke-WebRequest:UseBasicParsing''] = $true'
@@ -385,6 +404,7 @@ properties:
             $action = New-ScheduledTaskAction -Execute $pwsh -WorkingDirectory $env:USERPROFILE -Argument "-NoLogo -NoProfile -NonInteractive -ExecutionPolicy Bypass -EncodedCommand $encoded"
             $principal = New-ScheduledTaskPrincipal -UserId $env:USERNAME -LogonType S4U -RunLevel Limited
             $settings = New-ScheduledTaskSettingsSet -ExecutionTimeLimit (New-TimeSpan -Minutes 10) -AllowStartIfOnBatteries -DontStopIfGoingOnBatteries
+            Unregister-ScheduledTask -TaskName $taskName -Confirm:$false -ErrorAction SilentlyContinue
             Register-ScheduledTask -TaskName $taskName -Action $action -Principal $principal -Settings $settings -Force | Out-Null
             try {
               Start-ScheduledTask -TaskName $taskName
@@ -406,17 +426,6 @@ properties:
           }
           if ($null -eq $cli -or (Get-Item -LiteralPath $cli -Force).Length -eq 0) {
             throw 'Codex CLI binary missing after install'
-          }
-          $envKey = [Microsoft.Win32.Registry]::CurrentUser.CreateSubKey('Environment')
-          try {
-            $rawPath = [string]$envKey.GetValue('Path', '', [Microsoft.Win32.RegistryValueOptions]::DoNotExpandEnvironmentNames)
-            $userPath = ($rawPath -split ';') | Where-Object { $_ -ne '' } | ForEach-Object { [Environment]::ExpandEnvironmentVariables($_).Trim().TrimEnd('\') }
-            if ($userPath -notcontains $dir) {
-              $newPath = if ([string]::IsNullOrWhiteSpace($rawPath)) { $dir } else { ($rawPath.TrimEnd(';')) + ';' + $dir }
-              $envKey.SetValue('Path', $newPath, [Microsoft.Win32.RegistryValueKind]::ExpandString)
-            }
-          } finally {
-            $envKey.Dispose()
           }
     # 't3 service install' on Windows requires an interactive login. Use
     # the user's limited token at boot so Wake-on-LAN is enough. Run the
