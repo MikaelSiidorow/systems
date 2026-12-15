@@ -19,7 +19,11 @@ Run the title and body through `unslop`. Check the text and media for secrets an
 
 ## Publish
 
-Open a draft with `gh pr create --draft` or update the existing PR with `gh pr edit`. Put `![demo](./demo.mp4)` or `![what changed](./flow.png)` directly below the opening sentence and pass the matching `--attach ./demo.mp4` or `--attach ./flow.png`. Use a bare path for video. Verify the published body points to the uploaded media. If an upload failed, check for an existing PR before retrying.
+Create drafts with `gh pr create --draft`, even without media. In T3 Code, immediately call `link_pull_request` with the full URL. Update an existing PR with `gh pr edit`.
+
+For images and videos, pass one `--attach` per file on create or edit. Put `![what changed](./flow.png)` or `![demo](./demo.mp4)` directly below the opening sentence and pass the matching `--attach ./flow.png` or `--attach ./demo.mp4`. Use a bare path for video. Verify the published body points to the uploaded media.
+
+An upload error can still leave a published PR. Check the returned URL or look up the branch's PR before retrying. Use `gh pr edit` to attach only the missing files.
 
 If GraphQL is rate-limited, use `gh api repos/{owner}/{repo}/pulls -f title=… -f head=… -f base=… -F draft=true -F body=@<file>` with media placeholders until uploads work again. Report the URL and anything only the user can fill.
 
