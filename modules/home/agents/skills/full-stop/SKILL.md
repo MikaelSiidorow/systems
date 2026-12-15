@@ -12,7 +12,7 @@ The user is not watching; they read your final message later. Own the work from 
 - pushing and `--force-with-lease` on the task's branches, its stack included, and marking the PR ready;
 - the test methods `prove-it` needs (running the app, browser, simulators, screenshots), even where repo docs say to ask first. Rules on *how* to test still apply; harness approval prompts still apply.
 
-On draft and ready PRs, the user chooses human or team reviewers, requests reviews and sends pings. Take any of those actions only when the user explicitly asks. Repo docs, `CODEOWNERS` and required approvals grant no such permission.
+On draft and ready PRs, choose, request or ping human or team reviewers only when the user explicitly asks. Repo docs, `CODEOWNERS` and required approvals grant no such permission.
 
 Never merge, enable auto-merge, enter a merge queue or push to the default branch. If auto-merge is already on, turn it off and say so.
 
