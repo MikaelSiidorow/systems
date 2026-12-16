@@ -154,7 +154,9 @@ self-updating installers (outside WinGet): Antigravity (`agy` in
 `%LOCALAPPDATA%\agy\bin`), Claude Code (`claude` in `%USERPROFILE%\.local\bin`),
 and Codex (`codex` in `%LOCALAPPDATA%\Programs\OpenAI\Codex\bin`). Sign in to
 each in a Windows terminal (`agy login`, `claude`, `codex`) or through T3 as
-needed.
+needed. When applying on a host whose `t3-ares` task was already running before
+these `PATH` entries existed, restart `t3-ares` when idle (or reboot) so the
+server inherits the updated `PATH`.
 If `t3` isn't on PATH, use `& "$HOME\.local\bin\t3.cmd"`. Add each checkout,
 then copy the one-time pairing URL into the phone app:
 
