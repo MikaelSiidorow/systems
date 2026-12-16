@@ -11,6 +11,10 @@
 }:
 let
   inherit (config.agents) telemetry;
+  instructions =
+    builtins.readFile ./shared/AGENTS.md
+    + lib.optionalString pkgs.stdenv.hostPlatform.isLinux ("\n" + builtins.readFile ./shared/linux.md);
+
   grafana = if telemetry == null then null else telemetry.grafana;
   socket = if telemetry == null then null else telemetry.grafanaSocket;
   grafanaHost =
@@ -602,8 +606,8 @@ in
     file =
       skillFiles
       // {
-        ".claude/CLAUDE.md".source = ./shared/AGENTS.md;
-        ".codex/AGENTS.md".source = ./shared/AGENTS.md;
+        ".claude/CLAUDE.md".text = instructions;
+        ".codex/AGENTS.md".text = instructions;
         ".claude/hooks/bash-wait-guard".source = lib.getExe claudeBashWaitGuard;
         ".codex/rules/nix-managed.rules".source = ./codex/rules/nix-managed.rules;
         ".claude/statusline-command.sh" = {
@@ -614,7 +618,7 @@ in
         };
       }
       // lib.optionalAttrs (!pkgs.stdenv.hostPlatform.isDarwin) {
-        ".gemini/AGENTS.md".source = ./shared/AGENTS.md;
+        ".gemini/AGENTS.md".text = instructions;
       }
       // lib.optionalAttrs (!pkgs.stdenv.hostPlatform.isDarwin && telemetry != null) {
         ".gemini/config/hooks.json".source = antigravityHooks;
