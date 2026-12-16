@@ -93,8 +93,8 @@ properties:
     # Official native installer rather than WinGet's community-maintained
     # Google.AntigravityCLI portable package, so agy's built-in background
     # auto-updater doesn't fight WinGet/UniGetUI tracking. Check presence only
-    # without executing user-writable binaries elevated, and run the installer
-    # on a Limited S4U task to preserve the UAC boundary.
+    # without executing user-writable binaries; run missing installs in a
+    # one-shot S4U task matching t3-ares's principal.
     - resource: PSDscResources/Script
       id: agyCli
       directives:
@@ -182,8 +182,8 @@ properties:
           }
     # Official native installer rather than WinGet, so Claude Code's built-in
     # self-updater doesn't fight WinGet/UniGetUI tracking. Check presence only
-    # without executing user-writable binaries elevated, and run the installer
-    # on a Limited S4U task to preserve the UAC boundary.
+    # without executing user-writable binaries; run missing installs in a
+    # one-shot S4U task matching t3-ares's principal.
     - resource: PSDscResources/Script
       id: claudeCli
       directives:
@@ -270,8 +270,9 @@ properties:
           }
     # Official native installer rather than WinGet, so Codex's standalone
     # self-updater doesn't fight WinGet/UniGetUI tracking. Check presence only
-    # without executing user-writable binaries elevated, and run the installer
-    # on a Limited S4U task to preserve the UAC boundary.
+    # without executing user-writable binaries; run missing installs in a
+    # one-shot S4U task matching t3-ares's principal (which also avoids sshd's
+    # untrusted-mount-point block on Codex's junction).
     - resource: PSDscResources/Script
       id: codexCli
       directives:
