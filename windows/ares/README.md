@@ -37,7 +37,8 @@ Its setup is declared for `winget configure`, one file per area:
   power, and automatic Windows updates off (on purpose), with no drivers
   through Windows Update and Windows pinned to 25H2. The BIOS's Wake-on-LAN
   setting is outside its reach.
-- [`t3.dsc.yaml`](t3.dsc.yaml) installs T3 Code Desktop and starts the
+- [`t3.dsc.yaml`](t3.dsc.yaml) installs T3 Code Desktop, Node.js LTS, the
+  coding agent CLIs (`agy`, `claude`, `codex`), and starts the
   [native Windows server](#native-windows-t3) at boot.
 
 Windows security fixes go in only when asked, from Hestia:
@@ -147,7 +148,15 @@ change, close Desktop and run `windows/ares/configure.sh apply t3` when idle.
 This restarts the server if it predates the policy file or didn't load it. Verify it with
 `t3 policy show`, then reopen Desktop.
 
-In a Windows terminal, install and sign in to Codex or Claude if needed.
+`t3.dsc.yaml` installs Node.js LTS (`OpenJS.NodeJS.LTS`, required on `PATH` by
+T3's Antigravity sign-in) and the native coding agent CLIs via their official
+self-updating installers (outside WinGet): Antigravity (`agy` in
+`%LOCALAPPDATA%\agy\bin`), Claude Code (`claude` in `%USERPROFILE%\.local\bin`),
+and Codex (`codex` in `%LOCALAPPDATA%\Programs\OpenAI\Codex\bin`). Sign in to
+each in a Windows terminal (`agy login`, `claude`, `codex`) or through T3 as
+needed. When applying on a host whose `t3-ares` task was already running before
+these `PATH` entries existed, restart `t3-ares` when idle (or reboot) so the
+server inherits the updated `PATH`.
 If `t3` isn't on PATH, use `& "$HOME\.local\bin\t3.cmd"`. Add each checkout,
 then copy the one-time pairing URL into the phone app:
 

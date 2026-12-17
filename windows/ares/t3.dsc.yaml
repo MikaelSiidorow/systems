@@ -84,6 +84,350 @@ properties:
           } finally {
             Remove-Item -LiteralPath $installer -ErrorAction SilentlyContinue
           }
+    # Required on PATH by T3's Antigravity sign-in flow.
+    - resource: Microsoft.WinGet.DSC/WinGetPackage
+      id: OpenJS.NodeJS.LTS
+      settings:
+        id: OpenJS.NodeJS.LTS
+        source: winget
+    # Official native installer rather than WinGet's community-maintained
+    # Google.AntigravityCLI portable package, so agy's built-in background
+    # auto-updater doesn't fight WinGet/UniGetUI tracking. Check presence only
+    # without executing user-writable binaries; run missing installs in a
+    # one-shot S4U task matching t3-ares's principal.
+    - resource: PSDscResources/Script
+      id: agyCli
+      directives:
+        description: Antigravity CLI (agy) installed via official installer
+        securityContext: elevated
+      settings:
+        GetScript: |
+          $cli = "$env:LOCALAPPDATA\agy\bin\agy.exe"
+          @{ Result = [string]((Test-Path -LiteralPath $cli -PathType Leaf) -and ((Get-Item -LiteralPath $cli -Force).Length -gt 0)) }
+        TestScript: |
+          $dir = "$env:LOCALAPPDATA\agy\bin"
+          $cli = "$dir\agy.exe"
+          if (!(Test-Path -LiteralPath $cli -PathType Leaf) -or (Get-Item -LiteralPath $cli -Force).Length -eq 0) { return $false }
+          $envKey = [Microsoft.Win32.Registry]::CurrentUser.OpenSubKey('Environment', $false)
+          try {
+            $rawPath = if ($envKey) { [string]$envKey.GetValue('Path', '', [Microsoft.Win32.RegistryValueOptions]::DoNotExpandEnvironmentNames) } else { '' }
+          } finally {
+            if ($envKey) { $envKey.Dispose() }
+          }
+          $userPath = ($rawPath -split ';') | Where-Object { $_ -ne '' } | ForEach-Object { [Environment]::ExpandEnvironmentVariables($_).Trim().TrimEnd('\') }
+          $userPath -contains $dir
+        SetScript: |
+          $ErrorActionPreference = 'Stop'
+          $dir = "$env:LOCALAPPDATA\agy\bin"
+          $cli = "$dir\agy.exe"
+          # Ensure User Path includes $dir before running the upstream installer
+          # so it sees the entry already present and won't rewrite REG_EXPAND_SZ.
+          $envKey = [Microsoft.Win32.Registry]::CurrentUser.CreateSubKey('Environment')
+          try {
+            $rawPath = [string]$envKey.GetValue('Path', '', [Microsoft.Win32.RegistryValueOptions]::DoNotExpandEnvironmentNames)
+            $userPath = ($rawPath -split ';') | Where-Object { $_ -ne '' } | ForEach-Object { [Environment]::ExpandEnvironmentVariables($_).Trim().TrimEnd('\') }
+            if ($userPath -notcontains $dir) {
+              $newPath = if ([string]::IsNullOrWhiteSpace($rawPath)) { $dir } else { ($rawPath.TrimEnd(';')) + ';' + $dir }
+              $envKey.SetValue('Path', $newPath, [Microsoft.Win32.RegistryValueKind]::ExpandString)
+            }
+          } finally {
+            $envKey.Dispose()
+          }
+          $hasCli = (Test-Path -LiteralPath $cli -PathType Leaf) -and ((Get-Item -LiteralPath $cli -Force).Length -gt 0)
+          if (-not $hasCli) {
+            $taskName = 't3-install-agy'
+            $cmd = @(
+              '$ErrorActionPreference = ''Stop'''
+              '$PSDefaultParameterValues[''Invoke-WebRequest:UseBasicParsing''] = $true'
+              '[Net.ServicePointManager]::SecurityProtocol = [Net.ServicePointManager]::SecurityProtocol -bor [Net.SecurityProtocolType]::Tls12'
+              '$cli = "$env:LOCALAPPDATA\agy\bin\agy.exe"'
+              'if (Test-Path -LiteralPath $cli) { Remove-Item -LiteralPath $cli -Force }'
+              '$installer = Join-Path $env:TEMP ("agy-" + [guid]::NewGuid() + ".ps1")'
+              'try {'
+              '  Invoke-WebRequest https://antigravity.google/cli/install.ps1 -OutFile $installer'
+              '  & $installer'
+              '} finally {'
+              '  Remove-Item -LiteralPath $installer -Force -ErrorAction SilentlyContinue'
+              '}'
+              'if (!(Test-Path -LiteralPath $cli -PathType Leaf) -or (Get-Item -LiteralPath $cli -Force).Length -eq 0) { exit 1 }'
+              '& $cli --version *> $null'
+              'if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }'
+            ) -join "`n"
+            $encoded = [Convert]::ToBase64String([Text.Encoding]::Unicode.GetBytes($cmd))
+            $pwsh = "$env:SystemRoot\System32\WindowsPowerShell\v1.0\powershell.exe"
+            $action = New-ScheduledTaskAction -Execute $pwsh -WorkingDirectory $env:USERPROFILE -Argument "-NoLogo -NoProfile -NonInteractive -ExecutionPolicy Bypass -EncodedCommand $encoded"
+            $principal = New-ScheduledTaskPrincipal -UserId $env:USERNAME -LogonType S4U -RunLevel Limited
+            $settings = New-ScheduledTaskSettingsSet -ExecutionTimeLimit (New-TimeSpan -Minutes 10) -AllowStartIfOnBatteries -DontStopIfGoingOnBatteries
+            Unregister-ScheduledTask -TaskName $taskName -Confirm:$false -ErrorAction SilentlyContinue
+            Register-ScheduledTask -TaskName $taskName -Action $action -Principal $principal -Settings $settings -Force | Out-Null
+            try {
+              Start-ScheduledTask -TaskName $taskName
+              $deadline = [DateTime]::UtcNow.AddMinutes(10)
+              do {
+                Start-Sleep -Seconds 1
+                $task = Get-ScheduledTask -TaskName $taskName
+                $info = Get-ScheduledTaskInfo -TaskName $taskName
+                if ([DateTime]::UtcNow -gt $deadline) {
+                  Stop-ScheduledTask -TaskName $taskName -ErrorAction SilentlyContinue
+                  throw 'Antigravity CLI installer timed out'
+                }
+              } while ($task.State -in @('Running', 'Queued') -or $info.LastTaskResult -in @(267009, 267011))
+              if ($info.LastTaskResult -ne 0) { throw "Antigravity CLI installer failed (exit $($info.LastTaskResult))" }
+            } finally {
+              Unregister-ScheduledTask -TaskName $taskName -Confirm:$false -ErrorAction SilentlyContinue
+            }
+          }
+          if (!(Test-Path -LiteralPath $cli -PathType Leaf) -or (Get-Item -LiteralPath $cli -Force).Length -eq 0) {
+            throw 'Antigravity CLI binary missing after install'
+          }
+    # Official native installer rather than WinGet, so Claude Code's built-in
+    # self-updater doesn't fight WinGet/UniGetUI tracking. Check presence only
+    # without executing user-writable binaries; run missing installs in a
+    # one-shot S4U task matching t3-ares's principal.
+    - resource: PSDscResources/Script
+      id: claudeCli
+      directives:
+        description: Claude Code CLI installed via official installer
+        securityContext: elevated
+      settings:
+        GetScript: |
+          $cli = "$env:USERPROFILE\.local\bin\claude.exe"
+          @{ Result = [string]((Test-Path -LiteralPath $cli -PathType Leaf) -and ((Get-Item -LiteralPath $cli -Force).Length -gt 0)) }
+        TestScript: |
+          $dir = "$env:USERPROFILE\.local\bin"
+          $cli = "$dir\claude.exe"
+          if (!(Test-Path -LiteralPath $cli -PathType Leaf) -or (Get-Item -LiteralPath $cli -Force).Length -eq 0) { return $false }
+          $envKey = [Microsoft.Win32.Registry]::CurrentUser.OpenSubKey('Environment', $false)
+          try {
+            $rawPath = if ($envKey) { [string]$envKey.GetValue('Path', '', [Microsoft.Win32.RegistryValueOptions]::DoNotExpandEnvironmentNames) } else { '' }
+          } finally {
+            if ($envKey) { $envKey.Dispose() }
+          }
+          $userPath = ($rawPath -split ';') | Where-Object { $_ -ne '' } | ForEach-Object { [Environment]::ExpandEnvironmentVariables($_).Trim().TrimEnd('\') }
+          $userPath -contains $dir
+        SetScript: |
+          $ErrorActionPreference = 'Stop'
+          $dir = "$env:USERPROFILE\.local\bin"
+          $cli = "$dir\claude.exe"
+          # Ensure User Path includes $dir before running the upstream installer
+          # so it sees the entry already present and won't rewrite REG_EXPAND_SZ.
+          $envKey = [Microsoft.Win32.Registry]::CurrentUser.CreateSubKey('Environment')
+          try {
+            $rawPath = [string]$envKey.GetValue('Path', '', [Microsoft.Win32.RegistryValueOptions]::DoNotExpandEnvironmentNames)
+            $userPath = ($rawPath -split ';') | Where-Object { $_ -ne '' } | ForEach-Object { [Environment]::ExpandEnvironmentVariables($_).Trim().TrimEnd('\') }
+            if ($userPath -notcontains $dir) {
+              $newPath = if ([string]::IsNullOrWhiteSpace($rawPath)) { $dir } else { ($rawPath.TrimEnd(';')) + ';' + $dir }
+              $envKey.SetValue('Path', $newPath, [Microsoft.Win32.RegistryValueKind]::ExpandString)
+            }
+          } finally {
+            $envKey.Dispose()
+          }
+          $hasCli = (Test-Path -LiteralPath $cli -PathType Leaf) -and ((Get-Item -LiteralPath $cli -Force).Length -gt 0)
+          if (-not $hasCli) {
+            $taskName = 't3-install-claude'
+            $cmd = @(
+              '$ErrorActionPreference = ''Stop'''
+              '$PSDefaultParameterValues[''Invoke-WebRequest:UseBasicParsing''] = $true'
+              '[Net.ServicePointManager]::SecurityProtocol = [Net.ServicePointManager]::SecurityProtocol -bor [Net.SecurityProtocolType]::Tls12'
+              '$cli = "$env:USERPROFILE\.local\bin\claude.exe"'
+              '$installer = Join-Path $env:TEMP ("claude-" + [guid]::NewGuid() + ".ps1")'
+              'try {'
+              '  Invoke-WebRequest https://claude.ai/install.ps1 -OutFile $installer'
+              '  & $installer'
+              '} finally {'
+              '  Remove-Item -LiteralPath $installer -Force -ErrorAction SilentlyContinue'
+              '}'
+              'if (!(Test-Path -LiteralPath $cli -PathType Leaf) -or (Get-Item -LiteralPath $cli -Force).Length -eq 0) { exit 1 }'
+              '& $cli --version *> $null'
+              'if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }'
+            ) -join "`n"
+            $encoded = [Convert]::ToBase64String([Text.Encoding]::Unicode.GetBytes($cmd))
+            $pwsh = "$env:SystemRoot\System32\WindowsPowerShell\v1.0\powershell.exe"
+            $action = New-ScheduledTaskAction -Execute $pwsh -WorkingDirectory $env:USERPROFILE -Argument "-NoLogo -NoProfile -NonInteractive -ExecutionPolicy Bypass -EncodedCommand $encoded"
+            $principal = New-ScheduledTaskPrincipal -UserId $env:USERNAME -LogonType S4U -RunLevel Limited
+            $settings = New-ScheduledTaskSettingsSet -ExecutionTimeLimit (New-TimeSpan -Minutes 10) -AllowStartIfOnBatteries -DontStopIfGoingOnBatteries
+            Unregister-ScheduledTask -TaskName $taskName -Confirm:$false -ErrorAction SilentlyContinue
+            Register-ScheduledTask -TaskName $taskName -Action $action -Principal $principal -Settings $settings -Force | Out-Null
+            try {
+              Start-ScheduledTask -TaskName $taskName
+              $deadline = [DateTime]::UtcNow.AddMinutes(10)
+              do {
+                Start-Sleep -Seconds 1
+                $task = Get-ScheduledTask -TaskName $taskName
+                $info = Get-ScheduledTaskInfo -TaskName $taskName
+                if ([DateTime]::UtcNow -gt $deadline) {
+                  Stop-ScheduledTask -TaskName $taskName -ErrorAction SilentlyContinue
+                  throw 'Claude Code installer timed out'
+                }
+              } while ($task.State -in @('Running', 'Queued') -or $info.LastTaskResult -in @(267009, 267011))
+              if ($info.LastTaskResult -ne 0) { throw "Claude Code installer failed (exit $($info.LastTaskResult))" }
+            } finally {
+              Unregister-ScheduledTask -TaskName $taskName -Confirm:$false -ErrorAction SilentlyContinue
+            }
+          }
+          if (!(Test-Path -LiteralPath $cli -PathType Leaf) -or (Get-Item -LiteralPath $cli -Force).Length -eq 0) {
+            throw 'Claude Code binary missing after install'
+          }
+    # Official native installer rather than WinGet, so Codex's standalone
+    # self-updater doesn't fight WinGet/UniGetUI tracking. Check presence only
+    # without executing user-writable binaries; run missing installs in a
+    # one-shot S4U task matching t3-ares's principal (which also avoids sshd's
+    # untrusted-mount-point block on Codex's junction).
+    - resource: PSDscResources/Script
+      id: codexCli
+      directives:
+        description: OpenAI Codex CLI installed via official installer
+        securityContext: elevated
+      settings:
+        GetScript: |
+          $dir = "$env:LOCALAPPDATA\Programs\OpenAI\Codex\bin"
+          $releasesRoot = [IO.Path]::GetFullPath("$env:USERPROFILE\.codex\packages\standalone\releases") + '\'
+          $cli = $null
+          $direct = "$dir\codex.exe"
+          if (Test-Path -LiteralPath $direct -PathType Leaf) {
+            $cli = $direct
+          } else {
+            $p = $dir
+            for ($i = 0; $i -lt 4 -and $p; $i++) {
+              $item = Get-Item -LiteralPath $p -Force -ErrorAction SilentlyContinue
+              if ($item -and $item.LinkType -eq 'Junction' -and $item.Target) {
+                $p = @($item.Target)[0]
+              } elseif ($p -match '^(.*\\current)(\\bin)$') {
+                $c = Get-Item -LiteralPath $Matches[1] -Force -ErrorAction SilentlyContinue
+                if ($c -and $c.LinkType -eq 'Junction' -and $c.Target) { $p = Join-Path (@($c.Target)[0]) 'bin' } else { break }
+              } else { break }
+            }
+            if ($p) {
+              $candidate = [IO.Path]::GetFullPath((Join-Path $p 'codex.exe'))
+              if ($candidate.StartsWith($releasesRoot, [StringComparison]::OrdinalIgnoreCase) -and (Test-Path -LiteralPath $candidate -PathType Leaf)) {
+                $cli = $candidate
+              }
+            }
+          }
+          @{ Result = [string]($null -ne $cli -and (Get-Item -LiteralPath $cli -Force).Length -gt 0) }
+        TestScript: |
+          $dir = "$env:LOCALAPPDATA\Programs\OpenAI\Codex\bin"
+          $envKey = [Microsoft.Win32.Registry]::CurrentUser.OpenSubKey('Environment', $false)
+          try {
+            $rawPath = if ($envKey) { [string]$envKey.GetValue('Path', '', [Microsoft.Win32.RegistryValueOptions]::DoNotExpandEnvironmentNames) } else { '' }
+          } finally {
+            if ($envKey) { $envKey.Dispose() }
+          }
+          $userPath = ($rawPath -split ';') | Where-Object { $_ -ne '' } | ForEach-Object { [Environment]::ExpandEnvironmentVariables($_).Trim().TrimEnd('\') }
+          if ($userPath -notcontains $dir) { return $false }
+          $releasesRoot = [IO.Path]::GetFullPath("$env:USERPROFILE\.codex\packages\standalone\releases") + '\'
+          $cli = $null
+          $direct = "$dir\codex.exe"
+          if (Test-Path -LiteralPath $direct -PathType Leaf) {
+            $cli = $direct
+          } else {
+            # Elevated SSH sessions block traversing user-owned junctions
+            # (untrusted mount point); inspect the junction targets directly
+            # without executing anything, bounded to Codex's standalone tree.
+            $p = $dir
+            for ($i = 0; $i -lt 4 -and $p; $i++) {
+              $item = Get-Item -LiteralPath $p -Force -ErrorAction SilentlyContinue
+              if ($item -and $item.LinkType -eq 'Junction' -and $item.Target) {
+                $p = @($item.Target)[0]
+              } elseif ($p -match '^(.*\\current)(\\bin)$') {
+                $c = Get-Item -LiteralPath $Matches[1] -Force -ErrorAction SilentlyContinue
+                if ($c -and $c.LinkType -eq 'Junction' -and $c.Target) { $p = Join-Path (@($c.Target)[0]) 'bin' } else { break }
+              } else { break }
+            }
+            if ($p) {
+              $candidate = [IO.Path]::GetFullPath((Join-Path $p 'codex.exe'))
+              if ($candidate.StartsWith($releasesRoot, [StringComparison]::OrdinalIgnoreCase) -and (Test-Path -LiteralPath $candidate -PathType Leaf)) {
+                $cli = $candidate
+              }
+            }
+          }
+          $null -ne $cli -and (Get-Item -LiteralPath $cli -Force).Length -gt 0
+        SetScript: |
+          $ErrorActionPreference = 'Stop'
+          $dir = "$env:LOCALAPPDATA\Programs\OpenAI\Codex\bin"
+          $releasesRoot = [IO.Path]::GetFullPath("$env:USERPROFILE\.codex\packages\standalone\releases") + '\'
+          $resolveCli = {
+            $direct = "$dir\codex.exe"
+            if (Test-Path -LiteralPath $direct -PathType Leaf) { return $direct }
+            $p = $dir
+            for ($i = 0; $i -lt 4 -and $p; $i++) {
+              $item = Get-Item -LiteralPath $p -Force -ErrorAction SilentlyContinue
+              if ($item -and $item.LinkType -eq 'Junction' -and $item.Target) {
+                $p = @($item.Target)[0]
+              } elseif ($p -match '^(.*\\current)(\\bin)$') {
+                $cur = Get-Item -LiteralPath $Matches[1] -Force -ErrorAction SilentlyContinue
+                if ($cur -and $cur.LinkType -eq 'Junction' -and $cur.Target) { $p = Join-Path (@($cur.Target)[0]) 'bin' } else { break }
+              } else { break }
+            }
+            if (-not $p) { return $null }
+            $candidate = [IO.Path]::GetFullPath((Join-Path $p 'codex.exe'))
+            if ($candidate.StartsWith($releasesRoot, [StringComparison]::OrdinalIgnoreCase) -and (Test-Path -LiteralPath $candidate -PathType Leaf)) {
+              return $candidate
+            }
+            return $null
+          }
+          # Ensure User Path includes $dir before running the upstream installer
+          # so Codex's Path-Contains check matches and skips its REG_SZ rewrite.
+          $envKey = [Microsoft.Win32.Registry]::CurrentUser.CreateSubKey('Environment')
+          try {
+            $rawPath = [string]$envKey.GetValue('Path', '', [Microsoft.Win32.RegistryValueOptions]::DoNotExpandEnvironmentNames)
+            $userPath = ($rawPath -split ';') | Where-Object { $_ -ne '' } | ForEach-Object { [Environment]::ExpandEnvironmentVariables($_).Trim().TrimEnd('\') }
+            if ($userPath -notcontains $dir) {
+              $newPath = if ([string]::IsNullOrWhiteSpace($rawPath)) { $dir } else { ($rawPath.TrimEnd(';')) + ';' + $dir }
+              $envKey.SetValue('Path', $newPath, [Microsoft.Win32.RegistryValueKind]::ExpandString)
+            }
+          } finally {
+            $envKey.Dispose()
+          }
+          $cli = & $resolveCli
+          $hasCli = $null -ne $cli -and (Get-Item -LiteralPath $cli -Force).Length -gt 0
+          if (-not $hasCli) {
+            $taskName = 't3-install-codex'
+            $cmd = @(
+              '$ErrorActionPreference = ''Stop'''
+              '$PSDefaultParameterValues[''Invoke-WebRequest:UseBasicParsing''] = $true'
+              '[Net.ServicePointManager]::SecurityProtocol = [Net.ServicePointManager]::SecurityProtocol -bor [Net.SecurityProtocolType]::Tls12'
+              '$env:CODEX_NON_INTERACTIVE = ''1'''
+              '$installer = Join-Path $env:TEMP ("codex-" + [guid]::NewGuid() + ".ps1")'
+              'try {'
+              '  Invoke-WebRequest https://chatgpt.com/codex/install.ps1 -OutFile $installer'
+              '  & $installer'
+              '} finally {'
+              '  Remove-Item -LiteralPath $installer -Force -ErrorAction SilentlyContinue'
+              '}'
+              '$cli = "$env:LOCALAPPDATA\Programs\OpenAI\Codex\bin\codex.exe"'
+              'if (!(Test-Path -LiteralPath $cli -PathType Leaf) -or (Get-Item -LiteralPath $cli -Force).Length -eq 0) { exit 1 }'
+              '& $cli --version *> $null'
+              'if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }'
+            ) -join "`n"
+            $encoded = [Convert]::ToBase64String([Text.Encoding]::Unicode.GetBytes($cmd))
+            $pwsh = "$env:SystemRoot\System32\WindowsPowerShell\v1.0\powershell.exe"
+            $action = New-ScheduledTaskAction -Execute $pwsh -WorkingDirectory $env:USERPROFILE -Argument "-NoLogo -NoProfile -NonInteractive -ExecutionPolicy Bypass -EncodedCommand $encoded"
+            $principal = New-ScheduledTaskPrincipal -UserId $env:USERNAME -LogonType S4U -RunLevel Limited
+            $settings = New-ScheduledTaskSettingsSet -ExecutionTimeLimit (New-TimeSpan -Minutes 10) -AllowStartIfOnBatteries -DontStopIfGoingOnBatteries
+            Unregister-ScheduledTask -TaskName $taskName -Confirm:$false -ErrorAction SilentlyContinue
+            Register-ScheduledTask -TaskName $taskName -Action $action -Principal $principal -Settings $settings -Force | Out-Null
+            try {
+              Start-ScheduledTask -TaskName $taskName
+              $deadline = [DateTime]::UtcNow.AddMinutes(10)
+              do {
+                Start-Sleep -Seconds 1
+                $task = Get-ScheduledTask -TaskName $taskName
+                $info = Get-ScheduledTaskInfo -TaskName $taskName
+                if ([DateTime]::UtcNow -gt $deadline) {
+                  Stop-ScheduledTask -TaskName $taskName -ErrorAction SilentlyContinue
+                  throw 'Codex CLI installer timed out'
+                }
+              } while ($task.State -in @('Running', 'Queued') -or $info.LastTaskResult -in @(267009, 267011))
+              if ($info.LastTaskResult -ne 0) { throw "Codex CLI installer failed (exit $($info.LastTaskResult))" }
+            } finally {
+              Unregister-ScheduledTask -TaskName $taskName -Confirm:$false -ErrorAction SilentlyContinue
+            }
+            $cli = & $resolveCli
+          }
+          if ($null -eq $cli -or (Get-Item -LiteralPath $cli -Force).Length -eq 0) {
+            throw 'Codex CLI binary missing after install'
+          }
     # 't3 service install' on Windows requires an interactive login. Use
     # the user's limited token at boot so Wake-on-LAN is enough. Run the
     # launcher target directly: stopping cmd.exe leaves t3.exe running.
