@@ -7,7 +7,9 @@
 {
   config,
   inputs,
+  lib,
   pkgs,
+  username,
   ...
 }:
 let
@@ -26,6 +28,16 @@ in
     # The user every session from the dev stack belongs to: its data moves
     # over, and new sessions join it.
     ingest.login = "dev";
+    resources = {
+      enable = true;
+      user = username;
+      sessionIds = true;
+      device = "nvme0n1";
+      smart = true;
+      # Kingston NV3 500 GB, https://www.kingston.com/datasheets/SNV3S_en.pdf
+      ratedTBW = 160;
+      dailyWriteGiB = 100;
+    };
     archive.keepDays = 90;
     # Saha's own spans and Hirsi's, to the cluster's Tempo and Prometheus
     # through Alloy's services receiver (monitoring.nix).
@@ -35,6 +47,10 @@ in
   # it is refused (saha.nix restarts the exporter).
   sops.secrets.saha-ingest-token.restartUnits = [ "saha-migrate.service" ];
   services.postgresql.package = pkgs.postgresql_18;
+
+  # The sampler shares the agent user's uid. Cleaning up Node processes
+  # can give it a clean SIGTERM exit even though sampling should continue.
+  systemd.services.saha-resources.serviceConfig.Restart = lib.mkForce "always";
 
   # Let interactive work go first during catch-up. Podman puts the actual
   # workloads in separate scopes, so move those too. PostgreSQL and Alloy
