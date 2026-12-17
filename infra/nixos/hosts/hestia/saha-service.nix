@@ -8,6 +8,7 @@
   config,
   inputs,
   pkgs,
+  username,
   ...
 }:
 let
@@ -26,6 +27,16 @@ in
     # The user every session from the dev stack belongs to: its data moves
     # over, and new sessions join it.
     ingest.login = "dev";
+    resources = {
+      enable = true;
+      user = username;
+      sessionIds = true;
+      device = "nvme0n1";
+      smart = true;
+      # Kingston NV3 500 GB, https://www.kingston.com/datasheets/SNV3S_en.pdf
+      ratedTBW = 160;
+      dailyWriteGiB = 100;
+    };
     archive.keepDays = 90;
     # Saha's own spans and Hirsi's, to the cluster's Tempo and Prometheus
     # through Alloy's services receiver (monitoring.nix).
