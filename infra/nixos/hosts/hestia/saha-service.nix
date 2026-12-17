@@ -7,6 +7,7 @@
 {
   config,
   inputs,
+  lib,
   pkgs,
   username,
   ...
@@ -46,6 +47,10 @@ in
   # it is refused (saha.nix restarts the exporter).
   sops.secrets.saha-ingest-token.restartUnits = [ "saha-migrate.service" ];
   services.postgresql.package = pkgs.postgresql_18;
+
+  # The sampler shares the agent user's uid. Cleaning up Node processes
+  # can give it a clean SIGTERM exit even though sampling should continue.
+  systemd.services.saha-resources.serviceConfig.Restart = lib.mkForce "always";
 
   # Let interactive work go first during catch-up. Podman puts the actual
   # workloads in separate scopes, so move those too. PostgreSQL and Alloy
