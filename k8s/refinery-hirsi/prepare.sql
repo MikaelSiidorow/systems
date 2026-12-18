@@ -20,7 +20,9 @@ BEGIN
 END $$;
 
 CREATE ROLE refinery_hirsi LOGIN REPLICATION;
-GRANT CONNECT ON DATABASE refinery TO refinery_hirsi;
+-- The manager runs CREATE SCHEMA IF NOT EXISTS hirsi on each lease setup.
+-- PostgreSQL checks CREATE even when the schema already exists.
+GRANT CONNECT, CREATE ON DATABASE refinery TO refinery_hirsi;
 GRANT USAGE ON SCHEMA public, refinery, refinery_0 TO refinery_hirsi;
 GRANT SELECT ON public."user", public.content_idea, public.content_settings,
   public.content_artifact, refinery.permissions, refinery_0.clients,

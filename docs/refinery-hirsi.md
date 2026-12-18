@@ -91,7 +91,8 @@ ssh root@"${OLYMPUS:?}" 'runuser -u postgres -- psql -X -d refinery' < k8s/refin
    Use interactive psql `\password refinery_hirsi` and
    `\password refinery_hirsi_cvr` as postgres with the staged passwords.
    Verify SCRAM authentication over the single-node pod bridge. Only the
-   manager requires replication privileges.
+   manager requires replication privileges. It also needs CREATE on the
+   refinery database to initialize its lease schema at every startup.
 4. Activate with a reviewed change to
    `k8s/clusters/olympus/refinery.yaml`. Set `spec.path` to
    `./k8s/refinery-hirsi`, remove suspension, and reconcile. Keep the
@@ -105,6 +106,10 @@ ssh root@"${OLYMPUS:?}" 'runuser -u postgres -- psql -X -d refinery' < k8s/refin
    any login. Check manager `/ready` on 4850, syncer logs for completed
    restore and CVR setup, and the slot `refinery_hirsi` for advancing WAL.
    A TCP listener alone can be present while restoration is in progress.
+   Zero's stored `publishedSchema` may describe its broader publication.
+   If the manager warns of a mismatch, confirm both active publication lists
+   and the four replicated application tables. Keep DDL frozen during the
+   rollout and rehearse a fresh replica copy before future schema changes.
    Confirm a pod outside the syncer cannot reach `refinery-callbacks` or
    the private stream. Verify the public app returns 404 for direct sync
    callback requests. Use private port forwarding to check views as an
