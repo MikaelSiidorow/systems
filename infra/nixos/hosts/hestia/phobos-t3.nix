@@ -52,7 +52,7 @@ in
     publicKey = "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIK1HoSbMFCrVPSXlGsXHPKJK0ekhddfNP84B5sFBTlis";
   };
 
-  # Pause retries while the power watcher reports standby.
+  # Pause retries in standby and back off in-process when offline so switches don't fail.
   systemd.services.phobos-t3-tunnel = {
     description = "Tunnel phobos's T3 Code server to Hestia";
     wantedBy = [ "multi-user.target" ];
@@ -61,8 +61,9 @@ in
     startLimitIntervalSec = 0;
     serviceConfig = {
       User = username;
+      NotifyAccess = "all";
       ExecStart = builtins.concatStringsSep " " [
-        "${import ./ares-ssh.nix pkgs} -N -o BatchMode=yes"
+        "${import ./ares-ssh.nix pkgs}/bin/ares-ssh -N -o BatchMode=yes"
         "-o ExitOnForwardFailure=yes -o ServerAliveInterval=15 -o ServerAliveCountMax=3"
         "-L 127.0.0.1:${toString localPort}:127.0.0.1:${toString localPort} phobos"
       ];

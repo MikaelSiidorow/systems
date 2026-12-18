@@ -9,7 +9,7 @@ let
   key = if config.networking.hostName == "phobos" then "id_ed25519_ares_t3" else "id_ed25519_ares";
   ssh =
     if config.networking.hostName == "hestia" then
-      import ./hestia/ares-ssh.nix pkgs
+      "${import ./hestia/ares-ssh.nix pkgs}/bin/ares-ssh"
     else
       "${pkgs.openssh}/bin/ssh";
 in
@@ -26,8 +26,12 @@ in
   # T3 rejects HTTP peer links to 100.64.x.x. Each host gets its own
   # encrypted path to Windows so phobos still works when Hestia is down.
   home-manager.users.${username}.systemd.user.services.ares-t3-tunnel = {
-    Unit.Description = "Forward the Windows T3 server on ares to loopback";
+    Unit = {
+      Description = "Forward the Windows T3 server on ares to loopback";
+      StartLimitIntervalSec = 0;
+    };
     Service = {
+      NotifyAccess = "all";
       ExecStart = builtins.concatStringsSep " " [
         "${ssh} -NT -o BatchMode=yes -o StrictHostKeyChecking=yes"
         "-o IdentitiesOnly=yes -o IdentityAgent=none -i %h/.ssh/${key}"
