@@ -60,16 +60,23 @@ pkgs.writeShellApplication {
       done
     }
 
-    is_fatal_ssh_error() {
-      grep -Eiq \
-        'permission denied|authentication failed|too many authentication failures|no more authentication methods|host key verification failed|remote host identification has changed|offending .* key|no .* host key is known|could not request local forwarding|cannot listen to port|cannot bind|address already in use|port forwarding failed|bad configuration option|command-line line|not accessible: no such file or directory|no such identity|unprotected private key file|name or service not known' \
-        "$1"
+    is_transient_line() {
+      printf '%s\n' "$1" | grep -Eiq \
+        '^ssh: connect to host .*: (connection timed out|operation timed out|connection refused|no route to host|network is unreachable|host is unreachable|network is down|connection reset by peer|software caused connection abort)$|^connection timed out during banner exchange$|^banner exchange: connection to .*: (connection timed out|operation timed out|connection refused|connection reset by peer|broken pipe)$|^connection to .* timed out$|^channel [0-9]+: open failed: connect failed: (connection refused|connection timed out|operation timed out|no route to host|network is unreachable|host is unreachable)$|^stdio forwarding failed$|^kex_exchange_identification: (connection closed by remote host|read: connection reset by peer|read: connection timed out|read: operation timed out)$|^connection closed by (remote host|unknown port [0-9]+|[^ ]+ port [0-9]+)$|^connection to .* closed by remote host\.?$|^read from remote host .*: (connection reset by peer|connection timed out|operation timed out|no route to host|network is unreachable|host is unreachable)$|^client_loop: send disconnect: (broken pipe|connection reset by peer|connection timed out|no route to host|network is unreachable|host is unreachable)$|^timeout, server .* not responding\.?$|^ssh: could not resolve hostname .*: temporary failure in name resolution$'
     }
 
     is_transient_ssh_error() {
-      grep -Eiq \
-        'connection timed out|operation timed out|timed out|connection refused|no route to host|network is unreachable|host is unreachable|connection reset by peer|connection closed by|broken pipe|not responding|stdio forwarding failed|kex_exchange_identification|temporary failure in name resolution' \
-        "$1"
+      local seen=0
+      local line
+      while IFS= read -r line || [ -n "$line" ]; do
+        line="''${line%$'\r'}"
+        [ -z "$line" ] && continue
+        seen=1
+        if ! is_transient_line "$line"; then
+          return 1
+        fi
+      done <"$1"
+      [ "$seen" -eq 1 ]
     }
 
     delay="$retry_initial"
@@ -123,7 +130,7 @@ pkgs.writeShellApplication {
         continue
       fi
 
-      if [ "$rc" -eq 255 ] && ! is_fatal_ssh_error "$err_file" && { [ -e "$standby_file" ] || is_transient_ssh_error "$err_file"; }; then
+      if [ "$rc" -eq 255 ] && is_transient_ssh_error "$err_file"; then
         if [ -e "$standby_file" ]; then
           continue
         fi
