@@ -67,11 +67,11 @@ of jitter. Check them on phobos with `systemctl list-timers nix-gc` and
 `systemctl --user list-timers docker-prune`.
 
 - Nix collects unreachable store paths and keeps all profile generations.
-- Rootless Docker trims unused build cache toward 20 GB. It also prunes
-  dangling images with creation dates older than a week, skipping that
-  step while Hirsi holds its host lock. Reproducible images can carry
-  old dates even when freshly built. Tagged images, containers, networks
-  and volumes stay.
+- Rootless Docker trims unused build cache toward 20 GB and prunes
+  dangling images with creation dates older than a week, skipping both
+  steps while Hirsi holds or waits on its host lock (cache pruning can
+  skew benchmarks, and reproducible images can carry old dates even when
+  freshly built). Tagged images, containers, networks and volumes stay.
 
 This frees space for reuse inside WSL. Returning space to the Windows
 drive requires separate offline compaction of the virtual disk.

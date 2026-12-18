@@ -145,12 +145,17 @@ in
       pkgs.util-linux
     ];
     script = ''
-      docker builder prune --force --max-used-space 20GB
-
-      # Hirsi can reuse untagged images by ID between tests. Reproducible
-      # builds can date even a brand new image to 1980.
-      exec 9>"$XDG_RUNTIME_DIR/hirsi-host.lock"
+      # Yield to any Hirsi job or queued timing run: build cache pruning can
+      # skew exclusive benchmarks, and Hirsi can reuse untagged images by ID
+      # whose reproducible builds are dated 1980.
+      lock="$XDG_RUNTIME_DIR/hirsi-host.lock"
+      exec 8>>"$lock.intent"
+      flock -n 8 || exit 0
+      exec 9>>"$lock"
       flock -n 9 || exit 0
+      exec 8>&-
+
+      docker builder prune --force --max-used-space 20GB
       docker image prune --force --filter until=168h
     '';
   };
