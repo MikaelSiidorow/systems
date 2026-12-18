@@ -7,8 +7,11 @@ Refinery has no browser installations to transfer.
 
 ## Before scheduling downtime
 
-1. Build the three private images in Hirsi Actions from the reviewed
-   Refinery and Hirsi commits. Record the linux/amd64 image digests.
+1. Use the private shared `hirsi/manager` and `hirsi/syncer` releases for
+   the commit pinned in Refinery's `pilot/hirsi-revision`. Release
+   `refinery/app` from Refinery after its browser and recovery tests pass
+   against that pair. The SDK is a build input only. Record all three
+   linux/amd64 image digests.
    In the activation change, replace each `newTag` in
    [the overlay](../k8s/refinery-hirsi/kustomization.yaml) with its
    `digest: sha256:…`. The app digest covers both web and callbacks.
@@ -35,7 +38,9 @@ Refinery has no browser installations to transfer.
 ```bash
 set -euo pipefail
 for component in app manager syncer; do
-  image=$(COMPONENT="$component" yq -r '.images[] | select((.newName // .name) == ("ghcr.io/mikaelsiidorow/hirsi/refinery-" + strenv(COMPONENT))) | (.newName // .name) + "@" + .digest' k8s/refinery-hirsi/kustomization.yaml)
+  repo=hirsi
+  if [[ $component == app ]]; then repo=refinery; fi
+  image=$(IMAGE="ghcr.io/mikaelsiidorow/$repo/$component" yq -r '.images[] | select(.name == strenv(IMAGE)) | .name + "@" + .digest' k8s/refinery-hirsi/kustomization.yaml)
   [[ $image =~ @sha256:[a-f0-9]{64}$ ]]
   pod="refinery-pull-$component"
   kubectl -n refinery run "$pod" --image="$image" --image-pull-policy=Always --restart=Never \

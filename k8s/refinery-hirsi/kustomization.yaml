@@ -12,12 +12,11 @@ resources:
 # Resolve these release tags to approved digests before activating the overlay.
 images:
   - name: ghcr.io/mikaelsiidorow/refinery/app
-    newName: ghcr.io/mikaelsiidorow/hirsi/refinery-app
     newTag: 1.3.0
-  - name: ghcr.io/mikaelsiidorow/hirsi/refinery-manager
-    newTag: 1.3.0
-  - name: ghcr.io/mikaelsiidorow/hirsi/refinery-syncer
-    newTag: 1.3.0
+  - name: ghcr.io/mikaelsiidorow/hirsi/manager
+    newTag: 5a568ee26aea0b95a0c31475b0734827ac6b7b23
+  - name: ghcr.io/mikaelsiidorow/hirsi/syncer
+    newTag: 5a568ee26aea0b95a0c31475b0734827ac6b7b23
 
 # Retain the old replica and Deployment for rollback. Stop Zero before applying.
 replicas:

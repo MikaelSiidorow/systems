@@ -42,7 +42,7 @@ spec:
         fsGroup: 65532
       containers:
         - name: manager
-          image: ghcr.io/mikaelsiidorow/hirsi/refinery-manager
+          image: ghcr.io/mikaelsiidorow/hirsi/manager
           securityContext:
             allowPrivilegeEscalation: false
             capabilities:

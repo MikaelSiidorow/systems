@@ -27,7 +27,7 @@ spec:
         fsGroup: 65532
       initContainers:
         - name: wait-for-manager
-          image: ghcr.io/mikaelsiidorow/hirsi/refinery-syncer
+          image: ghcr.io/mikaelsiidorow/hirsi/syncer
           command:
             [
               sh,
@@ -36,7 +36,7 @@ spec:
             ]
       containers:
         - name: syncer
-          image: ghcr.io/mikaelsiidorow/hirsi/refinery-syncer
+          image: ghcr.io/mikaelsiidorow/hirsi/syncer
           securityContext:
             allowPrivilegeEscalation: false
             capabilities:
