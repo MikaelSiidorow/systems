@@ -1,0 +1,63 @@
+# Inactive until the refinery Flux Kustomization switches paths in maintenance.
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+resources:
+  - ../refinery
+  - callbacks.yaml
+  - manager.yaml
+  - syncer.yaml
+  - storage.yaml
+  - network.yaml
+
+# Resolve these release tags to approved digests before activating the overlay.
+images:
+  - name: ghcr.io/mikaelsiidorow/refinery/app
+    newName: ghcr.io/mikaelsiidorow/hirsi/refinery-app
+    newTag: 1.3.0
+  - name: ghcr.io/mikaelsiidorow/hirsi/refinery-manager
+    newTag: 1.3.0
+  - name: ghcr.io/mikaelsiidorow/hirsi/refinery-syncer
+    newTag: 1.3.0
+
+# Retain the old replica and Deployment for rollback. Stop Zero before applying.
+replicas:
+  - name: refinery-zero
+    count: 0
+
+patches:
+  - target:
+      kind: Deployment
+      name: refinery-app
+    patch: |-
+      - op: add
+        path: /spec/template/spec/automountServiceAccountToken
+        value: false
+      - op: add
+        path: /spec/template/spec/imagePullSecrets
+        value: [{name: refinery-ghcr}]
+      - op: add
+        path: /spec/template/spec/containers/0/env/-
+        value: {name: ORIGIN, value: https://refinery.miksu.app}
+  - target:
+      kind: Service
+      name: refinery-zero
+    patch: |-
+      - op: replace
+        path: /spec/selector/app
+        value: refinery-hirsi-syncer
+  # Hirsi only accepts WebSocket upgrades below /sync.
+  - target:
+      kind: Ingress
+      name: refinery-zero
+    patch: |-
+      - op: replace
+        path: /spec/rules/0/http/paths/0/path
+        value: /sync
+  # The public repository's rollout account no longer controls the release.
+  - target:
+      kind: Role
+      name: ci-deploy
+    patch: |-
+      - op: replace
+        path: /rules
+        value: []

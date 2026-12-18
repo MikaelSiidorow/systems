@@ -1,0 +1,105 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: refinery-hirsi-syncer
+  namespace: refinery
+spec:
+  replicas: 1
+  strategy:
+    type: Recreate
+  selector:
+    matchLabels:
+      app: refinery-hirsi-syncer
+  template:
+    metadata:
+      labels:
+        app: refinery-hirsi-syncer
+        app.kubernetes.io/name: refinery-hirsi-syncer
+        app.kubernetes.io/part-of: refinery
+    spec:
+      automountServiceAccountToken: false
+      imagePullSecrets:
+        - name: refinery-ghcr
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 65532
+        runAsGroup: 65532
+        fsGroup: 65532
+      initContainers:
+        - name: wait-for-manager
+          image: ghcr.io/mikaelsiidorow/hirsi/refinery-syncer
+          command:
+            [
+              sh,
+              -ec,
+              "until wget -T 5 -qO- http://refinery-hirsi-manager:4850/ready; do sleep 2; done",
+            ]
+      containers:
+        - name: syncer
+          image: ghcr.io/mikaelsiidorow/hirsi/refinery-syncer
+          securityContext:
+            allowPrivilegeEscalation: false
+            capabilities:
+              drop: [ALL]
+          resources:
+            requests:
+              memory: 128Mi
+              cpu: 50m
+            limits:
+              memory: 512Mi
+          startupProbe:
+            tcpSocket:
+              port: 4848
+            failureThreshold: 60
+            periodSeconds: 5
+          livenessProbe:
+            tcpSocket:
+              port: 4848
+            periodSeconds: 30
+            timeoutSeconds: 5
+          readinessProbe:
+            tcpSocket:
+              port: 4848
+          env:
+            - name: ZERO_APP_ID
+              value: refinery
+            - name: ZERO_CVR_DB
+              valueFrom:
+                secretKeyRef:
+                  name: refinery-hirsi
+                  key: ZERO_CVR_DB
+            - name: ZERO_REPLICA_FILE
+              value: /data/replica.db
+            - name: ZERO_CHANGE_STREAMER_URI
+              value: ws://refinery-hirsi-manager:4849/
+            - name: ZERO_CHANGE_STREAMER_SECRET
+              valueFrom:
+                secretKeyRef:
+                  name: refinery-hirsi
+                  key: ZERO_CHANGE_STREAMER_SECRET
+            - name: ZERO_QUERY_URL
+              value: http://refinery-callbacks/api/zero/get-queries
+            - name: ZERO_MUTATE_URL
+              value: http://refinery-callbacks/api/zero/mutate
+            - name: HIRSI_ALLOWED_ORIGINS
+              value: https://refinery.miksu.app
+            - name: HIRSI_SEND_QUEUE_BYTES
+              value: "67108864"
+            - name: OTEL_EXPORTER_OTLP_ENDPOINT
+              valueFrom:
+                configMapKeyRef:
+                  name: refinery-config
+                  key: OTEL_EXPORTER_OTLP_ENDPOINT
+          volumeMounts:
+            - name: data
+              mountPath: /data
+            - name: backup
+              mountPath: /backup
+              readOnly: true
+      volumes:
+        - name: data
+          persistentVolumeClaim:
+            claimName: refinery-hirsi-syncer
+        - name: backup
+          persistentVolumeClaim:
+            claimName: refinery-hirsi-backup
