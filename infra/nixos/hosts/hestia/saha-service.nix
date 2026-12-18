@@ -13,6 +13,8 @@
   ...
 }:
 let
+  system = pkgs.stdenv.hostPlatform.system;
+  nodejs_26 = inputs.node-runtime.legacyPackages.${system}.nodejs_26;
   host = "saha.miksu.app";
   tailnet = "100.64.0.3";
   # The syncer's: its client asks for it on the page's host, at this port.
@@ -21,7 +23,12 @@ in
 {
   imports = [ inputs.saha.nixosModules.default ];
 
+  # The resources collector uses the host Node, while web and migrations
+  # use the runtime from Saha's own package set.
+  nixpkgs.overlays = [ (_: _: { inherit nodejs_26; }) ];
+
   services.saha = {
+    webPackage = inputs.saha.packages.${system}.saha-web.override { inherit nodejs_26; };
     enable = true;
     origin = "https://${host}";
     ingest.tokenFile = config.sops.secrets.saha-ingest-token.path;

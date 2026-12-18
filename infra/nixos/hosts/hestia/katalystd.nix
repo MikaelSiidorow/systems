@@ -1,12 +1,11 @@
 {
   config,
-  inputs,
   pkgs,
   username,
   ...
 }:
 {
-  imports = [ inputs.katalyst.nixosModules.katalystd ];
+  imports = [ ../katalystd.nix ];
 
   sops.secrets.katalyst-machine-token = {
     sopsFile = ../../../secrets/katalyst-hestia.yaml;

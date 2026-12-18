@@ -17,7 +17,7 @@ let
     # node has no npm of its own, so pnpm stays in use.
     extraPathPackages = [
       pkgs.pnpm_12
-      pkgs.nodejs-slim_26
+      inputs.node-runtime.legacyPackages.${pkgs.stdenv.hostPlatform.system}.nodejs-slim_26
     ];
   };
 in

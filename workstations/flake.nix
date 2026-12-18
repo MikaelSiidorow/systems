@@ -8,6 +8,9 @@
     # Fast lane for browsers and selected fast-moving desktop apps.
     nixpkgs-unstable.url = "github:NixOS/nixpkgs/nixos-unstable";
 
+    # Drop once the pinned Node 26 runtimes include the JSON.parse fix.
+    node-runtime.url = "github:NixOS/nixpkgs/611f667e3964bf6fb3bd7f1e7e92051155cbb303";
+
     # Darwin (macOS) support; keep the release aligned with nixpkgs.
     nix-darwin = {
       url = "github:nix-darwin/nix-darwin/nix-darwin-26.05";
