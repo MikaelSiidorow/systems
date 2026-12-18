@@ -44,6 +44,10 @@ in
       # Kingston NV3 500 GB, https://www.kingston.com/datasheets/SNV3S_en.pdf
       ratedTBW = 160;
       dailyWriteGiB = 100;
+      windows = {
+        prometheus = "https://grafana.miksu.app/api/datasources/proxy/uid/prometheus/api/v1";
+        dailyWriteGiB = 100;
+      };
     };
     archive.keepDays = 90;
     # Saha's own spans and Hirsi's, to the cluster's Tempo and Prometheus

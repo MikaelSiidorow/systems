@@ -17,6 +17,10 @@ Its setup is declared for `winget configure`, one file per area:
   It uses built-in Windows PowerShell. From Hestia, run
   `windows/ares/configure.sh apply metrics` to install or repair it and
   `windows/ares/configure.sh test metrics` to check the script and task.
+  Saha uses the same feed. The WSL and NVMe counters are optional and
+  never require running the task as administrator. Run
+  `pwsh -NoProfile -File windows/ares/test-metrics.ps1` for a simulated
+  collector check without starting WSL or sending data.
   See [observability](../../docs/observability.md#home-compute) for the
   data it sends and how to verify delivery.
 - [`ssh.dsc.yaml`](ssh.dsc.yaml): the OpenSSH server and the keys allowed to
