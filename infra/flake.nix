@@ -7,6 +7,9 @@
     # Home Assistant moves faster than the stable NixOS release.
     nixpkgs-unstable.url = "github:NixOS/nixpkgs/nixos-unstable";
 
+    # Drop once the pinned Node 26 runtimes include the JSON.parse fix.
+    node-runtime.url = "github:NixOS/nixpkgs/611f667e3964bf6fb3bd7f1e7e92051155cbb303";
+
     # Keep client and server together; Renovate updates both revision pins.
     llm-agents.url = "github:numtide/llm-agents.nix/58a16a31ac76f5b75393c8351f836236ea570650";
 

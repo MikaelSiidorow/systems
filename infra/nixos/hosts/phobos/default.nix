@@ -34,7 +34,7 @@ in
   imports = [
     ../ares-t3.nix
     inputs.home-manager.nixosModules.home-manager
-    inputs.katalyst.nixosModules.katalystd
+    ../katalystd.nix
   ];
 
   wsl = {
