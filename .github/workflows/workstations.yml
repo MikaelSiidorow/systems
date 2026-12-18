@@ -132,66 +132,11 @@ jobs:
             nix-store --add-root "$RUNNER_TEMP/gcroots/${p##*/}" -r "$p" >/dev/null
           done
 
-  build-linux:
-    name: Build Linux Configuration
-    runs-on: ubuntu-latest
-    timeout-minutes: 45
-    permissions:
-      contents: read
-      # cache-nix-action purges superseded store caches
-      actions: write
-    steps:
-      - name: Checkout repository
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-
-      - name: Install Nix
-        uses: nixbuild/nix-quick-install-action@9f63be77f412a248c9d9a65a4c82cf066cdf8f0c # v35
-        with:
-          nix_conf: |
-            experimental-features = nix-command flakes
-            # llm-agents packages (T3 Code, Codex, Claude), as on the hosts; a
-            # from-source T3 Code build takes ~17 minutes.
-            extra-substituters = https://cache.numtide.com
-            extra-trusted-public-keys = niks3.numtide.com-1:DTx8wZduET09hRmMtKdQDxNNthLQETkc/yaX7M4qK0g=
-
-      # Restore on every run, save only on main, so pull requests never wait
-      # on an upload. Separate keys from deploy.yml's nix-<os>- caches.
-      - name: Restore and save Nix store
-        uses: nix-community/cache-nix-action@7df957e333c1e5da7721f60227dbba6d06080569 # v7
-        with:
-          primary-key: nix-workstations-${{ runner.os }}-${{ hashFiles('workstations/flake.lock', 'workstations/**/*.nix', 'modules/**/*.nix', '.github/workflows/workstations.yml') }}
-          restore-prefixes-first-match: nix-workstations-${{ runner.os }}-
-          save: ${{ github.event_name == 'push' }}
-          gc-max-store-size: 3G
-          purge: ${{ github.event_name == 'push' }}
-          purge-prefixes: nix-workstations-${{ runner.os }}-
-          purge-created: 0
-          purge-primary-key: never
-
-      - name: Build home-manager configuration
-        run: |
-          nix build .#homeConfigurations.\"mikaelsiidorow@tpad\".activationPackage \
-            --show-trace \
-            --fallback
-
-      # See the same step in build-darwin.
-      - name: Keep the T3 Code build in the cache
-        if: github.event_name == 'push'
-        run: |
-          drv=$(nix path-info --derivation .#homeConfigurations.\"mikaelsiidorow@tpad\".activationPackage)
-          mkdir -p "$RUNNER_TEMP/gcroots"
-          paths=$(nix-store -qR --include-outputs "$drv" | grep -E -- '-t3code-[0-9.]+(-desktop)?$' || true)
-          for p in $paths; do
-            nix-store --add-root "$RUNNER_TEMP/gcroots/${p##*/}" -r "$p" >/dev/null
-          done
-
   report:
     name: CI report section
     runs-on: ubuntu-latest
     timeout-minutes: 5
-    needs: [check, format, build-darwin, build-linux]
+    needs: [check, format, build-darwin]
     if: always() && github.event_name == 'pull_request'
     steps:
       - name: Checkout repository
@@ -203,11 +148,10 @@ jobs:
           CHECK: ${{ needs.check.result }}
           FORMAT: ${{ needs.format.result }}
           DARWIN: ${{ needs.build-darwin.result }}
-          LINUX: ${{ needs.build-linux.result }}
         run: |
           mark() { [ "$1" = success ] && echo ✅ || echo "❌ $1"; }
-          status=success summary="flake check, format, mbp + tpad builds"
-          for result in "$CHECK" "$FORMAT" "$DARWIN" "$LINUX"; do
+          status=success summary="flake check, format, mbp build"
+          for result in "$CHECK" "$FORMAT" "$DARWIN"; do
             [ "$result" = success ] || { status=failure; summary="a check or build failed"; }
           done
           {
@@ -216,7 +160,6 @@ jobs:
             echo "| Flake check | $(mark "$CHECK") |"
             echo "| Formatting | $(mark "$FORMAT") |"
             echo "| mbp (darwin) build | $(mark "$DARWIN") |"
-            echo "| tpad (home-manager) build | $(mark "$LINUX") |"
           } >"$RUNNER_TEMP/details.md"
           "$GITHUB_WORKSPACE/.github/scripts/report-section.sh" workstations 10 Workstations "$status" "$summary" "$RUNNER_TEMP/details.md"
       - name: Upload CI report section

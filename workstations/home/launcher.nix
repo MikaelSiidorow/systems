@@ -84,13 +84,7 @@ let
       '';
     };
 
-  machines = {
-    tpad = {
-      linux.vicinae.enableGnomeExtension = false;
-      darwin.raycast.linkLocalExtensions = false;
-    };
-
-  };
+  machines = { };
 
   machine = lib.recursiveUpdate {
     linux.vicinae.enableGnomeExtension = false;

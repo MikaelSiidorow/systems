@@ -1,8 +1,7 @@
-# Alloy components shared by the hosts that forward agent telemetry to the
-# cluster (infra/nixos/hosts/hestia/monitoring.nix,
-# workstations/hosts/tpad/telemetry.nix). The host's OTLP receiver sends every
-# signal to otelcol.processor.batch.archive, and logs and traces bound for the
-# cluster through otelcol.processor.filter.content (traces) and
+# Hestia's agent telemetry pipeline (infra/nixos/hosts/hestia/monitoring.nix).
+# The OTLP receiver sends every signal to otelcol.processor.batch.archive,
+# and logs and traces bound for the cluster through
+# otelcol.processor.filter.content (traces) and
 # otelcol.processor.attributes.content (logs). Both end at the host's
 # otelcol.processor.batch.default. Needs --stability.level=public-preview.
 archiveDir: ''

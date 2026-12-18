@@ -1,8 +1,4 @@
-# Multi-host Nix configuration Makefile
-# Supports nix-darwin (macOS) and home-manager (Linux standalone)
-
-# Detect platform
-HOSTNAME := $(shell hostname -s)
+# nix-darwin workstation
 UNAME := $(shell uname -s)
 # Shared home-manager modules in ../modules are checked along with this flake.
 SHELL_SOURCES := $(shell git ls-files '*.sh' '*.bash') \
@@ -11,7 +7,6 @@ CHECK_SHELL := nix develop .\#checks -c
 
 # darwin-rebuild auto-resolves darwinConfigurations.$(scutil --get LocalHostName)
 # when no flake attr is specified, so we pass `.` and let it pick.
-# home-manager has no equivalent default, so we pass the full target.
 ifeq ($(UNAME),Darwin)
 	HOSTNAME := $(shell scutil --get LocalHostName)
 	DARWIN_REBUILD := $(shell command -v darwin-rebuild 2>/dev/null || true)
@@ -20,22 +15,9 @@ ifeq ($(UNAME),Darwin)
 	else
 		BUILD_CMD := sudo darwin-rebuild
 	endif
-	FLAKE_TARGET := .
 	DISPLAY_TARGET := darwinConfigurations.$(HOSTNAME)
-	SWITCH_FLAGS :=
-	# Only activation needs root; building goes through the Nix daemon.
-	BUILD_ONLY_CMD := nix build .\#$(DISPLAY_TARGET).system
 else
-	HOME_MANAGER := $(shell command -v home-manager 2>/dev/null || true)
-	ifeq ($(HOME_MANAGER),)
-		BUILD_CMD := nix run .\#home-manager --
-	else
-		BUILD_CMD := home-manager
-	endif
-	FLAKE_TARGET := .\#mikaelsiidorow@tpad
-	DISPLAY_TARGET := $(FLAKE_TARGET)
-	SWITCH_FLAGS := -b backup
-	BUILD_ONLY_CMD := $(BUILD_CMD) build --flake $(FLAKE_TARGET)
+	DISPLAY_TARGET := macOS only
 endif
 
 # Default target - show help
@@ -43,7 +25,7 @@ endif
 help:
 	@echo "Nix Configuration Management"
 	@echo ""
-	@echo "Detected: $(HOSTNAME) ($(UNAME))"
+	@echo "Detected: $(UNAME)"
 	@echo "Target: $(DISPLAY_TARGET)"
 	@echo ""
 	@echo "Common targets:"
@@ -60,22 +42,34 @@ help:
 	@echo "Other targets:"
 	@echo "  make format-check - Check formatting without activating"
 	@echo "  make lint         - Run ShellCheck, deadnix, and statix"
-	@echo "  make tpad         - Build and activate the ThinkPad (Pop!_OS) configuration"
 	@echo "  make diff         - Show what would change"
 	@echo "  make history      - Show system generations"
 	@echo "  make rollback     - Rollback to previous generation"
 
-# Auto-detected switch
-.PHONY: switch
+# Keep checks and formatting available on Linux CI.
+.PHONY: switch build diff upgrade history rollback
+ifeq ($(UNAME),Darwin)
 switch:
-	@echo "Building $(DISPLAY_TARGET)..."
-	$(BUILD_CMD) switch $(SWITCH_FLAGS) --flake $(FLAKE_TARGET)
+	$(BUILD_CMD) switch --flake .
 
-# Build without activating
-.PHONY: build
 build:
-	@echo "Building $(DISPLAY_TARGET)..."
-	$(BUILD_ONLY_CMD)
+	nix build .\#$(DISPLAY_TARGET).system
+
+diff:
+	$(BUILD_CMD) build --flake .
+	nix store diff-closures /run/current-system ./result
+
+upgrade: update switch
+
+history:
+	sudo nix-env --list-generations --profile /nix/var/nix/profiles/system
+
+rollback:
+	$(BUILD_CMD) rollback
+else
+switch build diff upgrade history rollback:
+	$(error $@ requires macOS)
+endif
 
 # Check formatting in treefmt's CI mode
 .PHONY: format-check
@@ -96,18 +90,6 @@ lint:
 check: format-check lint
 	nix flake check
 
-# Show what would change (dry-run)
-.PHONY: diff
-diff:
-	@echo "Checking changes for $(DISPLAY_TARGET)..."
-ifeq ($(UNAME),Darwin)
-	$(BUILD_CMD) build --flake $(FLAKE_TARGET)
-	nix store diff-closures /run/current-system ./result
-else
-	home-manager build --flake $(FLAKE_TARGET)
-	nix store diff-closures ~/.local/state/nix/profiles/home-manager ./result
-endif
-
 # Update flake inputs
 .PHONY: update
 update:
@@ -125,10 +107,6 @@ update-fast:
 		nix-homebrew \
 		homebrew-core \
 		homebrew-cask
-
-# Update and switch
-.PHONY: upgrade
-upgrade: update switch
 
 # Explicit Homebrew upgrade; switch does not upgrade brews/casks.
 .PHONY: brew-upgrade
@@ -158,29 +136,6 @@ deep-clean:
 fmt:
 	$(CHECK_SHELL) treefmt --config-file home/treefmt.toml --tree-root .
 	$(CHECK_SHELL) treefmt --config-file home/treefmt.toml --tree-root ../modules
-
-# Host-specific overrides (use when not running on the target host)
-.PHONY: tpad
-tpad:
-	home-manager switch -b backup --flake .#mikaelsiidorow@tpad
-
-# Show system generations
-.PHONY: history
-history:
-ifeq ($(UNAME),Darwin)
-	sudo nix-env --list-generations --profile /nix/var/nix/profiles/system
-else
-	home-manager generations
-endif
-
-# Rollback to previous generation
-.PHONY: rollback
-rollback:
-ifeq ($(UNAME),Darwin)
-	$(BUILD_CMD) rollback
-else
-	home-manager switch --rollback
-endif
 
 # Verify flake inputs are up to date
 .PHONY: check-updates

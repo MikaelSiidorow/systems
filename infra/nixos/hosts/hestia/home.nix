@@ -62,7 +62,7 @@
         host = "hestia";
         content = true;
       };
-      # Full transcripts for later analysis; tpad's arrive in ~/agent-transcripts/tpad.
+      # Full transcripts for later analysis.
       agents.keepTranscripts = true;
 
       # Persistent sessions for SSH: `tmux new -A -s main` reattaches.
