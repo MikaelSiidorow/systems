@@ -138,12 +138,38 @@ the Git object for `tools/ares-samples.ps1` from Saha commit `dcb5467` in
 `~/.t3/projects/saha`. Missing data, clock skew and SSH failures hold the
 slot. Only the slot owner retries, ten seconds after each failed check.
 
-All seven one-second readings must leave 4 GiB for Windows plus the job's
-estimated incremental peak in both available RAM and commit headroom.
-`--memory-gib` defaults to 4 (minimum 2). Include
-containers, guests and build processes in it. A 5 GiB estimate requires
-9 GiB free. This admission check neither reserves memory nor stops running
-jobs if conditions worsen.
+All seven one-second readings must cover the Windows reserve plus the
+estimated incremental peak in **both** available RAM and commit headroom.
+The outer launcher chooses the budget explicitly. Command names and
+labels never select a cheaper policy.
+
+| Example outer batch | Flags before `--` | Required each | Scope MemoryHigh |
+| --- | --- | --- | --- |
+| Prebuilt, bounded verification | `--focused` | 3.5 GiB | 1.5 GiB |
+| Unknown job or ordinary Cargo build | defaults | 8 GiB | 4 GiB |
+| Simulation with a measured 5 GiB peak across workers | `--memory-gib 5` | 9 GiB | 5 GiB |
+| Browser gate with 4 GiB of additional Docker demand | `--external-gib 4` | 12 GiB | 4 GiB |
+| 2 GiB driver and 6 GiB of Nix VM work | `--memory-gib 2 --external-gib 6` | 12 GiB | 2 GiB |
+
+Normal batches leave 4 GiB for Windows. Set `--memory-gib` for the scope
+(whole GiB, minimum 2) and `--external-gib` for additional simultaneous
+demand outside it (default 0). The examples are estimates. Count local
+browser children inside the scope and containerized browsers outside it.
+Include a VM's guest RAM, QEMU and concurrent builds once. For mixed
+batches cover the largest overlapping demand or split phases into separate
+top-level calls. Changing a nested invocation cannot resize its parent.
+
+`--focused` is a fixed exception. A warm PostgreSQL check peaked at 342 MiB.
+Allow 512 MiB for up to two workers, the entire 1 GiB fixture mount and
+2 GiB for Windows. This fits 3.67 GiB available and 8.84 GiB free commit
+only if every reading and the paging checks pass. Use it for an already
+built binary in a prepared environment, for example
+`heavy --focused -- "$prebuilt_test" --test-threads=2`.
+The caller must establish the bound. The launcher cannot prevent a build
+or enforce a hard cap. Keep Hirsi's separate fixture check. Its current
+`tools/test-phobos` can compile before testing, so leave that launcher and
+the full CI gate on normal admission. To opt in, a project launcher must
+pass `--focused` at its existing outer `heavy` call for a prebuilt-only path.
 
 The last reading must be at most two seconds old. Like Hirsi's fixture
 probe, reject counter resets, sampling gaps, more than 64 MiB paged in or
@@ -152,7 +178,7 @@ can also cause page-ins, so this may defer a job even with free RAM.
 
 ### Running jobs
 
-The same estimate sets `MemoryHigh` on `heavy-job.scope`. The default
+Only the in-scope estimate sets `MemoryHigh` on `heavy-job.scope`. The default
 requires 8 GiB of Windows headroom and starts reclaim and throttling above
 4 GiB charged to the scope, including descendants and file cache. A job
 can exceed that threshold. The launcher leaves hard and swap limits alone.
