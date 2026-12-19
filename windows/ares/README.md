@@ -171,7 +171,7 @@ t3 auth pairing create --base-url http://100.64.0.27:3776 --ttl 5m
 
 WinGet manages Desktop (`T3Tools.T3Code`). Update it with
 `winget upgrade -e --id T3Tools.T3Code`. The CLI installs separately.
-DSC installs 0.1.16 and keeps newer versions.
+DSC installs 0.1.17 and keeps newer versions.
 When no threads are running, update the CLI with `t3 update` and rerun
 `windows/ares/configure.sh apply t3` from Hestia to point the task at the
 new executable. Avoid `t3 service install`, which would add a second task
