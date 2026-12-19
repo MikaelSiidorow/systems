@@ -15,7 +15,9 @@ For the same change, carry forward the evidence and review count across callers 
 
 ## 2. Verify locally
 
-Start with the weakest evidence for a behaviour that matters. Run covering checks. For a bug, reproduce it and watch the same case pass after the smallest fix. Add a focused regression test where coverage is missing. Exercise runtime changes in the app. For PRs, capture the visual in the `one-pager` skill's `PR.md` during verification.
+Start with the weakest evidence for a behaviour that matters. Run covering checks. For a bug, reproduce it and watch the same case pass after the smallest fix. Exercise runtime changes in the app. For PRs, capture the visual in the `one-pager` skill's `PR.md` during verification.
+
+Follow the repo's testing policy. Keep a regression test when it protects meaningful behaviour that existing checks miss and justifies its maintenance cost. Prefer extending existing coverage. After recording the evidence, remove any temporary reproductions you created.
 
 Stop when no practical gap remains, a pass adds no evidence or you've made **three local passes**. Record anything that needs CI, deployment or another environment.
 
@@ -37,7 +39,7 @@ Run the selected reviewers in parallel as **one round**, each at **high** effort
 
 Give each reviewer a self-contained, read-only brief with the checkout path, base, candidate, uncommitted paths, intent, exclusions, evidence, gaps and their question. Tell them to report only, without edits, posts or further delegation. Keep the diff unchanged while they read it.
 
-Ask for the affected caller or reader and the expected and actual outcomes. Prefer a failing check or reproduction. Where a run would be unsafe or impractical, require a precise source trace. No findings is a valid result.
+Ask for the affected caller or reader and the expected and actual outcomes. Prefer a failing check or reproduction. Where a run would be unsafe or impractical, require a precise source trace. Ask reviewers to flag redundant or brittle tests. For each test they request, have them name the realistic regression and explain why existing checks miss it. No findings is a valid result.
 
 ## 4. Resolve and stop
 
