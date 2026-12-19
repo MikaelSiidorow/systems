@@ -19,6 +19,8 @@ trap 'rm -rf "$tmp"' EXIT
 unset CARGO_BUILD_JOBS RAYON_NUM_THREADS RUST_TEST_THREADS XDG_RUNTIME_DIR
 expect_exit 42 heavy -- sh -ec '
   grep -q /heavy.slice/heavy-job.scope /proc/self/cgroup
+  group=$(cut -d: -f3 /proc/self/cgroup)
+  test "$(cat "/sys/fs/cgroup$group/memory.high")" = 4294967296
   test "$CARGO_BUILD_JOBS:$RAYON_NUM_THREADS:$RUST_TEST_THREADS" = 4:4:2
   target=release
   test "${target}" = release
@@ -26,10 +28,13 @@ expect_exit 42 heavy -- sh -ec '
   exit 42
 ' sh "two words"
 
-heavy --runtime 15 --label holder sh -c 'touch "$1"; exec sleep 12' sh "$tmp/ready" &
+heavy --runtime 15 --label holder sh -c 'touch "$1"; exec sleep 12' sh "$tmp/ready" 2>"$tmp/holder.log" &
 holder=$!
 until [[ -f $tmp/ready ]]; do sleep 0.05; done
-heavy status | grep -q 'Description=holder'
+status=$(heavy status)
+grep -q 'Description=holder' <<<"$status"
+grep -qx 'MemoryHigh=4294967296' <<<"$status"
+grep -q 'Scope memory: peak=' <<<"$status"
 expect_exit 75 heavy --try true
 expect_exit 75 heavy --wait 1 true
 heavy touch "$tmp/cancelled" &
@@ -40,6 +45,7 @@ expect_exit 143 wait "$waiter"
 expect_exit 75 heavy --try true
 kill -HUP "$holder"
 expect_exit 129 wait "$holder"
+grep -q 'last sample: peak=' "$tmp/holder.log"
 heavy --wait 25 true
 test ! -e "$tmp/cancelled"
 

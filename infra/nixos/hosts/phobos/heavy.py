@@ -122,6 +122,35 @@ def loaded():
     return scope_property("LoadState") != "not-found"
 
 
+def memory_sample(pid=None):
+    # --collect can remove a finished scope before its supervisor wakes up.
+    # Don't accidentally report the parent cgroup or change the job exit code.
+    try:
+        # systemd-run --scope execs the command. Avoid spawning systemctl
+        # every second while the command is running.
+        if pid is None:
+            group = scope_property("ControlGroup")
+        else:
+            group = Path(f"/proc/{pid}/cgroup").read_text().strip().removeprefix("0::")
+        if not group.endswith("/" + UNIT):
+            return None
+        path = Path("/sys/fs/cgroup") / group.lstrip("/")
+
+        def counters(name):
+            return dict(line.split() for line in (path / name).read_text().splitlines())
+
+        stat = counters("memory.stat")
+        events = counters("memory.events")
+        peak = int((path / "memory.peak").read_text())
+        return (
+            f"peak={peak // 2**20} MiB anon={int(stat['anon']) // 2**20} MiB "
+            f"file={int(stat['file']) // 2**20} MiB "
+            f"high_events={events['high']} oom_kills={events['oom_kill']}"
+        )
+    except (OSError, subprocess.CalledProcessError, KeyError, ValueError):
+        return None
+
+
 def run(args, command):
     for name, value in (
         ("CARGO_BUILD_JOBS", "4"),
@@ -142,18 +171,23 @@ def run(args, command):
             "--unit=" + UNIT,
             "--slice=heavy.slice",
             "--description=" + description,
+            f"--property=MemoryHigh={args.memory_gib}G",
             f"--property=RuntimeMaxSec={args.runtime}",
             "--property=TimeoutStopSec=5",
             "--",
             *command,
         ]
     )
+    sample = None
+    next_sample = time.monotonic()
     try:
         while child.poll() is None and not cancelled:
             try:
                 child.wait(timeout=0.25)
             except subprocess.TimeoutExpired:
-                pass
+                if time.monotonic() >= next_sample:
+                    sample = memory_sample(child.pid) or sample
+                    next_sample = time.monotonic() + 1
     finally:
         # Keep the lock through teardown, including children left by a batch.
         if child.poll() is None:
@@ -169,6 +203,12 @@ def run(args, command):
             if stop.returncode and scope_property("Description") == description:
                 sys.exit(stop.stderr.strip() or "heavy: scope teardown failed")
         child.wait()
+    if sample or child.returncode:
+        print(
+            f"heavy: MemoryHigh={args.memory_gib} GiB, last sample: "
+            f"{sample or 'unavailable'}",
+            file=sys.stderr,
+        )
     return cancelled or (
         child.returncode if child.returncode >= 0 else 128 - child.returncode
     )
@@ -180,7 +220,7 @@ def main():
     wait.add_argument("--try", dest="wait", action="store_const", const=0)
     wait.add_argument("--wait", type=int, metavar="SECONDS")
     parser.add_argument("--runtime", type=int, default=7200, metavar="SECONDS")
-    parser.add_argument("--memory-gib", type=int, default=2, metavar="GIB")
+    parser.add_argument("--memory-gib", type=int, default=4, metavar="GIB")
     parser.add_argument("--label", default="Phobos heavy job")
     parser.add_argument("command", nargs=argparse.REMAINDER)
     args = parser.parse_args()
@@ -212,13 +252,16 @@ def main():
                         lock.read().strip() or "checking Windows memory",
                     )
             return 0
+        print("Scope memory:", memory_sample() or "unavailable", flush=True)
         return subprocess.call(
             [
                 *CTL,
                 "show",
                 UNIT,
                 "-p",
-                "Description,ActiveState,ActiveEnterTimestamp,MemoryCurrent,TasksCurrent",
+                "Description,ActiveState,ActiveEnterTimestamp,TasksCurrent",
+                "-p",
+                "MemoryCurrent,MemoryHigh,MemoryMax,MemorySwapCurrent,MemorySwapMax",
             ]
         )
 

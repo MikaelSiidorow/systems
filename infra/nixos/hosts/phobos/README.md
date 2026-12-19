@@ -140,7 +140,7 @@ slot. Only the slot owner retries, ten seconds after each failed check.
 
 All seven one-second readings must leave 4 GiB for Windows plus the job's
 estimated incremental peak in both available RAM and commit headroom.
-`--memory-gib` defaults to 2 and can only increase the estimate. Include
+`--memory-gib` defaults to 4 (minimum 2). Include
 containers, guests and build processes in it. A 5 GiB estimate requires
 9 GiB free. This admission check neither reserves memory nor stops running
 jobs if conditions worsen.
@@ -149,6 +149,30 @@ The last reading must be at most two seconds old. Like Hirsi's fixture
 probe, reject counter resets, sampling gaps, more than 64 MiB paged in or
 more than 4 MiB paged out over the sample window. Reads of mapped files
 can also cause page-ins, so this may defer a job even with free RAM.
+
+### Running jobs
+
+The same estimate sets `MemoryHigh` on `heavy-job.scope`. The default
+requires 8 GiB of Windows headroom and starts reclaim and throttling above
+4 GiB charged to the scope, including descendants and file cache. A job
+can exceed that threshold. The launcher leaves hard and swap limits alone.
+Nested commands share the outer threshold.
+
+`heavy status` shows the scope limits in bytes and sampled memory in MiB.
+The exit summary uses the last available sample, taken about once a second.
+The peak is cumulative. `anon` and `file` are snapshots. The latter includes
+tmpfs pages such as Hirsi's unswappable fixtures, so it overstates reclaimable
+cache when those pages are present.
+`high_events` counts throttling events. A missing sample or an exit code
+of 137 alone cannot establish an OOM kill. Check the kernel journal if
+the scope disappeared before the last event was observed.
+
+Docker's shared slice keeps its 8 GiB high and 10 GiB maximum. Nix daemon
+workers have no added limit. Their peaks can overlap the job and belong to
+other callers too. Include a 4 GiB test VM **plus** QEMU and build overhead
+in the admission estimate even when Nix runs it outside the scope. Compare
+scope events, elapsed time, Windows paging and disk writes before tightening
+limits. Extra file cache reclaim can increase disk traffic.
 
 Run `python3 infra/nixos/hosts/phobos/test_admission.py` for offline tests.
 With an idle slot and enough Windows headroom, exercise the installed wrapper
