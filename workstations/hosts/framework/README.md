@@ -1,0 +1,78 @@
+# Framework Laptop 13 Pro
+
+Intel Core Ultra Series 3, NixOS 26.11, GNOME on Wayland. The login is
+`mikaelsiidorow`. Home Manager loads the shared shell tools. No SSH key,
+SOPS recovery key or previous workstation profile is needed to boot.
+
+## Check the build
+
+From `workstations/` on x86_64 Linux, build both outputs without activating
+the system or touching a disk.
+
+```sh
+nix build --no-link .#nixosConfigurations.framework.config.system.build.{toplevel,formatMount}
+```
+
+## Install on a blank SSD
+
+**Formatting changes the partition table and can destroy data.** This layout
+uses the entire SSD. Stop if the disk is partitioned or you need to keep data.
+Disconnect other storage except the installer USB.
+
+1. Follow [Framework's NixOS guide](https://guides.frame.work/Guide/NixOS+on+the+Framework+Laptop+13+Pro/780)
+   through booting the live USB. Use UEFI, disable Secure Boot and select the
+   non-LTS kernel. Connect to the network. Skip the graphical installer.
+2. From a virtual console, use the same Finnish layout as the boot prompt.
+   Clone the whole repository so Nix can read the shared modules.
+
+   ```sh
+   sudo -i
+   loadkeys fi
+   export NIX_CONFIG='experimental-features = nix-command flakes'
+   git clone https://github.com/MikaelSiidorow/systems.git
+   cd systems/workstations
+   nix build -o installer .#nixosConfigurations.framework.config.system.build.formatMount
+   lsblk -o NAME,MODEL,SERIAL,SIZE,TYPE,FSTYPE,MOUNTPOINTS
+   ls -l /dev/disk/by-id/nvme-*
+   ```
+
+3. Match the SSD model, serial and size. Replace the placeholder with its
+   whole-disk ID. Verify the temporary link before proceeding.
+
+   ```sh
+   ln -s /dev/disk/by-id/nvme-REPLACE_WITH_VERIFIED_ID /dev/framework-install
+   lsblk -o NAME,MODEL,SERIAL,SIZE,TYPE,FSTYPE,MOUNTPOINTS /dev/framework-install
+   ```
+
+4. **Only on the verified blank SSD**, run Disko and enter a new LUKS
+   passphrase twice. Keep a recovery copy off the laptop. The script refuses
+   disks with visible partitions or recognized signatures. It cannot detect
+   all data. If it stops, inspect the disk before proceeding.
+
+   ```sh
+   ./installer/bin/disko-format-mount
+   findmnt -R /mnt
+   ```
+
+5. Confirm the EFI partition at `/mnt/boot` and the encrypted Btrfs mounts
+   at `/mnt`, `/mnt/home` and `/mnt/nix`. Install, then set the local user's
+   password before rebooting. The disk passphrase and login are separate.
+
+   ```sh
+   nixos-install --flake .#framework --no-root-passwd &&
+     nixos-enter --root /mnt -c '/nix/var/nix/profiles/system/sw/bin/passwd mikaelsiidorow'
+   ```
+
+   Run `reboot` only after the password change succeeds.
+
+## First boot and recovery
+
+Remove the USB. Check disk unlock, GNOME login, `sudo -v`, Wi-Fi, sound,
+brightness and lid suspend/resume. Run `systemctl --failed` and
+`fwupdmgr get-devices`. The temporary disk link disappears on reboot.
+Boot finds the partitions by GPT label.
+
+Clone the repository as your normal user. Run `make -C workstations switch`
+for updates. If an update fails to boot, hold Space during startup and select
+a previous systemd-boot generation. Rolling back a generation leaves personal
+files and the disk layout unchanged.
