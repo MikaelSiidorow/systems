@@ -147,16 +147,16 @@
     "hirsi-client": {
       "flake": false,
       "locked": {
-        "lastModified": 1797174115,
-        "narHash": "sha256-t1dUP4Ufa73eJhmtCnOEGE9N7WFAE7kjvrTL0YeIGLA=",
+        "lastModified": 1797700568,
+        "narHash": "sha256-EAmvm+N4EcygVXwZ6FVLxI0l5n213Urdasg0BHtdh1E=",
         "ref": "refs/heads/main",
-        "rev": "c4cae6b194039912a426342259aea238bf51baf6",
-        "revCount": 1094,
+        "rev": "2671e4ecd3f3bdbbb6e56f0b5a23a64024520f5b",
+        "revCount": 1275,
         "type": "git",
         "url": "ssh://git@github.com/MikaelSiidorow/hirsi"
       },
       "original": {
-        "rev": "c4cae6b194039912a426342259aea238bf51baf6",
+        "rev": "2671e4ecd3f3bdbbb6e56f0b5a23a64024520f5b",
         "type": "git",
         "url": "ssh://git@github.com/MikaelSiidorow/hirsi"
       }
@@ -376,6 +376,22 @@
         "type": "github"
       }
     },
+    "nodePkgs": {
+      "locked": {
+        "lastModified": 1797514536,
+        "narHash": "sha256-su6HQHS+eZs7ejfqFICF23ZGkiAq9Oyzc/dkfRe+VTg=",
+        "owner": "NixOS",
+        "repo": "nixpkgs",
+        "rev": "611f667e3964bf6fb3bd7f1e7e92051155cbb303",
+        "type": "github"
+      },
+      "original": {
+        "owner": "NixOS",
+        "repo": "nixpkgs",
+        "rev": "611f667e3964bf6fb3bd7f1e7e92051155cbb303",
+        "type": "github"
+      }
+    },
     "root": {
       "inputs": {
         "deploy-rs": "deploy-rs",
@@ -440,15 +456,16 @@
         "hirsi": "hirsi",
         "hirsi-client": "hirsi-client",
         "nixpkgs": "nixpkgs_5",
+        "nodePkgs": "nodePkgs",
         "rust-overlay": "rust-overlay_2",
         "treefmt-nix": "treefmt-nix_2"
       },
       "locked": {
-        "lastModified": 1797572061,
-        "narHash": "sha256-lPaulg4WYiL2mbKm+5bfDBICxLXVaYarbhtlvvVgjvs=",
+        "lastModified": 1797702540,
+        "narHash": "sha256-jSgBb1oG3m/EuY634TStcPhgw5JjJxGK+tPvYlg1B7E=",
         "ref": "refs/heads/main",
-        "rev": "e2009dbaf306d42300dc84eaeea5b6fb8ab35a2c",
-        "revCount": 197,
+        "rev": "c39dbe001eb7a3395c542ed5559aa91d804cc233",
+        "revCount": 200,
         "type": "git",
         "url": "ssh://git@github.com/MikaelSiidorow/saha"
       },
