@@ -244,6 +244,32 @@ of jitter. Check them on phobos with `systemctl list-timers nix-gc` and
 This frees space for reuse inside WSL. Returning space to the Windows
 drive requires separate offline compaction of the virtual disk.
 
+## Hirsi compiler cache
+
+The lingering user manager runs one `hirsi-sccache.service` across SSH
+sessions. Trusted worktrees share a private disk cache in
+`~/.cache/hirsi-sccache`. It grows on demand and evicts old entries toward
+a 10 GiB limit. Opt in from the Hirsi development shell. The host sets
+no Rust wrapper or incremental compilation policy.
+
+Use the matching sccache client (initially 0.21.0). Check the
+service and socket first since a disconnected client can show empty stats
+or start its own server. The private socket avoids exposing a compiler
+service on the WSL loopback port.
+
+```bash
+socket="$XDG_RUNTIME_DIR/hirsi-sccache/server.sock"
+systemctl --user is-active --quiet hirsi-sccache.service &&
+  test -S "$socket" &&
+  SCCACHE_SERVER_UDS="$socket" sccache --show-stats --stats-format json
+systemctl --user show hirsi-sccache.service \
+  -p MainPID -p MemoryCurrent -p MemoryPeak -p IOReadBytes -p IOWriteBytes
+```
+
+Check that `effective_cache_mode` is `ReadWrite`, `max_cache_size` is
+`10737418240` and `version` matches `sccache --version`. A null mode means
+the client did not reach the server.
+
 ## GitHub
 
 `gh` holds the GitHub login, and git uses it over HTTPS. phobos has no SSH

@@ -11,6 +11,8 @@ let
     #!${pkgs.python3}/bin/python3 -I
     ${builtins.readFile ./heavy.py}
   '';
+  # Match Hirsi's client. Stable still has sccache 0.19.
+  sccache = inputs.nixpkgs-unstable.legacyPackages.${pkgs.stdenv.hostPlatform.system}.sccache;
   dockerHost = "unix:///run/user/1000/docker.sock";
   testUser = config.users.users.${username};
   # Hestia's id_ed25519_ares.
@@ -203,6 +205,33 @@ in
   systemd.user.slices.heavy.sliceConfig = {
     CPUWeight = 25;
     IOWeight = 25;
+  };
+
+  # The lingering user manager owns the server across SSH sessions. Only
+  # worktrees that explicitly select this private socket use the cache.
+  systemd.user.services.hirsi-sccache = {
+    description = "Shared local compiler cache for Hirsi";
+    wantedBy = [ "default.target" ];
+    unitConfig.ConditionUser = username;
+    environment = {
+      SCCACHE_START_SERVER = "1";
+      SCCACHE_NO_DAEMON = "1";
+      SCCACHE_IDLE_TIMEOUT = "0";
+      SCCACHE_SERVER_UDS = "%t/hirsi-sccache/server.sock";
+      SCCACHE_DIR = "%C/hirsi-sccache";
+      SCCACHE_CACHE_SIZE = "10G";
+    };
+    serviceConfig = {
+      Type = "exec";
+      ExecStart = "${sccache}/bin/sccache";
+      Restart = "on-failure";
+      RuntimeDirectory = "hirsi-sccache";
+      RuntimeDirectoryMode = "0700";
+      CacheDirectory = "hirsi-sccache";
+      CacheDirectoryMode = "0700";
+      MemoryAccounting = true;
+      IOAccounting = true;
+    };
   };
 
   environment.systemPackages = [
