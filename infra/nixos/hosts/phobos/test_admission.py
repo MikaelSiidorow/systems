@@ -1,0 +1,149 @@
+"""Offline Windows admission tests. No real SSH, scopes or shared locks."""
+
+import io
+import json
+import os
+import signal
+import sys
+import tempfile
+import unittest
+from pathlib import Path
+from unittest.mock import Mock, patch
+
+import heavy
+
+
+class Admission(unittest.TestCase):
+    def setUp(self):
+        self.rows = [
+            {
+                "unixMs": 94000 + i * 1000,
+                "availableBytes": 6 * heavy.GIB,
+                "committedBytes": 8 * heavy.GIB,
+                "commitLimitBytes": 14 * heavy.GIB,
+                "pagesIn": 0,
+                "pagesOut": 0,
+                "pageBytes": 4096,
+            }
+            for i in range(7)
+        ]
+        self.enterContext(patch.object(heavy.time, "time", return_value=100))
+        self.enterContext(patch.object(heavy, "cancelled", 0))
+        self.enterContext(patch.object(signal, "signal"))
+        self.enterContext(patch.dict(os.environ))
+        runtime = Path(self.enterContext(tempfile.TemporaryDirectory()))
+        self.cgroup = runtime / "cgroup"
+        self.cgroup.write_text("0::/system.slice/t3code.service")
+        self.enterContext(
+            patch.object(
+                heavy,
+                "Path",
+                side_effect=lambda p: (
+                    self.cgroup if p == "/proc/self/cgroup" else runtime
+                ),
+            )
+        )
+        self.enterContext(patch.object(heavy, "loaded", return_value=False))
+        self.run_job = self.enterContext(patch.object(heavy, "run", return_value=42))
+        self.ssh = self.enterContext(patch.object(heavy.subprocess, "Popen"))
+        self.child = self.ssh.return_value.__enter__.return_value
+        self.child.returncode = 0
+
+    def launch(self, *args):
+        data = "\n".join(map(json.dumps, self.rows)).encode()
+        self.child.communicate.return_value = (data, None)
+        with patch.object(sys, "argv", ["heavy", *args, "--", "true"]):
+            return heavy.main()
+
+    def test_both_entry_points(self):
+        for ssh in (True, False):
+            if ssh:
+                os.environ["SSH_CONNECTION"] = "test"
+                self.cgroup.write_text("0::/user.slice/session-3.scope")
+            else:
+                os.environ.pop("SSH_CONNECTION", None)
+                os.environ.pop("XDG_RUNTIME_DIR", None)
+                self.cgroup.write_text("0::/system.slice/t3code.service")
+            self.assertEqual(self.launch("--try"), 42)
+            self.assertEqual(self.ssh.call_args.args[0][-2:], ["hestia", heavy.PROBE])
+            self.assertEqual(self.launch("--try", "--memory-gib", "5"), 75)
+        self.assertEqual(self.run_job.call_count, 2)
+
+    def test_denials(self):
+        for field, value in [
+            ("availableBytes", 6 * heavy.GIB - 1),
+            ("committedBytes", 8 * heavy.GIB + 1),
+            ("pagesIn", 16385),
+            ("pagesOut", 1025),
+            ("unixMs", 100501),
+            ("pageBytes", 0),
+            ("pagesOut", None),
+        ]:
+            with self.subTest(field=field), patch.dict(self.rows[-1], {field: value}):
+                self.assertEqual(self.launch("--try"), 75)
+        with patch.dict(self.rows[2], {"pagesOut": 1}):
+            self.assertEqual(self.launch("--try"), 75)
+        with patch.dict(self.rows[2], {"unixMs": 95000}):
+            self.assertEqual(self.launch("--try"), 75)
+        with patch.object(heavy.time, "time", return_value=103):
+            self.assertEqual(self.launch("--try"), 75)
+        with patch.object(self.child, "communicate", side_effect=[(b"not json", None)]):
+            self.assertEqual(self.launch("--try"), 75)
+        self.rows.pop()
+        self.assertEqual(self.launch("--try"), 75)
+        self.child.returncode = 255
+        self.assertEqual(self.launch("--try"), 75)
+        self.run_job.assert_not_called()
+
+    def test_status_reports_wait_without_probing(self):
+        with (self.cgroup.parent / "heavy.lock").open("w") as lock:
+            heavy.fcntl.flock(lock, heavy.fcntl.LOCK_EX)
+            print("Windows paging", file=lock, flush=True)
+            with (
+                patch.object(sys, "argv", ["heavy", "status"]),
+                patch.object(sys, "stdout", new_callable=io.StringIO) as output,
+            ):
+                self.assertEqual(heavy.main(), 0)
+                self.assertIn("Windows paging", output.getvalue())
+        self.ssh.assert_not_called()
+
+    def test_retry_timeout_and_cancel(self):
+        clock = Mock(return_value=0)
+
+        def advance(seconds):
+            clock.return_value += seconds
+
+        with (
+            patch.object(heavy.time, "monotonic", clock),
+            patch.object(heavy.time, "sleep", advance),
+        ):
+            with patch.object(heavy, "probe", side_effect=["low", None]):
+                self.assertEqual(self.launch("--wait", "20"), 42)
+            with patch.object(heavy, "probe", return_value="missing"):
+                self.assertEqual(self.launch("--wait", "1"), 75)
+                self.assertEqual(self.launch(), 75)
+            self.assertEqual(clock.return_value, 131)
+
+        def interrupt(**kwargs):
+            heavy.cancel(signal.SIGTERM, None)
+            raise heavy.subprocess.TimeoutExpired("ssh", 0.25)
+
+        self.child.communicate.side_effect = interrupt
+        self.assertEqual(self.launch(), 143)
+        self.child.kill.assert_called_once()
+        self.assertEqual(self.run_job.call_count, 1)
+
+    def test_nested_and_busy_skip_probe(self):
+        with patch.object(heavy, "loaded", return_value=True):
+            self.assertEqual(self.launch("--try"), 75)
+        self.cgroup.write_text("0::/heavy.slice/heavy-job.scope")
+        with (
+            patch.object(os, "execvp", side_effect=SystemExit),
+            self.assertRaises(SystemExit),
+        ):
+            self.launch("--try")
+        self.ssh.assert_not_called()
+
+
+if __name__ == "__main__":
+    unittest.main()
