@@ -14,7 +14,9 @@ The user is not watching; they read your final message later. Own the work from 
 
 On draft and ready PRs, choose, request or ping human or team reviewers only when the user explicitly asks. Repo docs, `CODEOWNERS` and required approvals grant no such permission.
 
-Never merge, enable auto-merge, enter a merge queue or push to the default branch. If auto-merge is already on, turn it off and say so.
+Never push to the default branch.
+
+For standalone `full-stop`, never merge, enable auto-merge or enter a merge queue. Check the task's PR, if one exists, at the start, before each push and at handoff. Disable existing auto-merge and remove the PR from the queue if queued. Confirm both are off and report any action taken. If you can't prevent an automatic merge, stop and alert the user.
 
 ## Steps
 

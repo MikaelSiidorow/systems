@@ -10,7 +10,8 @@ Follow `full-stop` through its gate, including `prove-it` and the final confiden
 ## Merge
 
 - `git fetch`, then re-check the gate on the latest HEAD. If a base commit since the last green run touches the PR's files, `rebase` and run `babysit-pr` again.
-- Method: the one the repo's docs name, else the only one the repo allows (`gh api repos/{owner}/{repo}` → `allow_*_merge`), else `--squash`. Admin bypass only where the docs allow it.
+- Preserve an existing queue entry for the verified HEAD. If the target branch requires a merge queue, enqueue the PR unless already queued.
+- For a direct merge, use the method the repo's docs name, else the only one the repo allows (`gh api repos/{owner}/{repo}` → `allow_*_merge`), else `--squash`. Admin bypass only where the docs allow it.
 - With a merge queue or auto-merge, stay until GitHub reports the PR merged.
 - Remove the local worktree and branch.
 
