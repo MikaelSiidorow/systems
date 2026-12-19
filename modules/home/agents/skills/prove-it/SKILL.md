@@ -39,13 +39,19 @@ Run the selected reviewers in parallel as **one round**, each at **high** effort
 
 Give each reviewer a self-contained, read-only brief with the checkout path, base, candidate, uncommitted paths, intent, exclusions, evidence, gaps and their question. Tell them to report only, without edits, posts or further delegation. Investigate findings as reviewers finish. Keep the candidate unchanged until the round completes, then consolidate overlapping findings before editing.
 
-Ask for the affected caller or reader and the expected and actual outcomes. Prefer a failing check or reproduction. Where a run would be unsafe or impractical, require a precise source trace. Ask reviewers what code, guards or abstractions they would delete or simplify while preserving required behaviour. Have them flag redundant or brittle tests. For each test they request, have them name the realistic regression and explain why existing checks miss it. No findings is a valid result.
+Include these instructions in each review brief.
+
+- Identify the affected caller or reader, expected and actual outcomes, and a failing check or reproduction. If running it is unsafe or impractical, give a precise source trace.
+- Flag unnecessary code, guards or abstractions and redundant or brittle tests.
+- Justify each requested test with a realistic regression that existing checks miss.
+
+No findings is a valid result.
 
 ## 4. Resolve and stop
 
 Verify findings yourself. Fix demonstrated failures within scope, run missing checks and narrow overclaims. A credible path to serious harm matters even when rare. Drop speculative edge cases and optional polish. Rerun affected checks after each fix.
 
-If the combined review fixes substantially increase the diff, reassess the whole change against the original goal. Simplify first. Ask the user about the growth only if the necessary fix expands the agreed scope or requires a design decision.
+If review fixes substantially grow the diff, reassess the original goal and simplify before another round.
 
 **Default.** Routine fixes end with local verification. Run a second and final round only if a fix changes a security or data boundary, irreversible operation or concurrent state transition. Send just the fix and original concern to the relevant reviewer. Resolve any confirmed failure locally and report remaining risk.
 

@@ -27,7 +27,7 @@ Check each item against the source before acting. Sort it into one bucket:
 
 ## 3. Act
 
-If the combined review fixes substantially increase the diff, reassess the whole change against the original goal. Simplify first. Ask the user about the growth only if the necessary fix expands the agreed scope or requires a design decision.
+Check the combined cost of review fixes before pushing. Simplify first. Ask the user about changes that expand scope or require a design decision.
 
 - **real**: smallest fix, prefer deleting or narrowing code. Run the covering checks. If `prove-it` already ran, refresh affected claims and its verdict within the same review budget. Commit, push, then reply with what changed and the commit.
 - **false positive**: reply with the reason and file:line evidence, then resolve.

@@ -16,9 +16,10 @@ On draft and ready PRs, choose, request or ping human or team reviewers only whe
 
 Never push to the default branch.
 
-For standalone `full-stop`, never merge, enable auto-merge or enter a merge queue. Check the task's PR, if one exists, at the start, before each push and at handoff. Disable existing auto-merge and remove the PR from the queue if queued. Confirm both are off and report any action taken. If you can't prevent an automatic merge, stop and alert the user.
+**Prevent merging.** Disable auto-merge and remove the PR from the merge queue. Confirm both are off and report any intervention. If you can't confirm, stop and alert the user.
 
-For both `full-stop` and `full-send`, if the user requests changes that invalidate readiness or you confirm a blocking defect, immediately disable auto-merge, remove the PR from any merge queue and return it to draft. Confirm the PR is safe from automatic merging or alert the user immediately. Restore readiness through the usual verification steps, respecting any hold or withdrawal of merge permission. A question alone leaves readiness unchanged.
+- **Standalone `full-stop`**. Never merge, enable auto-merge or enter a merge queue. Prevent merging on an existing PR at the start, before each push and at handoff.
+- **Both workflows**. For a draft hold, a requested change that invalidates readiness or a confirmed blocking defect, immediately prevent merging and return the task's PR to draft if open. Repeat verification before restoring readiness. Honour any hold or withdrawal of merge permission. A question alone leaves readiness unchanged.
 
 ## Steps
 
