@@ -84,7 +84,12 @@ def probe(deadline, required):
 def admit(lock, args, start):
     # Only the slot owner samples. Bound the memory wait even without --wait.
     deadline = start + args.wait if args.wait else time.monotonic() + 120
-    lock.truncate(0)
+
+    def pending(reason):
+        lock.truncate(0)
+        print(args.description, reason, sep="\n", file=lock, flush=True)
+
+    pending("checking Windows memory")
     while not cancelled and time.monotonic() < deadline:
         reason = probe(deadline, 4 + args.memory_gib)
         if cancelled:
@@ -92,9 +97,7 @@ def admit(lock, args, start):
         if reason is None:
             return time.monotonic() < deadline
         print(f"heavy: {reason}", file=sys.stderr)
-        lock.truncate(0)
-        lock.write(reason + "\n")
-        lock.flush()
+        pending(reason)
         if args.wait == 0:
             return False
         retry = min(deadline, time.monotonic() + 10)
@@ -127,7 +130,7 @@ def run(args, command):
     ):
         os.environ.setdefault(name, value)
 
-    description = f"{args.label} (supervisor {os.getpid()})".strip()
+    description = args.description
     child = subprocess.Popen(
         [
             "systemd-run",
@@ -181,6 +184,7 @@ def main():
     parser.add_argument("--label", default="Phobos heavy job")
     parser.add_argument("command", nargs=argparse.REMAINDER)
     args = parser.parse_args()
+    args.description = f"{args.label} (supervisor {os.getpid()})".strip()
     command = args.command
     if command[:1] == ["--"]:
         command = command[1:]
@@ -205,7 +209,7 @@ def main():
                     lock.seek(0)
                     print(
                         "Admission pending:",
-                        lock.readline().strip() or "checking Windows memory",
+                        lock.read().strip() or "checking Windows memory",
                     )
             return 0
         return subprocess.call(

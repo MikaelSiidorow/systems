@@ -89,23 +89,43 @@ class Admission(unittest.TestCase):
             self.assertEqual(self.launch("--try"), 75)
         with patch.object(self.child, "communicate", side_effect=[(b"not json", None)]):
             self.assertEqual(self.launch("--try"), 75)
-        self.rows.pop()
-        self.assertEqual(self.launch("--try"), 75)
+        with patch.object(self, "rows", self.rows[:-1]):
+            self.assertEqual(self.launch("--try"), 75)
         self.child.returncode = 255
         self.assertEqual(self.launch("--try"), 75)
         self.run_job.assert_not_called()
 
     def test_status_reports_wait_without_probing(self):
-        with (self.cgroup.parent / "heavy.lock").open("w") as lock:
-            heavy.fcntl.flock(lock, heavy.fcntl.LOCK_EX)
-            print("Windows paging", file=lock, flush=True)
+        def check_status(_):
             with (
                 patch.object(sys, "argv", ["heavy", "status"]),
                 patch.object(sys, "stdout", new_callable=io.StringIO) as output,
             ):
                 self.assertEqual(heavy.main(), 0)
+                self.assertIn(f"build (supervisor {os.getpid()})", output.getvalue())
                 self.assertIn("Windows paging", output.getvalue())
+            heavy.cancel(signal.SIGTERM, None)
+
+        with (
+            patch.object(heavy, "probe", return_value="Windows paging"),
+            patch.object(heavy.time, "sleep", check_status),
+        ):
+            self.assertEqual(self.launch("--label", "build"), 143)
         self.ssh.assert_not_called()
+
+    def test_probe_timeout(self):
+        clock = Mock(return_value=0)
+
+        def timeout(timeout):
+            clock.return_value += timeout
+            raise heavy.subprocess.TimeoutExpired("ssh", timeout)
+
+        self.child.communicate.side_effect = timeout
+        with patch.object(heavy.time, "monotonic", clock):
+            self.assertEqual(self.launch("--try"), 75)
+            self.assertEqual(clock.return_value, 18)
+        self.child.kill.assert_called_once()
+        self.run_job.assert_not_called()
 
     def test_retry_timeout_and_cancel(self):
         clock = Mock(return_value=0)

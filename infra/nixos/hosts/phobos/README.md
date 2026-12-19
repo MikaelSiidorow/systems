@@ -109,7 +109,8 @@ By default the queue waits indefinitely for the slot, then up to 120 seconds
 for Windows headroom. A positive `--wait` bounds both phases together.
 `--try` (or `--wait 0`) returns immediately if busy or makes one measurement
 if free. Allow about eight seconds for a measurement, capped at 18 seconds.
-A refusal returns 75. `heavy status` shows the current waiter's last reason.
+A refusal returns 75. `heavy status` shows the waiting job's label, supervisor
+PID and last reason.
 Queue and run times go to stderr. Nested calls in the same scope
 reuse admission. Wait for all parallel children before exiting, since the
 wrapper stops leftover processes. Set total fan-out explicitly for parallel
