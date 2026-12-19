@@ -5,6 +5,16 @@
     # Default package set: stable release branch for broad desktop/system use.
     nixpkgs.url = "github:NixOS/nixpkgs/nixos-26.11";
 
+    nixos-hardware = {
+      url = "github:NixOS/nixos-hardware";
+      inputs.nixpkgs.follows = "nixpkgs";
+    };
+    disko = {
+      url = "github:nix-community/disko";
+      inputs.nixpkgs.follows = "nixpkgs";
+    };
+    determinate.url = "https://flakehub.com/f/DeterminateSystems/determinate/3";
+
     # Fast lane for browsers and selected fast-moving desktop apps.
     nixpkgs-unstable.url = "github:NixOS/nixpkgs/nixos-unstable";
 
@@ -193,6 +203,18 @@
         };
     in
     {
+      nixosConfigurations.framework = nixpkgs.lib.nixosSystem {
+        system = "x86_64-linux";
+        specialArgs = { inherit inputs; };
+        modules = [
+          inputs.nixos-hardware.nixosModules.framework-intel-core-ultra-series3
+          inputs.disko.nixosModules.disko
+          inputs.determinate.nixosModules.default
+          home-manager.nixosModules.home-manager
+          ./hosts/framework
+        ];
+      };
+
       # Darwin (macOS) configurations
       darwinConfigurations = builtins.mapAttrs (
         _: host:
