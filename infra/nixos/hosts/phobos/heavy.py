@@ -224,7 +224,7 @@ def run(args, command):
 
 
 def main():
-    parser = argparse.ArgumentParser(prog="heavy")
+    parser = argparse.ArgumentParser(prog="heavy", allow_abbrev=False)
     wait = parser.add_mutually_exclusive_group()
     wait.add_argument("--try", dest="wait", action="store_const", const=0)
     wait.add_argument("--wait", type=int, metavar="SECONDS")

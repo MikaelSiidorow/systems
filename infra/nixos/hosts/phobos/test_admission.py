@@ -102,20 +102,27 @@ class Admission(unittest.TestCase):
         self.run_job.assert_called_once()
 
     def test_external_memory_is_admission_only(self):
+        with patch.object(sys, "stderr", new_callable=io.StringIO) as stderr:
+            self.assertEqual(
+                self.launch("--try", "--memory-gib", "2", "--external-gib", "6"), 75
+            )
+            self.assertIn("need 12 GiB", stderr.getvalue())
         self.assertEqual(self.launch("--try", "--external-gib", "2"), 75)
         self.assertEqual(
             self.launch("--try", "--memory-gib", "2", "--external-gib", "2"), 42
         )
         self.assertEqual(self.run_job.call_args.args[0].memory_gib, 2)
         for flags in [
+            ("--f",),
             ("--focused", "--memory-gib", "4"),
             ("--focused", "--external-gib", "1"),
             ("--external-gib", "-1"),
             ("--memory-gib", "1"),
         ]:
-            with self.subTest(flags=flags), self.assertRaises(SystemExit) as error:
-                self.launch("--try", *flags)
-            self.assertEqual(error.exception.code, 2)
+            with self.subTest(flags=flags):
+                with self.assertRaises(SystemExit) as error:
+                    self.launch("--try", *flags)
+                self.assertEqual(error.exception.code, 2)
         self.run_job.assert_called_once()
 
     def test_denials(self):
