@@ -62,14 +62,35 @@ rootless Docker with Compose, capped at 10G, as on Hestia.
 
 ## Hirsi PostgreSQL fixtures
 
-`/run/hirsi-pg` is a private tmpfs for disposable fixtures. All runs share
-one 1 GiB limit. Hirsi opts in, creates a directory per run and removes it
-afterwards. Keep durable data elsewhere.
+Disk is the default. Native Hirsi tests can opt into `/run/hirsi-pg` for
+disposable clusters. All runs share one 1 GiB limit. Keep recovery tests on
+disk. A running rootless Docker daemon may see a different `/run`.
 
-Check with `findmnt -M /run/hirsi-pg -o TARGET,FSTYPE,SIZE,OPTIONS` and
-`stat -c '%U:%G %a' /run/hirsi-pg`. Require an exact tmpfs mount before
-using it because `/run` itself is also tmpfs. The unmounted directory is
-root-only. The mount requires a WSL kernel with `noswap` support.
+Before each trial, check Windows available memory, commit headroom and
+paging on ares. Allow for the entire mount, both workers and a reserve.
+Defer under paging pressure. Keep sccache stopped and use Hirsi's exclusive
+host lock for timing comparisons.
+
+```bash
+findmnt -rnb -M /run/hirsi-pg -o TARGET,FSTYPE,SIZE,AVAIL,OPTIONS
+stat -c '%U:%G %a' /run/hirsi-pg
+```
+
+Require an exact tmpfs mount with `nodev,nosuid,noswap`, owned by the test
+user with mode 0700. The parent `/run` is also tmpfs. For one check from a
+Hirsi checkout with `test/pg-fixture-root` support, run
+
+```bash
+tools/host-lock shared nix develop -c env RUST_TEST_THREADS=2 \
+  HIRSI_TEST_PG_TMPFS=/run/hirsi-pg tools/test-rust -p hirsi-repl-proto --test postgres
+```
+
+Check the runner log for `PostgreSQL fixtures on tmpfs`. A busy or unsafe
+mount or less than 768 MiB free causes disk fallback before setup. Reject
+fallback samples. To return to disk, omit `HIRSI_TEST_PG_TMPFS` or unset
+it and retry. A full mount can fail a running test. Let Hirsi clean up its
+own directories and check for live postmasters before removing leftovers.
+Unmounting discards every run's data and leaves a root-only directory.
 
 ## Disk cleanup
 
