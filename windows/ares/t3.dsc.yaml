@@ -475,11 +475,13 @@ properties:
           $userPath = & $readPath ([Microsoft.Win32.Registry]::CurrentUser) 'Environment'
           $nodeDir = $null
           foreach ($d in ($machinePath + $userPath)) {
-            $candidate = Join-Path $d 'node.exe'
-            if ((Test-Path -LiteralPath $candidate -PathType Leaf) -and (Get-Item -LiteralPath $candidate -Force).Length -gt 0) {
-              $nodeDir = $d
-              break
-            }
+            try {
+              $candidate = [IO.Path]::Combine($d, 'node.exe')
+              if ((Test-Path -LiteralPath $candidate -PathType Leaf -ErrorAction SilentlyContinue) -and (Get-Item -LiteralPath $candidate -Force -ErrorAction SilentlyContinue).Length -gt 0) {
+                $nodeDir = $d
+                break
+              }
+            } catch {}
           }
           if ($null -eq $nodeDir) { return $false }
           $cliDirs = @(
@@ -523,11 +525,13 @@ properties:
           $userPath = & $readPath ([Microsoft.Win32.Registry]::CurrentUser) 'Environment'
           $nodeDir = $null
           foreach ($d in ($machinePath + $userPath)) {
-            $candidate = Join-Path $d 'node.exe'
-            if ((Test-Path -LiteralPath $candidate -PathType Leaf) -and (Get-Item -LiteralPath $candidate -Force).Length -gt 0) {
-              $nodeDir = $d
-              break
-            }
+            try {
+              $candidate = [IO.Path]::Combine($d, 'node.exe')
+              if ((Test-Path -LiteralPath $candidate -PathType Leaf -ErrorAction SilentlyContinue) -and (Get-Item -LiteralPath $candidate -Force -ErrorAction SilentlyContinue).Length -gt 0) {
+                $nodeDir = $d
+                break
+              }
+            } catch {}
           }
           if ($null -eq $nodeDir) { throw 'Node.js not found on persisted PATH' }
           $trackedDirs = @(
