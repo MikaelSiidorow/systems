@@ -2,6 +2,8 @@
 
 import argparse
 import fcntl
+import itertools
+import json
 import os
 import signal
 import subprocess
@@ -12,6 +14,96 @@ from pathlib import Path
 UNIT = "heavy-job.scope"
 CTL = ["systemctl", "--user"]
 cancelled = 0
+
+# Saha dcb5467, tools/ares-samples.ps1. Read the fixed blob on Hestia,
+# never a mutable working copy or input from the pending command.
+PROBE = """git --no-replace-objects -C "$HOME/.t3/projects/saha" cat-file blob 9290932671b9bbacbe5ec61f2058aa103a1679a7 |
+timeout 14 ssh -T -o BatchMode=yes ares 'powershell.exe -NoProfile -NonInteractive -Command "& ([scriptblock]::Create([Console]::In.ReadToEnd())) -Samples 7"'"""
+GIB = 1024**3
+
+
+def pressure(data, required):
+    rows = [json.loads(line) for line in data.splitlines()]
+    fields = (
+        "unixMs",
+        "availableBytes",
+        "commitLimitBytes",
+        "committedBytes",
+        "pagesIn",
+        "pagesOut",
+        "pageBytes",
+    )
+    if len(rows) != 7:
+        return "missing Windows samples"
+    for row in rows:
+        if (
+            not isinstance(row, dict)
+            or any(type(row.get(k)) is not int or row[k] < 0 for k in fields)
+            or row["pageBytes"] != 4096
+        ):
+            return "invalid Windows counters"
+    for a, b in itertools.pairwise(rows):
+        if not 500 <= b["unixMs"] - a["unixMs"] <= 2000 or any(
+            b[k] < a[k] for k in ("pagesIn", "pagesOut")
+        ):
+            return "Windows sample gap or counter reset"
+    if not -500 <= time.time() * 1000 - rows[-1]["unixMs"] <= 2000:
+        return "stale or future Windows sample"
+    ram = min(r["availableBytes"] for r in rows)
+    commit = min(r["commitLimitBytes"] - r["committedBytes"] for r in rows)
+    pages_in = rows[-1]["pagesIn"] - rows[0]["pagesIn"]
+    pages_out = rows[-1]["pagesOut"] - rows[0]["pagesOut"]
+    if min(ram, commit) < required * GIB:
+        return f"Windows RAM {ram / GIB:.2f} GiB, commit free {commit / GIB:.2f} GiB, need {required} GiB each"
+    if pages_in > 16384 or pages_out > 1024:
+        return f"Windows paging ({pages_in} pages in, {pages_out} out)"
+    return None
+
+
+def probe(deadline, required):
+    end = min(deadline, time.monotonic() + 18)
+    try:
+        with subprocess.Popen(
+            ["ssh", "-nT", "-o", "BatchMode=yes", "hestia", PROBE],
+            stdout=subprocess.PIPE,
+        ) as child:
+            while not cancelled and (left := end - time.monotonic()) > 0:
+                try:
+                    data, _ = child.communicate(timeout=min(left, 0.25))
+                except subprocess.TimeoutExpired:
+                    continue
+                if child.returncode:
+                    return "Windows probe failed via Hestia"
+                return pressure(data, required)
+            child.kill()
+            return "Windows probe timed out"
+    except (OSError, ValueError):
+        return "Windows probe unavailable or malformed"
+
+
+def admit(lock, args, start):
+    # Only the slot owner samples. Bound the memory wait even without --wait.
+    deadline = start + args.wait if args.wait else time.monotonic() + 120
+
+    def pending(reason):
+        lock.truncate(0)
+        print(args.description, reason, sep="\n", file=lock, flush=True)
+
+    pending("checking Windows memory")
+    while not cancelled and time.monotonic() < deadline:
+        reason = probe(deadline, 4 + args.memory_gib)
+        if cancelled:
+            return False
+        if reason is None:
+            return time.monotonic() < deadline
+        print(f"heavy: {reason}", file=sys.stderr)
+        pending(reason)
+        if args.wait == 0:
+            return False
+        retry = min(deadline, time.monotonic() + 10)
+        while not cancelled and time.monotonic() < retry:
+            time.sleep(0.25)
+    return False
 
 
 def cancel(signum, frame):
@@ -38,7 +130,7 @@ def run(args, command):
     ):
         os.environ.setdefault(name, value)
 
-    description = f"{args.label} (supervisor {os.getpid()})".strip()
+    description = args.description
     child = subprocess.Popen(
         [
             "systemd-run",
@@ -88,14 +180,18 @@ def main():
     wait.add_argument("--try", dest="wait", action="store_const", const=0)
     wait.add_argument("--wait", type=int, metavar="SECONDS")
     parser.add_argument("--runtime", type=int, default=7200, metavar="SECONDS")
+    parser.add_argument("--memory-gib", type=int, default=2, metavar="GIB")
     parser.add_argument("--label", default="Phobos heavy job")
     parser.add_argument("command", nargs=argparse.REMAINDER)
     args = parser.parse_args()
+    args.description = f"{args.label} (supervisor {os.getpid()})".strip()
     command = args.command
     if command[:1] == ["--"]:
         command = command[1:]
     if not command or args.runtime <= 0 or (args.wait is not None and args.wait < 0):
         parser.error("supply a command, positive runtime and nonnegative wait")
+    if args.memory_gib < 2:
+        parser.error("--memory-gib must be at least 2")
 
     runtime = Path(f"/run/user/{os.getuid()}")
     os.environ.setdefault("XDG_RUNTIME_DIR", str(runtime))
@@ -105,7 +201,16 @@ def main():
             if pressure.exists():
                 print(resource, pressure.read_text().splitlines()[0], flush=True)
         if not loaded():
-            print("No active heavy scope")
+            with (runtime / "heavy.lock").open("a+") as lock:
+                try:
+                    fcntl.flock(lock, fcntl.LOCK_SH | fcntl.LOCK_NB)
+                    print("No active heavy scope")
+                except BlockingIOError:
+                    lock.seek(0)
+                    print(
+                        "Admission pending:",
+                        lock.read().strip() or "checking Windows memory",
+                    )
             return 0
         return subprocess.call(
             [
@@ -151,6 +256,12 @@ def main():
             time.sleep(0.25)
         if cancelled:
             return cancelled
+        allowed = admit(lock, args, start)
+        if cancelled:
+            return cancelled
+        if not allowed:
+            print("heavy: admission denied", file=sys.stderr)
+            return 75
         admitted = time.monotonic()
         print(f"heavy: queued {admitted - start:.2f}s", file=sys.stderr)
         result = run(args, command)

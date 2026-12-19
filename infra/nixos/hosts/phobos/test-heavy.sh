@@ -40,7 +40,7 @@ expect_exit 143 wait "$waiter"
 expect_exit 75 heavy --try true
 kill -HUP "$holder"
 expect_exit 129 wait "$holder"
-heavy --wait 2 true
+heavy --wait 25 true
 test ! -e "$tmp/cancelled"
 
 # Losing the supervisor releases its fd, but the live scope still excludes us.
@@ -50,7 +50,7 @@ until [[ -f $tmp/start ]]; do sleep 0.05; done
 kill -KILL "$holder"
 expect_exit 137 wait "$holder"
 expect_exit 75 heavy --try true
-heavy --wait 5 test -f "$tmp/end"
+heavy --wait 25 test -f "$tmp/end"
 
 # A child left behind by a successful command must not occupy the next slot.
 heavy sh -c 'sleep 10 &'

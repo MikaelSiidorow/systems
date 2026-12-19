@@ -100,13 +100,18 @@ Keep routine shell work outside it.
 
 ```sh
 heavy --label hirsi -- cargo test
-heavy --wait 600 -- cargo build
+heavy --wait 600 --memory-gib 5 -- cargo build
 heavy --try -- cargo check --workspace
 heavy status
 ```
 
-By default the queue waits indefinitely. A busy `--try` or expired `--wait`
-returns 75. Queue and run times go to stderr. Nested calls in the same scope
+By default the queue waits indefinitely for the slot, then up to 120 seconds
+for Windows headroom. A positive `--wait` bounds both phases together.
+`--try` (or `--wait 0`) returns immediately if busy or makes one measurement
+if free. Allow about eight seconds for a measurement, capped at 18 seconds.
+A refusal returns 75. `heavy status` shows the waiting job's label, supervisor
+PID and last reason.
+Queue and run times go to stderr. Nested calls in the same scope
 reuse admission. Wait for all parallel children before exiting, since the
 wrapper stops leftover processes. Set total fan-out explicitly for parallel
 runners. Cargo and Rayon default to four workers each and Rust tests to two
@@ -123,12 +128,31 @@ check ownership before using `systemctl --user stop heavy-job.scope`.
 The slice yields CPU and I/O to sibling slices where supported. This is
 cooperative. Compare `systemd-cgtop` with `heavy status` to spot unwrapped
 work. Nix daemon workers (including VM tests), Docker and shared cache
-servers can run outside the scope. The pressure readings cover Linux only.
-Check Windows available memory on the Home Compute dashboard before large
-jobs. The wrapper doesn't reserve memory or check Windows headroom.
+servers can run outside the scope. Linux pressure readings are informational.
 
-To exercise the installed wrapper with an idle slot, run
-`timeout 35 bash infra/nixos/hosts/phobos/test-heavy.sh` from the repo root.
+### Windows admission
+
+The slot owner asks Hestia over SSH to stream Saha's read-only Ares probe
+to Windows using Hestia's existing SSH connection settings. Hestia needs
+the Git object for `tools/ares-samples.ps1` from Saha commit `dcb5467` in
+`~/.t3/projects/saha`. Missing data, clock skew and SSH failures hold the
+slot. Only the slot owner retries, ten seconds after each failed check.
+
+All seven one-second readings must leave 4 GiB for Windows plus the job's
+estimated incremental peak in both available RAM and commit headroom.
+`--memory-gib` defaults to 2 and can only increase the estimate. Include
+containers, guests and build processes in it. A 5 GiB estimate requires
+9 GiB free. This admission check neither reserves memory nor stops running
+jobs if conditions worsen.
+
+The last reading must be at most two seconds old. Like Hirsi's fixture
+probe, reject counter resets, sampling gaps, more than 64 MiB paged in or
+more than 4 MiB paged out over the sample window. Reads of mapped files
+can also cause page-ins, so this may defer a job even with free RAM.
+
+Run `python3 infra/nixos/hosts/phobos/test_admission.py` for offline tests.
+With an idle slot and enough Windows headroom, exercise the installed wrapper
+with `timeout 180 bash infra/nixos/hosts/phobos/test-heavy.sh` from the repo root.
 The test deliberately kills one supervisor to check orphan handling.
 
 ## Disk cleanup
