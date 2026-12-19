@@ -29,6 +29,7 @@ Each skill in [`skills/`](skills/) is installed for Claude Code, Codex and, outs
 | [full-stop](skills/full-stop/SKILL.md) | Take work to a green PR ready for review |
 | [full-send](skills/full-send/SKILL.md) | Take work to a merged PR |
 | [one-pager](skills/one-pager/SKILL.md) | Show a PR handoff, decision, system or project update in one visual summary |
+| [catch-up](skills/catch-up/SKILL.md) | Check where one thread stands and recommend a next step, read-only |
 | [takeover](skills/takeover/SKILL.md) | Pick up a PR, branch or agent thread and finish it |
 | [rebase](skills/rebase/SKILL.md) | Rebase onto a fresh base and resolve conflicts |
 | [modernize](skills/modernize/SKILL.md) | Check an old PR still belongs, then bring it up to date |
@@ -42,7 +43,7 @@ Each skill in [`skills/`](skills/) is installed for Claude Code, Codex and, outs
 
 The split between verification and confidence reporting comes from [Kalle's skills](https://github.com/kahlstrm/skills).
 
-Some skills are adapted from other people's work under MIT: `babysit-pr`, `file-pr`, `full-send`, `full-stop`, `modernize` and `takeover` from Theo Browne; `grilling`, `retro` and `writing-for-agents` from Matt Pocock, plus parts of `file-pr`; `unslop` from Siqi Chen. Each one keeps its `LICENSE`. The rest are mine.
+Some skills are adapted from other people's work under MIT: `babysit-pr`, `catch-up`, `file-pr`, `full-send`, `full-stop`, `modernize` and `takeover` from Theo Browne; `grilling`, `retro` and `writing-for-agents` from Matt Pocock, plus parts of `file-pr`; `unslop` from Siqi Chen. Each one keeps its `LICENSE`. The rest are mine.
 
 To add a skill, create `skills/<name>/SKILL.md`, register it in the `skills` set in `config.nix`, and add a row above.
 

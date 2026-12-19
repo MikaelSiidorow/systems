@@ -15,7 +15,9 @@ For the same change, carry forward the evidence and review count across callers 
 
 ## 2. Verify locally
 
-Start with the weakest evidence for a behaviour that matters. Run covering checks. For a bug, reproduce it and watch the same case pass after the smallest fix. Add a focused regression test where coverage is missing. Exercise runtime changes in the app. For PRs, capture the visual in the `one-pager` skill's `PR.md` during verification.
+Start with the weakest evidence for a behaviour that matters. Run covering checks. For a bug, reproduce it and watch the same case pass after the smallest fix. Exercise runtime changes in the app. For PRs, capture the visual in the `one-pager` skill's `PR.md` during verification.
+
+Follow the repo's testing policy. Keep a regression test when it protects meaningful behaviour that existing checks miss and justifies its maintenance cost. Prefer extending existing coverage. After recording the evidence, remove any temporary reproductions you created.
 
 Stop when no practical gap remains, a pass adds no evidence or you've made **three local passes**. Record anything that needs CI, deployment or another environment.
 
@@ -35,13 +37,21 @@ If Fable is out of quota, skip Claude even on a council. Opus 5.5 may stand in o
 
 Run the selected reviewers in parallel as **one round**, each at **high** effort. In T3, resolve models with `orchestrator_capabilities` and set `target.options` using Codex's `reasoningEffort`, Claude's `effort` or Antigravity's `thought_level`. Start a fresh `delegate_task` per reviewer (role `review`, fresh request ID). Elsewhere use a read-only reviewer on the selected model.
 
-Give each reviewer a self-contained, read-only brief with the checkout path, base, candidate, uncommitted paths, intent, exclusions, evidence, gaps and their question. Tell them to report only, without edits, posts or further delegation. Keep the diff unchanged while they read it.
+Give each reviewer a self-contained, read-only brief with the checkout path, base, candidate, uncommitted paths, intent, exclusions, evidence, gaps and their question. Tell them to report only, without edits, posts or further delegation. Investigate findings as reviewers finish. Keep the candidate unchanged until the round completes, then consolidate overlapping findings before editing.
 
-Ask for the affected caller or reader and the expected and actual outcomes. Prefer a failing check or reproduction. Where a run would be unsafe or impractical, require a precise source trace. No findings is a valid result.
+Include these instructions in each review brief.
+
+- Identify the affected caller or reader, expected and actual outcomes, and a failing check or reproduction. If running it is unsafe or impractical, give a precise source trace.
+- Flag unnecessary code, guards or abstractions and redundant or brittle tests.
+- Justify each requested test with a realistic regression that existing checks miss.
+
+No findings is a valid result.
 
 ## 4. Resolve and stop
 
 Verify findings yourself. Fix demonstrated failures within scope, run missing checks and narrow overclaims. A credible path to serious harm matters even when rare. Drop speculative edge cases and optional polish. Rerun affected checks after each fix.
+
+If review fixes substantially grow the diff, reassess the original goal and simplify before another round.
 
 **Default.** Routine fixes end with local verification. Run a second and final round only if a fix changes a security or data boundary, irreversible operation or concurrent state transition. Send just the fix and original concern to the relevant reviewer. Resolve any confirmed failure locally and report remaining risk.
 

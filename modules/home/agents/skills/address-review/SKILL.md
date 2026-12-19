@@ -27,6 +27,8 @@ Check each item against the source before acting. Sort it into one bucket:
 
 ## 3. Act
 
+Check the combined cost of review fixes before pushing. Simplify first. Ask the user about changes that expand scope or require a design decision.
+
 - **real**: smallest fix, prefer deleting or narrowing code. Run the covering checks. If `prove-it` already ran, refresh affected claims and its verdict within the same review budget. Commit, push, then reply with what changed and the commit.
 - **false positive**: reply with the reason and file:line evidence, then resolve.
 - **out of scope**: reply declining in one line, then list it as a follow-up in your report.
