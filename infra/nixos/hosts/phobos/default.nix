@@ -21,12 +21,15 @@ let
     codex = codexNative;
   };
   codexNative = import ../../../../modules/codex-native.nix { inherit pkgs; };
+  # Own Google login, never CLIProxyAPI (Google bans accounts for it).
+  antigravity = agentPkgs.antigravity-cli;
   t3code = import ../../../../modules/t3code {
     inherit
       pkgs
       inputs
       claude
       codex
+      antigravity
       ;
   };
 in
@@ -173,6 +176,7 @@ in
     t3code
     claude
     codex
+    antigravity
   ];
 
   # Agents commit here too; the same identity as on Hestia.
