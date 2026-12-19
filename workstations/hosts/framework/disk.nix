@@ -1,3 +1,17 @@
+{ pkgs, ... }:
+let
+  # wipefs can exit successfully with empty output after a probe I/O error.
+  checkDisk = pkgs.runCommandCC "framework-check-disk" { buildInputs = [ pkgs.util-linux ]; } ''
+    $CC -Wall -Wextra -o "$out" ${./check-disk.c} -lblkid
+    truncate -s 2M test.img
+    "$out" test.img
+    # An MBR signature or a short read must stop installation.
+    printf '\x55\xaa' | dd of=test.img bs=1 seek=510 conv=notrunc status=none
+    if "$out" test.img; then exit 1; fi
+    truncate -s 0 test.img
+    if "$out" test.img; then exit 1; fi
+  '';
+in
 {
   disko.devices.disk.framework = {
     type = "disk";
@@ -8,8 +22,7 @@
     preCreateHook = ''
       if ! types=$(lsblk --raw --noheadings --output TYPE "$device") ||
          [ "$types" != disk ] ||
-         ! signatures=$(wipefs --no-act --noheadings --output TYPE "$device") ||
-         [ -n "$signatures" ]; then
+         ! ${checkDisk} "$device"; then
         echo "Refusing to partition $device. Expected a blank whole disk." >&2
         exit 1
       fi

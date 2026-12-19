@@ -46,8 +46,9 @@ Disconnect other storage except the installer USB.
 
 4. **Only on the verified blank SSD**, run Disko and enter a new LUKS
    passphrase twice. Keep a recovery copy off the laptop. The script refuses
-   disks with visible partitions or recognized signatures. It cannot detect
-   all data. If it stops, inspect the disk before proceeding.
+   disks with visible partitions, recognized signatures or an unreadable
+   header. It cannot detect all data or disk faults. If it stops, inspect
+   the disk before proceeding.
 
    ```sh
    ./installer/bin/disko-format-mount
