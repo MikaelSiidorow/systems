@@ -1,0 +1,3 @@
+**Keep heavy jobs off Hestia.** Hestia also serves T3, Home Assistant and the databases. Run simulations, parallel test workers, headless browsers, game exports and large builds on Phobos (the `phobos WSL` linked environment) or in CI. If Phobos is unavailable, run one worker at a time.
+
+**Queue heavy batches on Phobos.** In T3 on Phobos, run `heavy -- <command> …`. From Hestia over SSH, put `heavy` inside the remote command, after changing to the project directory. Wrap the batch once, before project locks. If the project launcher already uses `heavy`, call it directly. Check `heavy status` on Phobos and wait for a busy slot or use CI. If `heavy` is missing, use CI. Leave lightweight checks and persistent servers outside the queue.

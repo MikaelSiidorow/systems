@@ -1,1 +1,0 @@
-**Keep heavy jobs off Hestia.** Hestia also serves T3, Home Assistant and the databases. Run simulations, parallel test workers, headless browsers, game exports and large builds on Phobos (the `phobos WSL` linked environment) or in CI. If Phobos is unavailable, run one worker at a time.

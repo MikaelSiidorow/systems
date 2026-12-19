@@ -92,6 +92,45 @@ it and retry. A full mount can fail a running test. Let Hirsi clean up its
 own directories and check for live postmasters before removing leftovers.
 Unmounting discards every run's data and leaves a root-only directory.
 
+## Sharing Phobos
+
+SSH and T3 sessions under the same user share one heavy slot. Wrap the
+outermost foreground batch, before taking project locks such as Hirsi's.
+Keep routine shell work outside it.
+
+```sh
+heavy --label hirsi -- cargo test
+heavy --wait 600 -- cargo build
+heavy --try -- cargo check --workspace
+heavy status
+```
+
+By default the queue waits indefinitely. A busy `--try` or expired `--wait`
+returns 75. Queue and run times go to stderr. Nested calls in the same scope
+reuse admission. Wait for all parallel children before exiting, since the
+wrapper stops leftover processes. Set total fan-out explicitly for parallel
+runners. Cargo and Rayon default to four workers each and Rust tests to two
+threads unless already configured.
+
+The supervisor holds a per-user flock through teardown. A fixed systemd
+scope keeps the slot busy if the supervisor dies. Ctrl-C or a delivered
+hangup cancels the job. A lost connection can leave it running until the
+two-hour limit (override with `--runtime SECONDS`). Check the label and
+supervisor PID with `heavy status` before cancelling your own job from
+another session with `kill -TERM <supervisor-pid>`. If the supervisor died,
+check ownership before using `systemctl --user stop heavy-job.scope`.
+
+The slice yields CPU and I/O to sibling slices where supported. This is
+cooperative. Compare `systemd-cgtop` with `heavy status` to spot unwrapped
+work. Nix daemon workers (including VM tests), Docker and shared cache
+servers can run outside the scope. The pressure readings cover Linux only.
+Check Windows available memory on the Home Compute dashboard before large
+jobs. The wrapper doesn't reserve memory or check Windows headroom.
+
+To exercise the installed wrapper with an idle slot, run
+`timeout 35 bash infra/nixos/hosts/phobos/test-heavy.sh` from the repo root.
+The test deliberately kills one supervisor to check orphan handling.
+
 ## Disk cleanup
 
 Two daily timers catch up after ares has been off, with up to ten minutes

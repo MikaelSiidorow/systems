@@ -6,14 +6,21 @@
 {
   config,
   lib,
+  osConfig,
   pkgs,
   ...
 }:
 let
   inherit (config.agents) telemetry;
+  queueHost =
+    pkgs.stdenv.hostPlatform.isLinux
+    && builtins.elem osConfig.networking.hostName [
+      "hestia"
+      "phobos"
+    ];
   instructions =
     builtins.readFile ./shared/AGENTS.md
-    + lib.optionalString pkgs.stdenv.hostPlatform.isLinux ("\n" + builtins.readFile ./shared/linux.md);
+    + lib.optionalString queueHost ("\n" + builtins.readFile ./shared/hestia-phobos.md);
 
   grafana = if telemetry == null then null else telemetry.grafana;
   socket = if telemetry == null then null else telemetry.grafanaSocket;

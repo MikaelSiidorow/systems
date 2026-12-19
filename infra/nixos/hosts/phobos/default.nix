@@ -7,6 +7,10 @@
 }:
 let
   agentPkgs = inputs.llm-agents.packages.${pkgs.stdenv.hostPlatform.system};
+  heavy = pkgs.writeScriptBin "heavy" ''
+    #!${pkgs.python3}/bin/python3 -I
+    ${builtins.readFile ./heavy.py}
+  '';
   dockerHost = "unix:///run/user/1000/docker.sock";
   testUser = config.users.users.${username};
   # Hestia's id_ed25519_ares.
@@ -193,7 +197,13 @@ in
     };
   };
 
+  systemd.user.slices.heavy.sliceConfig = {
+    CPUWeight = 25;
+    IOWeight = 25;
+  };
+
   environment.systemPackages = [
+    heavy
     t3code
     claude
     codex
@@ -224,6 +234,7 @@ in
     after = [ "network-online.target" ];
     wants = [ "network-online.target" ];
     path = [
+      heavy
       claude
       codex
       pkgs.git
