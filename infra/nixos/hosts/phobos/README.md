@@ -60,6 +60,17 @@ scheduled task.
 Dev stacks and heavy checks can run here instead of on Hestia: the user has
 rootless Docker with Compose, capped at 10G, as on Hestia.
 
+## Hirsi PostgreSQL fixtures
+
+`/run/hirsi-pg` is a private tmpfs for disposable fixtures. All runs share
+one 1 GiB limit. Hirsi opts in, creates a directory per run and removes it
+afterwards. Keep durable data elsewhere.
+
+Check with `findmnt -M /run/hirsi-pg -o TARGET,FSTYPE,SIZE,OPTIONS` and
+`stat -c '%U:%G %a' /run/hirsi-pg`. Require an exact tmpfs mount before
+using it because `/run` itself is also tmpfs. The unmounted directory is
+root-only. The mount requires a WSL kernel with `noswap` support.
+
 ## Disk cleanup
 
 Two daily timers catch up after ares has been off, with up to ten minutes

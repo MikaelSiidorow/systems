@@ -1,4 +1,5 @@
 {
+  config,
   inputs,
   pkgs,
   username,
@@ -7,6 +8,7 @@
 let
   agentPkgs = inputs.llm-agents.packages.${pkgs.stdenv.hostPlatform.system};
   dockerHost = "unix:///run/user/1000/docker.sock";
+  testUser = config.users.users.${username};
   # Hestia's id_ed25519_ares.
   hestiaKey = "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIOHegJFqJw57FKfiH3wnYId7EwJA76JcuZvqmOFD+7Ot hestia";
   # Both run through Hestia's CLIProxyAPI on the tailnet, which phobos reaches
@@ -111,6 +113,28 @@ in
     hostNames = [ "hestia.vpn.miksu.app" ];
     publicKey = "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIN5EnbyFToqAoGfMv3vLl0pCr41ZQ9+F9U0zhQecvq7t";
   };
+
+  # One shared budget for disposable Hirsi PostgreSQL fixtures. Keep the
+  # underlying directory root-only so a missing mount fails closed.
+  systemd.mounts = [
+    {
+      description = "Hirsi PostgreSQL fixtures";
+      wantedBy = [ "local-fs.target" ];
+      what = "tmpfs";
+      where = "/run/hirsi-pg";
+      type = "tmpfs";
+      mountConfig.DirectoryMode = "0700";
+      options = builtins.concatStringsSep "," [
+        "size=1G"
+        "mode=0700"
+        "uid=${toString testUser.uid}"
+        "gid=${toString config.users.groups.${testUser.group}.gid}"
+        "nodev"
+        "nosuid"
+        "noswap"
+      ];
+    }
+  ];
 
   # Dev stacks and heavy checks run here to keep load off Hestia. Rootless,
   # as on Hestia, since the docker group would be root without a password.
