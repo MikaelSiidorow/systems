@@ -1,6 +1,6 @@
-# pnpm's prebuilt native binary. T3 Code 0.1.16's lockfile needs pnpm 12.26,
+# pnpm's prebuilt native binary. T3 Code 0.1.17's lockfile needs pnpm 12.26,
 # and nixpkgs stops at 12.9, which rejects it as outdated. Drop this with the
-# 0.1.16 override in default.nix.
+# 0.1.17 override in default.nix.
 {
   lib,
   stdenv,
