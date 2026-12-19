@@ -18,6 +18,8 @@ Never push to the default branch.
 
 For standalone `full-stop`, never merge, enable auto-merge or enter a merge queue. Check the task's PR, if one exists, at the start, before each push and at handoff. Disable existing auto-merge and remove the PR from the queue if queued. Confirm both are off and report any action taken. If you can't prevent an automatic merge, stop and alert the user.
 
+For both `full-stop` and `full-send`, if the user requests changes that invalidate readiness or you confirm a blocking defect, immediately disable auto-merge, remove the PR from any merge queue and return it to draft. Confirm the PR is safe from automatic merging or alert the user immediately. Restore readiness through the usual verification steps, respecting any hold or withdrawal of merge permission. A question alone leaves readiness unchanged.
+
 ## Steps
 
 1. **Finish the change** with the smallest change that works. On the default branch, branch first.
