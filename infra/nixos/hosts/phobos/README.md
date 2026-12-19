@@ -246,32 +246,41 @@ drive requires separate offline compaction of the virtual disk.
 
 ## Hirsi compiler cache
 
-The lingering user manager runs one `hirsi-sccache.service` across SSH
-sessions. Trusted worktrees share a private disk cache in
-`~/.cache/hirsi-sccache`. It grows on demand and evicts old entries toward
-a 10 GiB limit. The server ignores personal backend settings and disables
-the separate preprocessor cache. Opt in from the Hirsi development shell.
-The host sets no Rust wrapper or incremental compilation policy.
+Start `hirsi-sccache.service` manually. The lingering user manager keeps
+one server alive across SSH sessions. Trusted worktrees share a private
+Unix socket and a 10 GiB disk cache in `~/.cache/hirsi-sccache`. The server
+ignores personal backend settings and disables the separate preprocessor
+cache. The host sets no Rust wrapper or incremental compilation policy.
 
-Use the matching sccache client (initially 0.21.0). Check the
-service and socket first since a disconnected client can show empty stats
-or start its own server. The private socket avoids exposing a compiler
-service on the WSL loopback port.
+Keep the server stopped throughout the PostgreSQL storage comparison.
+Only trial it afterwards, with PostgreSQL on disk, adequate Windows memory
+and commit headroom, and no sustained paging. Use the revised installed
+unit and a Hirsi checkout with `dev/sccache-trial` support. Enter
+`tools/host-lock exclusive nix develop .#sccache` for the whole comparison.
+Inside that shell, check the service before opting in for one command.
 
 ```bash
-socket="$XDG_RUNTIME_DIR/hirsi-sccache/server.sock"
-systemctl --user is-active --quiet hirsi-sccache.service &&
-  test -S "$socket" &&
-  SCCACHE_SERVER_UDS="$socket" sccache --show-stats --stats-format json
+systemctl --user start hirsi-sccache.service && tools/with-sccache --stats
 systemctl --user show hirsi-sccache.service \
   -p MainPID -p MemoryCurrent -p MemoryPeak -p IOReadBytes -p IOWriteBytes
 ```
 
-Before compiling, check that `effective_cache_mode` is `ReadWrite`,
-`cache_location` points to the shared directory, `max_cache_size` is
-`10737418240` and `version` matches `sccache --version`. A null mode means
-the client did not reach the server. Manage the server through
-`systemctl --user` and avoid stopping it while any worktree is building.
+The launcher checks the private socket at
+`$XDG_RUNTIME_DIR/hirsi-sccache/server.sock`, both versions (0.21.0),
+the cache path, limit and read/write mode. Stop on any mismatch. Verify
+`use_preprocessor_cache_mode` is false. For one cached command, run
+
+```bash
+tools/with-sccache cargo test --locked -j 2 -p hirsi-repl-proto --test postgres -- --test-threads=2
+```
+
+Omit the launcher for the control or to roll back. Reject samples if the
+server PID changes.
+
+Once all worktrees are idle, run `systemctl --user stop hirsi-sccache.service`
+before leaving the locked shell. The disk cache survives. Leave it intact
+between runs. Use Hirsi's `docs/testing/README.md` for the workload and
+measurement procedure.
 
 ## GitHub
 

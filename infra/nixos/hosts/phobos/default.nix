@@ -207,11 +207,10 @@ in
     IOWeight = 25;
   };
 
-  # The lingering user manager owns the server across SSH sessions. Only
-  # worktrees that explicitly select this private socket use the cache.
+  # Manual start keeps the server out of the PostgreSQL storage baseline.
+  # The lingering user manager keeps it alive across SSH sessions.
   systemd.user.services.hirsi-sccache = {
     description = "Shared local compiler cache for Hirsi";
-    wantedBy = [ "default.target" ];
     unitConfig.ConditionUser = username;
     serviceConfig = {
       Type = "exec";
