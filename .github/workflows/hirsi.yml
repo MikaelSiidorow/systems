@@ -1,0 +1,177 @@
+name: Hirsi
+
+# Runs Hirsi's latest main on Hestia. When Hirsi's main has moved past
+# Saha's pin, bump the pin in Saha, run Saha's module VM test (Hirsi's
+# replicator and syncer images under services.saha) and, if it passes, push
+# the bump to Saha's main; Saha is trunk-based, and a private repo on its plan
+# can't auto-merge PRs. Then open a PR here moving infra's Saha pin to it,
+# which deploy.yml merges once CI Summary passes. Hestia's nightly prebuild
+# builds it; hestia-switch stays manual.
+#
+# This lives here rather than in Saha because the bot's credentials do.
+on:
+  schedule:
+    - cron: "23 */2 * * *"
+  workflow_dispatch:
+
+concurrency:
+  group: hirsi
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+jobs:
+  saha:
+    runs-on: ubuntu-latest
+    outputs:
+      bumped: ${{ steps.push.outputs.bumped }}
+    steps:
+      - name: Create a token to push to Saha
+        id: saha-token
+        uses: actions/create-github-app-token@64ab729a6294000f5aa4a4bc0b73d1f32bc45510 # v3.3.0
+        with:
+          client-id: ${{ secrets.APP_CLIENT_ID }}
+          private-key: ${{ secrets.APP_PRIVATE_KEY }}
+          owner: MikaelSiidorow
+          repositories: saha
+          permission-contents: write
+
+      - name: Create a token to read Hirsi
+        id: hirsi-token
+        uses: actions/create-github-app-token@64ab729a6294000f5aa4a4bc0b73d1f32bc45510 # v3.3.0
+        with:
+          client-id: ${{ secrets.APP_CLIENT_ID }}
+          private-key: ${{ secrets.APP_PRIVATE_KEY }}
+          owner: MikaelSiidorow
+          repositories: hirsi
+          permission-contents: read
+
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: MikaelSiidorow/saha
+          token: ${{ steps.saha-token.outputs.token }}
+
+      # Saha's flake.lock names Hirsi by ssh://, for the machines with a key;
+      # here git fetches it over HTTPS with the read token. Nix fetches
+      # through git, so the URL stays as it is.
+      - name: Fetch Hirsi over HTTPS
+        env:
+          GH_TOKEN: ${{ steps.hirsi-token.outputs.token }}
+        run: |
+          owner=https://github.com/MikaelSiidorow
+          auth=$(printf 'x-access-token:%s' "$GH_TOKEN" | base64 -w0)
+          echo "::add-mask::$auth"
+          git config --global "url.$owner/.insteadOf" ssh://git@github.com/MikaelSiidorow/
+          git config --global "http.$owner/hirsi.extraheader" "AUTHORIZATION: basic $auth"
+
+      - name: Compare the pin with Hirsi's main
+        id: pin
+        run: |
+          old=$(jq -r .nodes.hirsi.locked.rev flake.lock)
+          new=$(git ls-remote ssh://git@github.com/MikaelSiidorow/hirsi refs/heads/main | cut -f1)
+          echo "old=$old" >> "$GITHUB_OUTPUT"
+          echo "new=$new" >> "$GITHUB_OUTPUT"
+          if [ "$old" = "$new" ]; then echo "Hirsi's main is still $old"; fi
+
+      - name: Let Nix use KVM
+        if: steps.pin.outputs.old != steps.pin.outputs.new
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' |
+            sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+
+      - name: Install Nix
+        if: steps.pin.outputs.old != steps.pin.outputs.new
+        uses: DeterminateSystems/nix-installer-action@3138316df39ed29be04236d7ffc686fa525866aa # v23
+        with:
+          extra-conf: system-features = nixos-test benchmark big-parallel kvm
+
+      - name: Bump the pin
+        if: steps.pin.outputs.old != steps.pin.outputs.new
+        env:
+          NEW: ${{ steps.pin.outputs.new }}
+        run: nix flake lock --override-input hirsi "git+ssh://git@github.com/MikaelSiidorow/hirsi?rev=$NEW"
+
+      - name: Run the module's VM test
+        if: steps.pin.outputs.old != steps.pin.outputs.new
+        run: nix build -L .#checks.x86_64-linux.module
+
+      - name: Push the bump to Saha's main
+        id: push
+        if: steps.pin.outputs.old != steps.pin.outputs.new
+        env:
+          OLD: ${{ steps.pin.outputs.old }}
+          NEW: ${{ steps.pin.outputs.new }}
+        run: |
+          git clone -q --bare --filter=blob:none https://github.com/MikaelSiidorow/hirsi "$RUNNER_TEMP/hirsi"
+          {
+            echo "build: run hirsi ${NEW:0:7}"
+            echo
+            echo "The module's VM test passes on it. Hirsi since ${OLD:0:7}:"
+            echo
+            git -C "$RUNNER_TEMP/hirsi" log --format='- %h %s' "$OLD..$NEW"
+          } > "$RUNNER_TEMP/message"
+          git config user.name "mikael-systems-bot[bot]"
+          git config user.email "mikael-systems-bot[bot]@users.noreply.github.com"
+          git commit -q -F "$RUNNER_TEMP/message" flake.lock
+          # Main may have moved during the test; the bump touches flake.lock only.
+          git pull -q --rebase origin main
+          git push origin HEAD:main
+          echo "bumped=true" >> "$GITHUB_OUTPUT"
+
+  infra:
+    needs: saha
+    if: needs.saha.outputs.bumped == 'true'
+    runs-on: ubuntu-latest
+    steps:
+      # PRs opened with GITHUB_TOKEN don't trigger CI, so use a GitHub App token.
+      - name: Create GitHub App token
+        id: app-token
+        uses: actions/create-github-app-token@64ab729a6294000f5aa4a4bc0b73d1f32bc45510 # v3.3.0
+        with:
+          client-id: ${{ secrets.APP_CLIENT_ID }}
+          private-key: ${{ secrets.APP_PRIVATE_KEY }}
+          permission-contents: write
+          permission-pull-requests: write
+
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Install Nix
+        uses: DeterminateSystems/nix-installer-action@3138316df39ed29be04236d7ffc686fa525866aa # v23
+
+      - name: Create a token for the private inputs
+        id: inputs-token
+        uses: actions/create-github-app-token@64ab729a6294000f5aa4a4bc0b73d1f32bc45510 # v3.3.0
+        with:
+          client-id: ${{ secrets.APP_CLIENT_ID }}
+          private-key: ${{ secrets.APP_PRIVATE_KEY }}
+          owner: MikaelSiidorow
+          repositories: saha,hirsi
+          permission-contents: read
+
+      - name: Fetch the private inputs with it
+        env:
+          GH_TOKEN: ${{ steps.inputs-token.outputs.token }}
+          KATALYST_DEPLOY_KEY: ${{ secrets.KATALYST_DEPLOY_KEY }}
+        run: .github/scripts/private-inputs.sh
+
+      - name: Move the Saha pin
+        working-directory: infra
+        run: nix flake update saha
+
+      # deploy.yml enables auto-merge on this branch, as on update/infra-all.
+      - name: Create pull request
+        uses: peter-evans/create-pull-request@5f6978faf089d4d20b00c7766989d076bb2fc7f1 # v8.1.1
+        with:
+          token: ${{ steps.app-token.outputs.token }}
+          branch: update/infra-saha
+          delete-branch: true
+          add-paths: infra/flake.lock
+          commit-message: "chore(infra): update saha"
+          title: "chore(infra): update saha"
+          body: Saha's main, with the Hirsi bump that passed its module VM test.
+          labels: dependencies

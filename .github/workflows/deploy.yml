@@ -201,14 +201,15 @@ jobs:
           steps.check-pr.outcome == 'failure' ||
           steps.build-hestia.outcome == 'failure'
         run: exit 1
-      # The weekly infra lock update merges itself once CI Summary passes,
-      # unless it changes a version that needs a look at the release notes.
-      # The smoke job checks olympus after the deploy; Hestia stays manual.
+      # The weekly infra lock update and hirsi.yml's Saha bump merge
+      # themselves once CI Summary passes, unless they change a version that
+      # needs a look at the release notes. The smoke job checks olympus after
+      # the deploy; Hestia stays manual.
       - name: Create GitHub App token
         id: app-token
         if: >-
           github.event.pull_request.user.login == 'mikael-systems-bot[bot]' &&
-          github.head_ref == 'update/infra-all' &&
+          (github.head_ref == 'update/infra-all' || github.head_ref == 'update/infra-saha') &&
           steps.diff.outputs.ok == 'true'
         uses: actions/create-github-app-token@64ab729a6294000f5aa4a4bc0b73d1f32bc45510 # v3.3.0
         with:
