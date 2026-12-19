@@ -7,10 +7,10 @@ Refinery has no browser installations to transfer.
 
 ## Before scheduling downtime
 
-1. Use the private shared `hirsi/manager` and `hirsi/syncer` releases for
+1. Use the private shared `hirsi-replicator` and `hirsi-syncer` releases for
    the commit pinned in Refinery's `pilot/hirsi-revision`. Release
    `refinery/app` from Refinery after its browser and recovery tests pass
-   against that pair. The SDK is a build input only. Record all three
+   against that pair. Record all three
    linux/amd64 image digests.
    In the activation change, replace each `newTag` in
    [the overlay](../k8s/refinery-hirsi/kustomization.yaml) with its
@@ -23,7 +23,7 @@ Refinery has no browser installations to transfer.
    - `refinery-ghcr` has type `kubernetes.io/dockerconfigjson`. Its
      `.dockerconfigjson` holds a GHCR pull-only credential authorized for
      all three private packages.
-   - `refinery-hirsi` has type `Opaque`. Use a new manager password in
+   - `refinery-hirsi` has type `Opaque`. Use a new replicator password in
      `HIRSI_PG_PASSWORD`, a random shared stream token in
      `ZERO_CHANGE_STREAMER_SECRET` and a PostgreSQL connection URI in
      `ZERO_CVR_DB` for role and database `refinery_hirsi_cvr`, host
@@ -37,10 +37,10 @@ Refinery has no browser installations to transfer.
 
 ```bash
 set -euo pipefail
-for component in app manager syncer; do
-  repo=hirsi
-  if [[ $component == app ]]; then repo=refinery; fi
-  image=$(IMAGE="ghcr.io/mikaelsiidorow/$repo/$component" yq -r '.images[] | select(.name == strenv(IMAGE)) | .name + "@" + .digest' k8s/refinery-hirsi/kustomization.yaml)
+for component in app replicator syncer; do
+  package=hirsi-$component
+  if [[ $component == app ]]; then package=refinery/app; fi
+  image=$(IMAGE="ghcr.io/mikaelsiidorow/$package" yq -r '.images[] | select(.name == strenv(IMAGE)) | .name + "@" + .digest' k8s/refinery-hirsi/kustomization.yaml)
   [[ $image =~ @sha256:[a-f0-9]{64}$ ]]
   pod="refinery-pull-$component"
   kubectl -n refinery run "$pod" --image="$image" --image-pull-policy=Always --restart=Never \
@@ -96,23 +96,23 @@ ssh root@"${OLYMPUS:?}" 'runuser -u postgres -- psql -X -d refinery' < k8s/refin
    Use interactive psql `\password refinery_hirsi` and
    `\password refinery_hirsi_cvr` as postgres with the staged passwords.
    Verify SCRAM authentication over the single-node pod bridge. Only the
-   manager requires replication privileges. It also needs CREATE on the
+   replicator requires replication privileges. It also needs CREATE on the
    refinery database to initialize its lease schema at every startup.
 4. Activate with a reviewed change to
    `k8s/clusters/olympus/refinery.yaml`. Set `spec.path` to
    `./k8s/refinery-hirsi`, remove suspension, and reconcile. Keep the
    separate maintenance policy. Zero stays at zero replicas. The app
    and private callback instance share the app image and migration lock.
-   Only the syncer may reach callbacks and the manager. The two pods have
-   independent data claims. The manager writes to the shared backup claim
+   Only the syncer may reach callbacks and the replicator. The two pods have
+   independent data claims. The replicator writes to the shared backup claim
    and the syncer mounts it read-only. This is a replica bootstrap copy,
    never a substitute for the PostgreSQL backup.
 5. Wait for readiness and compare the application manifest again **before**
-   any login. Check manager `/ready` on 4850, syncer logs for completed
+   any login. Check replicator `/ready` on 4850, syncer logs for completed
    restore and CVR setup, and the slot `refinery_hirsi` for advancing WAL.
    A TCP listener alone can be present while restoration is in progress.
    Zero's stored `publishedSchema` may describe its broader publication.
-   If the manager warns of a mismatch, confirm both active publication lists
+   If the replicator warns of a mismatch, confirm both active publication lists
    and the four replicated application tables. Keep DDL frozen during the
    rollout and rehearse a fresh replica copy before future schema changes.
    Confirm a pod outside the syncer cannot reach `refinery-callbacks` or
@@ -123,7 +123,7 @@ ssh root@"${OLYMPUS:?}" 'runuser -u postgres -- psql -X -d refinery' < k8s/refin
    `kubectl delete -f k8s/refinery-hirsi/maintenance.yaml`. Confirm the
    public site and WebSocket upgrade under `refinery-zero.miksu.app/sync/`.
    Gatus checks reachability and TLS. Use Alloy telemetry, Loki and pod
-   health for the manager and syncer. Monitor both slots' retained WAL and
+   health for the replicator and syncer. Monitor both slots' retained WAL and
    host disk until separate approval to retire Zero. Keep the old public
    release automation disabled. Flux owns subsequent digest promotions.
 

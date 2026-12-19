@@ -1,7 +1,7 @@
 apiVersion: v1
 kind: PersistentVolumeClaim
 metadata:
-  name: refinery-hirsi-manager
+  name: refinery-hirsi-replicator
   namespace: refinery
 spec:
   accessModes: [ReadWriteOnce]
@@ -22,7 +22,7 @@ spec:
     requests:
       storage: 2Gi
 ---
-# Both pods run on Olympus. Only the manager may write Litestream snapshots.
+# Both pods run on Olympus. Only the replicator may write Litestream snapshots.
 apiVersion: v1
 kind: PersistentVolumeClaim
 metadata:

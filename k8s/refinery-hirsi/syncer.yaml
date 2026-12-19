@@ -26,17 +26,17 @@ spec:
         runAsGroup: 65532
         fsGroup: 65532
       initContainers:
-        - name: wait-for-manager
-          image: ghcr.io/mikaelsiidorow/hirsi/syncer
+        - name: wait-for-replicator
+          image: ghcr.io/mikaelsiidorow/hirsi-syncer
           command:
             [
               sh,
               -ec,
-              "until wget -T 5 -qO- http://refinery-hirsi-manager:4850/ready; do sleep 2; done",
+              "until wget -T 5 -qO- http://refinery-hirsi-replicator:4850/ready; do sleep 2; done",
             ]
       containers:
         - name: syncer
-          image: ghcr.io/mikaelsiidorow/hirsi/syncer
+          image: ghcr.io/mikaelsiidorow/hirsi-syncer
           securityContext:
             allowPrivilegeEscalation: false
             capabilities:
@@ -71,7 +71,7 @@ spec:
             - name: ZERO_REPLICA_FILE
               value: /data/replica.db
             - name: ZERO_CHANGE_STREAMER_URI
-              value: ws://refinery-hirsi-manager:4849/
+              value: ws://refinery-hirsi-replicator:4849/
             - name: ZERO_CHANGE_STREAMER_SECRET
               valueFrom:
                 secretKeyRef:

@@ -8,7 +8,7 @@ spec:
     matchExpressions:
       - key: app
         operator: In
-        values: [refinery-callbacks, refinery-hirsi-manager]
+        values: [refinery-callbacks, refinery-hirsi-replicator]
   policyTypes: [Ingress]
   ingress:
     - from:

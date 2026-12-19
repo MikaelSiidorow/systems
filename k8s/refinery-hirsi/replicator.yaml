@@ -1,11 +1,11 @@
 apiVersion: v1
 kind: Service
 metadata:
-  name: refinery-hirsi-manager
+  name: refinery-hirsi-replicator
   namespace: refinery
 spec:
   selector:
-    app: refinery-hirsi-manager
+    app: refinery-hirsi-replicator
   ports:
     - name: stream
       port: 4849
@@ -15,7 +15,7 @@ spec:
 apiVersion: apps/v1
 kind: Deployment
 metadata:
-  name: refinery-hirsi-manager
+  name: refinery-hirsi-replicator
   namespace: refinery
 spec:
   replicas: 1
@@ -23,12 +23,12 @@ spec:
     type: Recreate
   selector:
     matchLabels:
-      app: refinery-hirsi-manager
+      app: refinery-hirsi-replicator
   template:
     metadata:
       labels:
-        app: refinery-hirsi-manager
-        app.kubernetes.io/name: refinery-hirsi-manager
+        app: refinery-hirsi-replicator
+        app.kubernetes.io/name: refinery-hirsi-replicator
         app.kubernetes.io/part-of: refinery
     spec:
       automountServiceAccountToken: false
@@ -41,8 +41,8 @@ spec:
         runAsGroup: 65532
         fsGroup: 65532
       containers:
-        - name: manager
-          image: ghcr.io/mikaelsiidorow/hirsi/manager
+        - name: replicator
+          image: ghcr.io/mikaelsiidorow/hirsi-replicator
           securityContext:
             allowPrivilegeEscalation: false
             capabilities:
@@ -117,7 +117,7 @@ spec:
       volumes:
         - name: data
           persistentVolumeClaim:
-            claimName: refinery-hirsi-manager
+            claimName: refinery-hirsi-replicator
         - name: backup
           persistentVolumeClaim:
             claimName: refinery-hirsi-backup

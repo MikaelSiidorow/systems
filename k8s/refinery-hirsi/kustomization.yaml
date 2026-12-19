@@ -4,7 +4,7 @@ kind: Kustomization
 resources:
   - ../refinery
   - callbacks.yaml
-  - manager.yaml
+  - replicator.yaml
   - syncer.yaml
   - storage.yaml
   - network.yaml
@@ -13,9 +13,9 @@ resources:
 images:
   - name: ghcr.io/mikaelsiidorow/refinery/app
     newTag: 1.3.0
-  - name: ghcr.io/mikaelsiidorow/hirsi/manager
+  - name: ghcr.io/mikaelsiidorow/hirsi-replicator
     newTag: 5a568ee26aea0b95a0c31475b0734827ac6b7b23
-  - name: ghcr.io/mikaelsiidorow/hirsi/syncer
+  - name: ghcr.io/mikaelsiidorow/hirsi-syncer
     newTag: 5a568ee26aea0b95a0c31475b0734827ac6b7b23
 
 # Retain the old replica and Deployment for rollback. Stop Zero before applying.
