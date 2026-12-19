@@ -14,7 +14,7 @@ properties:
           $path = 'C:\Program Files\AresMetrics\metrics.ps1'
           if (!(Test-Path -LiteralPath $path)) { return $false }
           # SHA256 of the UTF-8 collector below with LF endings and no final newline.
-          if ((Get-FileHash -LiteralPath $path).Hash -ne '5a9b9be8a4ce7076623a8e41b2d7b32a5fc047869b698012f20b47afa108edfb') { return $false }
+          if ((Get-FileHash -LiteralPath $path).Hash -ne '53558b2367c6f54033623f194e91557273afb9e6e51dc3962e31dada1ce4fb77') { return $false }
           $t = Get-ScheduledTask ares-metrics -ErrorAction SilentlyContinue
           [bool]($t -and $t.State -eq 'Running' -and $t.Actions.Count -eq 1 -and
             $t.Actions[0].Execute -eq "$env:SystemRoot\System32\WindowsPowerShell\v1.0\powershell.exe" -and
@@ -31,8 +31,6 @@ properties:
           $collector = @'
           $ErrorActionPreference = 'Stop'
           [Net.WebRequest]::DefaultWebProxy = $null
-          $ram = (Get-CimInstance Win32_OperatingSystem).TotalVisibleMemorySize * 1024
-          $disk = [IO.DriveInfo]::new('C')
           $resource = @{ attributes = @(
             @{ key = 'service.name'; value = @{ stringValue = 'windows-host' } }
             @{ key = 'service.instance.id'; value = @{ stringValue = 'ares' } }
@@ -46,72 +44,89 @@ properties:
             '\LogicalDisk(C:)\Avg. Disk sec/Transfer'
             '\LogicalDisk(C:)\Avg. Disk Queue Length'
           )
+          $ram = $null
+          $disk = $null
           $nextHealth = [DateTimeOffset]::MinValue
           $wear = $null
           $previous = $null
-          Get-Counter -Counter $counters -SampleInterval 15 -Continuous -ErrorAction Continue | ForEach-Object {
-            # A missing or invalid counter must not shift the remaining values.
-            $sample = @{}
-            foreach ($item in $_.CounterSamples) {
-              if ($item.Status -in 0,1) {
-                $sample[($item.Path -replace '^\\\\[^\\]+', '')] = $item.CookedValue
-              }
-            }
-            $at = [DateTimeOffset]$_.Timestamp
-            $time = $at.ToUnixTimeMilliseconds().ToString() + '000000'
-            $values = @{
-              memory_available_bytes = $sample[$counters[1]]
-              memory_total_bytes = $ram
-              disk_read_bytes_per_second = $sample[$counters[2]]
-              disk_write_bytes_per_second = $sample[$counters[3]]
-              disk_available_bytes = $disk.AvailableFreeSpace
-              disk_total_bytes = $disk.TotalSize
-              disk_iops = $sample[$counters[4]]
-              disk_latency_seconds = $sample[$counters[5]]
-              disk_queue_depth = $sample[$counters[6]]
-            }
-            if ($sample.ContainsKey($counters[0])) { $values.cpu_usage_ratio = $sample[$counters[0]] / 100 }
-            # The WSL VM is already included in Windows totals. Never start a distro.
-            $vm = Get-Process -Name vmmemWSL -ErrorAction SilentlyContinue | Select-Object -First 1
-            if ($vm) {
-              $values.wsl_memory_bytes = $vm.WorkingSet64
-              $cpu = $vm.TotalProcessorTime.TotalSeconds
-              if ($null -ne $cpu -and $previous -and $previous.id -eq $vm.Id) {
-                $elapsed = ($at - $previous.at).TotalSeconds
-                if ($elapsed -gt 0 -and $elapsed -lt 30 -and $cpu -ge $previous.cpu) {
-                  $values.wsl_cpu_cores = ($cpu - $previous.cpu) / $elapsed
-                }
-              }
-              $previous = if ($null -ne $cpu) { @{ id = $vm.Id; cpu = $cpu; at = $at } }
-            } else { $previous = $null }
-            # Keep limited permissions. Many drivers deny reliability counters.
-            if ($at -ge $nextHealth) {
-              $nextHealth = $at.AddHours(1)
-              $wear = $null
-              try {
-                $drive = Get-Partition -DriveLetter C | Get-Disk
-                if (@($drive).Count -eq 1 -and $drive.BusType -eq 'NVMe') {
-                  $wear = (Get-StorageReliabilityCounter -Disk $drive).Wear
-                }
-              } catch { $wear = $null }
-            }
-            if ($null -ne $wear -and $wear -ge 0 -and $wear -le 100) {
-              $values.disk_wear_percent = $wear
-            }
-            $metrics = foreach ($key in $values.Keys) {
-              if ($null -eq $values[$key] -or $values[$key] -lt 0 -or
-                  [double]::IsNaN($values[$key]) -or [double]::IsInfinity($values[$key])) { continue }
-              $point = @{ timeUnixNano = $time; asDouble = [double]$values[$key] }
-              @{ name = "ares_$key"; gauge = @{ dataPoints = @($point) } }
-            }
-            $batch = @{ resource = $resource; scopeMetrics = @(@{ metrics = $metrics }) }
-            $body = @{ resourceMetrics = @($batch) } | ConvertTo-Json -Depth 12 -Compress
-            # The tailnet can be down at boot. Drop missed samples and try the next one.
+          while ($true) {
             try {
-              Invoke-RestMethod -Method Post -Uri 'http://100.64.0.1:4318/v1/metrics' -UseBasicParsing -MaximumRedirection 0 -TimeoutSec 5 -ContentType 'application/json' -Body $body | Out-Null
+              if ($null -eq $ram) {
+                $ram = (Get-CimInstance Win32_OperatingSystem).TotalVisibleMemorySize * 1024
+              }
+              if ($null -eq $disk) {
+                $disk = [IO.DriveInfo]::new('C')
+              }
+              Get-Counter -Counter $counters -SampleInterval 15 -Continuous -ErrorAction Continue | ForEach-Object {
+                try {
+                  # A missing or invalid counter must not shift the remaining values.
+                  $sample = @{}
+                  foreach ($item in $_.CounterSamples) {
+                    if ($item.Status -in 0,1) {
+                      $sample[($item.Path -replace '^\\\\[^\\]+', '')] = $item.CookedValue
+                    }
+                  }
+                  $at = [DateTimeOffset]$_.Timestamp
+                  $time = $at.ToUnixTimeMilliseconds().ToString() + '000000'
+                  $values = @{
+                    memory_available_bytes = $sample[$counters[1]]
+                    memory_total_bytes = $ram
+                    disk_read_bytes_per_second = $sample[$counters[2]]
+                    disk_write_bytes_per_second = $sample[$counters[3]]
+                    disk_available_bytes = $disk.AvailableFreeSpace
+                    disk_total_bytes = $disk.TotalSize
+                    disk_iops = $sample[$counters[4]]
+                    disk_latency_seconds = $sample[$counters[5]]
+                    disk_queue_depth = $sample[$counters[6]]
+                  }
+                  if ($sample.ContainsKey($counters[0])) { $values.cpu_usage_ratio = $sample[$counters[0]] / 100 }
+                  # The WSL VM is already included in Windows totals. Never start a distro.
+                  try {
+                    $vm = Get-Process -Name vmmemWSL -ErrorAction SilentlyContinue | Select-Object -First 1
+                    if ($vm) {
+                      $values.wsl_memory_bytes = $vm.WorkingSet64
+                      $cpu = $vm.TotalProcessorTime.TotalSeconds
+                      if ($null -ne $cpu -and $previous -and $previous.id -eq $vm.Id) {
+                        $elapsed = ($at - $previous.at).TotalSeconds
+                        if ($elapsed -gt 0 -and $elapsed -lt 30 -and $cpu -ge $previous.cpu) {
+                          $values.wsl_cpu_cores = ($cpu - $previous.cpu) / $elapsed
+                        }
+                      }
+                      $previous = if ($null -ne $cpu) { @{ id = $vm.Id; cpu = $cpu; at = $at } }
+                    } else { $previous = $null }
+                  } catch { $previous = $null }
+                  # Keep limited permissions. Many drivers deny reliability counters.
+                  if ($at -ge $nextHealth) {
+                    $nextHealth = $at.AddHours(1)
+                    $wear = $null
+                    try {
+                      $drive = Get-Partition -DriveLetter C | Get-Disk
+                      if (@($drive).Count -eq 1 -and $drive.BusType -eq 'NVMe') {
+                        $wear = (Get-StorageReliabilityCounter -Disk $drive).Wear
+                      }
+                    } catch { $wear = $null }
+                  }
+                  if ($null -ne $wear -and $wear -ge 0 -and $wear -le 100) {
+                    $values.disk_wear_percent = $wear
+                  }
+                  $metrics = foreach ($key in $values.Keys) {
+                    if ($null -eq $values[$key] -or $values[$key] -lt 0 -or
+                        [double]::IsNaN($values[$key]) -or [double]::IsInfinity($values[$key])) { continue }
+                    $point = @{ timeUnixNano = $time; asDouble = [double]$values[$key] }
+                    @{ name = "ares_$key"; gauge = @{ dataPoints = @($point) } }
+                  }
+                  $batch = @{ resource = $resource; scopeMetrics = @(@{ metrics = $metrics }) }
+                  $body = @{ resourceMetrics = @($batch) } | ConvertTo-Json -Depth 12 -Compress
+                  # The tailnet can be down at boot. Drop missed samples and try the next one.
+                  Invoke-RestMethod -Method Post -Uri 'http://100.64.0.1:4318/v1/metrics' -UseBasicParsing -MaximumRedirection 0 -TimeoutSec 5 -ContentType 'application/json' -Body $body | Out-Null
+                } catch {
+                  Write-Warning $_.Exception.Message
+                }
+              }
             } catch {
               Write-Warning $_.Exception.Message
             }
+            Start-Sleep -Seconds 15
           }
           '@
           New-Item -ItemType Directory -Force (Split-Path $path) | Out-Null
