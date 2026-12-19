@@ -54,7 +54,7 @@ It opens no listener and sends no logs, process lists or agent activity. Samples
 during an outage are dropped. Tailnet viewers, including CI, can read the
 metrics for the Prometheus retention period.
 
-Check `count({job="windows-host",instance="ares",__name__=~"ares_.+"})`
+Check `count(last_over_time({job="windows-host",instance="ares",__name__=~"ares_.+"}[90s])) or vector(0)`
 in Grafana Explore while Ares is on. Expect ten base series after updating
 the task and up to three optional series. Saha on Hestia also reads these
 counters through Grafana's Prometheus proxy. Its Resources page supports the

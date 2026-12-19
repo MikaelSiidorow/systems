@@ -129,6 +129,8 @@ properties:
             if ($userPath -notcontains $dir) {
               $newPath = if ([string]::IsNullOrWhiteSpace($rawPath)) { $dir } else { ($rawPath.TrimEnd(';')) + ';' + $dir }
               $envKey.SetValue('Path', $newPath, [Microsoft.Win32.RegistryValueKind]::ExpandString)
+              New-Item -ItemType Directory -Force 'C:\Program Files\T3Code' | Out-Null
+              [IO.File]::WriteAllText('C:\Program Files\T3Code\path.stamp', [DateTime]::UtcNow.ToString('o'))
             }
           } finally {
             $envKey.Dispose()
@@ -218,6 +220,8 @@ properties:
             if ($userPath -notcontains $dir) {
               $newPath = if ([string]::IsNullOrWhiteSpace($rawPath)) { $dir } else { ($rawPath.TrimEnd(';')) + ';' + $dir }
               $envKey.SetValue('Path', $newPath, [Microsoft.Win32.RegistryValueKind]::ExpandString)
+              New-Item -ItemType Directory -Force 'C:\Program Files\T3Code' | Out-Null
+              [IO.File]::WriteAllText('C:\Program Files\T3Code\path.stamp', [DateTime]::UtcNow.ToString('o'))
             }
           } finally {
             $envKey.Dispose()
@@ -375,6 +379,8 @@ properties:
             if ($userPath -notcontains $dir) {
               $newPath = if ([string]::IsNullOrWhiteSpace($rawPath)) { $dir } else { ($rawPath.TrimEnd(';')) + ';' + $dir }
               $envKey.SetValue('Path', $newPath, [Microsoft.Win32.RegistryValueKind]::ExpandString)
+              New-Item -ItemType Directory -Force 'C:\Program Files\T3Code' | Out-Null
+              [IO.File]::WriteAllText('C:\Program Files\T3Code\path.stamp', [DateTime]::UtcNow.ToString('o'))
             }
           } finally {
             $envKey.Dispose()
@@ -435,6 +441,10 @@ properties:
       id: t3Task
       dependsOn:
         - t3Cli
+        - OpenJS.NodeJS.LTS
+        - agyCli
+        - claudeCli
+        - codexCli
       directives:
         description: Run native T3 at boot as the Windows user
         securityContext: elevated
@@ -444,16 +454,55 @@ properties:
         TestScript: |
           $t = Get-ScheduledTask t3-ares -ErrorAction SilentlyContinue
           $launcher = Get-Content "$env:USERPROFILE\.local\bin\t3.cmd" -Raw
-          # T3 reads policy only at startup. Reapply after a policy edit
-          # without running the user's CLI from this elevated resource.
+          # T3 reads policy and PATH only at startup. Reapply after a policy edit,
+          # Node install, or CLI PATH update without running user CLIs here.
           $runtime = "$env:USERPROFILE\.t3\userdata\server-runtime.json"
           if (!(Test-Path -LiteralPath $runtime)) { return $false }
           $server = Get-Content -LiteralPath $runtime -Raw | ConvertFrom-Json
           $policy = 'C:\Program Files\T3Code\policy.json'
           if (!(Test-Path -LiteralPath $policy)) { return $false }
+          $readPath = {
+            param([Microsoft.Win32.RegistryKey]$root, [string]$subKey)
+            $key = $root.OpenSubKey($subKey, $false)
+            try {
+              $raw = if ($key) { [string]$key.GetValue('Path', '', [Microsoft.Win32.RegistryValueOptions]::DoNotExpandEnvironmentNames) } else { '' }
+            } finally {
+              if ($key) { $key.Dispose() }
+            }
+            @($raw -split ';' | Where-Object { $_ -ne '' } | ForEach-Object { [Environment]::ExpandEnvironmentVariables($_).Trim().TrimEnd('\') })
+          }
+          $machinePath = & $readPath ([Microsoft.Win32.Registry]::LocalMachine) 'SYSTEM\CurrentControlSet\Control\Session Manager\Environment'
+          $userPath = & $readPath ([Microsoft.Win32.Registry]::CurrentUser) 'Environment'
+          $nodeDir = $null
+          foreach ($d in ($machinePath + $userPath)) {
+            try {
+              $candidate = [IO.Path]::Combine($d, 'node.exe')
+              if ((Test-Path -LiteralPath $candidate -PathType Leaf -ErrorAction SilentlyContinue) -and (Get-Item -LiteralPath $candidate -Force -ErrorAction SilentlyContinue).Length -gt 0) {
+                $nodeDir = $d
+                break
+              }
+            } catch {}
+          }
+          if ($null -eq $nodeDir) { return $false }
+          $cliDirs = @(
+            "$env:LOCALAPPDATA\agy\bin"
+            "$env:USERPROFILE\.local\bin"
+            "$env:LOCALAPPDATA\Programs\OpenAI\Codex\bin"
+          )
+          foreach ($d in $cliDirs) {
+            if ($userPath -notcontains $d) { return $false }
+          }
+          $trackedDirs = (@($nodeDir) + $cliDirs) -join "`n"
+          $pathRecord = 'C:\Program Files\T3Code\t3-path.txt'
+          if (!(Test-Path -LiteralPath $pathRecord -PathType Leaf)) { return $false }
+          if ((Get-Content -LiteralPath $pathRecord -Raw) -ne $trackedDirs) { return $false }
+          $pathStamp = 'C:\Program Files\T3Code\path.stamp'
+          $startedAt = ([DateTimeOffset]$server.startedAt).UtcDateTime
           [bool]($t -and $t.State -eq 'Running' -and $t.Actions.Count -eq 1 -and
             $server.managedPolicy.source -eq $policy -and
-            ([DateTimeOffset]$server.startedAt).UtcDateTime -ge (Get-Item -LiteralPath $policy).LastWriteTimeUtc -and
+            $startedAt -ge (Get-Item -LiteralPath $policy).LastWriteTimeUtc -and
+            $startedAt -ge (Get-Item -LiteralPath $pathRecord).LastWriteTimeUtc -and
+            (!(Test-Path -LiteralPath $pathStamp) -or $startedAt -ge (Get-Item -LiteralPath $pathStamp).LastWriteTimeUtc) -and
             $launcher -match '(?m)^"([^"]+\\t3\.exe)" %\*\s*$' -and $t.Actions[0].Execute -eq $Matches[1] -and
             $t.Actions[0].WorkingDirectory -eq $env:USERPROFILE -and $t.Actions[0].Arguments -eq 'serve --host 127.0.0.1 --port 3776' -and
             $t.Triggers.Count -eq 1 -and $t.Triggers[0].CimClass.CimClassName -eq 'MSFT_TaskBootTrigger' -and $t.Triggers[0].Enabled -and
@@ -462,6 +511,37 @@ properties:
             -not $t.Settings.DisallowStartIfOnBatteries -and -not $t.Settings.StopIfGoingOnBatteries)
         SetScript: |
           $ErrorActionPreference = 'Stop'
+          $readPath = {
+            param([Microsoft.Win32.RegistryKey]$root, [string]$subKey)
+            $key = $root.OpenSubKey($subKey, $false)
+            try {
+              $raw = if ($key) { [string]$key.GetValue('Path', '', [Microsoft.Win32.RegistryValueOptions]::DoNotExpandEnvironmentNames) } else { '' }
+            } finally {
+              if ($key) { $key.Dispose() }
+            }
+            @($raw -split ';' | Where-Object { $_ -ne '' } | ForEach-Object { [Environment]::ExpandEnvironmentVariables($_).Trim().TrimEnd('\') })
+          }
+          $machinePath = & $readPath ([Microsoft.Win32.Registry]::LocalMachine) 'SYSTEM\CurrentControlSet\Control\Session Manager\Environment'
+          $userPath = & $readPath ([Microsoft.Win32.Registry]::CurrentUser) 'Environment'
+          $nodeDir = $null
+          foreach ($d in ($machinePath + $userPath)) {
+            try {
+              $candidate = [IO.Path]::Combine($d, 'node.exe')
+              if ((Test-Path -LiteralPath $candidate -PathType Leaf -ErrorAction SilentlyContinue) -and (Get-Item -LiteralPath $candidate -Force -ErrorAction SilentlyContinue).Length -gt 0) {
+                $nodeDir = $d
+                break
+              }
+            } catch {}
+          }
+          if ($null -eq $nodeDir) { throw 'Node.js not found on persisted PATH' }
+          $trackedDirs = @(
+            $nodeDir
+            "$env:LOCALAPPDATA\agy\bin"
+            "$env:USERPROFILE\.local\bin"
+            "$env:LOCALAPPDATA\Programs\OpenAI\Codex\bin"
+          ) -join "`n"
+          New-Item -ItemType Directory -Force 'C:\Program Files\T3Code' | Out-Null
+          [IO.File]::WriteAllText('C:\Program Files\T3Code\t3-path.txt', $trackedDirs)
           $dir = "$env:USERPROFILE\.t3\userdata"
           if (!(Test-Path "$dir\settings.json")) {
             New-Item -ItemType Directory -Force $dir | Out-Null
