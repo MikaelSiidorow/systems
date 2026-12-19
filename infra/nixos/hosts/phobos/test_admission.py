@@ -18,9 +18,9 @@ class Admission(unittest.TestCase):
         self.rows = [
             {
                 "unixMs": 94000 + i * 1000,
-                "availableBytes": 6 * heavy.GIB,
+                "availableBytes": 8 * heavy.GIB,
                 "committedBytes": 8 * heavy.GIB,
-                "commitLimitBytes": 14 * heavy.GIB,
+                "commitLimitBytes": 16 * heavy.GIB,
                 "pagesIn": 0,
                 "pagesOut": 0,
                 "pageBytes": 4096,
@@ -65,13 +65,14 @@ class Admission(unittest.TestCase):
                 os.environ.pop("XDG_RUNTIME_DIR", None)
                 self.cgroup.write_text("0::/system.slice/t3code.service")
             self.assertEqual(self.launch("--try"), 42)
+            self.assertEqual(self.run_job.call_args.args[0].memory_gib, 4)
             self.assertEqual(self.ssh.call_args.args[0][-2:], ["hestia", heavy.PROBE])
             self.assertEqual(self.launch("--try", "--memory-gib", "5"), 75)
         self.assertEqual(self.run_job.call_count, 2)
 
     def test_denials(self):
         for field, value in [
-            ("availableBytes", 6 * heavy.GIB - 1),
+            ("availableBytes", 8 * heavy.GIB - 1),
             ("committedBytes", 8 * heavy.GIB + 1),
             ("pagesIn", 16385),
             ("pagesOut", 1025),
@@ -163,6 +164,55 @@ class Admission(unittest.TestCase):
         ):
             self.launch("--try")
         self.ssh.assert_not_called()
+
+
+class ScopeMemory(unittest.TestCase):
+    def test_scope_and_failure_report(self):
+        args = Mock(description="job", memory_gib=5, runtime=60)
+        with (
+            patch.dict(os.environ),
+            patch.object(heavy.subprocess, "Popen") as start,
+            patch.object(heavy, "scope_property", return_value=""),
+            patch.object(heavy, "memory_sample", return_value="high_events=3"),
+            patch.object(sys, "stderr", new_callable=io.StringIO) as stderr,
+        ):
+            child = start.return_value
+            child.poll.side_effect = [None, 42, 42]
+            child.returncode = 42
+            child.wait.side_effect = [heavy.subprocess.TimeoutExpired("job", 0.25), 42]
+            self.assertEqual(heavy.run(args, ["false"]), 42)
+            flags = start.call_args.args[0]
+            self.assertIn("--property=MemoryHigh=5G", flags)
+            self.assertNotIn("MemoryMax", " ".join(flags))
+            self.assertNotIn("MemorySwapMax", " ".join(flags))
+            self.assertIn("high_events=3", stderr.getvalue())
+
+    def test_descendant_counters_and_scope_disappearance(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            group = root / heavy.UNIT
+            group.mkdir()
+            (root / "cgroup").write_text("0::/" + heavy.UNIT)
+            (group / "memory.peak").write_text("4194304")
+            (group / "memory.stat").write_text("anon 1048576\nfile 2097152\n")
+            (group / "memory.events").write_text("high 3\noom_kill 0\n")
+            with (
+                patch.object(
+                    heavy,
+                    "Path",
+                    side_effect=lambda p: (
+                        root / "cgroup" if p.startswith("/proc/") else root
+                    ),
+                ),
+                patch.object(heavy, "scope_property", return_value="/" + heavy.UNIT),
+            ):
+                self.assertEqual(heavy.memory_sample(123), heavy.memory_sample())
+                self.assertEqual(
+                    heavy.memory_sample(),
+                    "peak=4 MiB anon=1 MiB file=2 MiB high_events=3 oom_kills=0",
+                )
+                (group / "memory.peak").unlink()
+                self.assertIsNone(heavy.memory_sample())
 
 
 if __name__ == "__main__":
