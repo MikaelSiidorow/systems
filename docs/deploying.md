@@ -106,6 +106,8 @@ make deploy-hermes
 
 Refinery application releases do not require per-build image tag commits in this repo. The steady-state `refinery-app` and `refinery-zero` Deployments track the promoted mutable `:production` tag, and database migrations run during `refinery-app` startup.
 
+[Refinery Hirsi cutover](refinery-hirsi.md) covers the inactive overlay, its PostgreSQL prerequisites, the maintenance window and rollback.
+
 ### Initial setup (new server)
 
 1. Provision server with OpenTofu:

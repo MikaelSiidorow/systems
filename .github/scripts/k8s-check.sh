@@ -13,7 +13,10 @@ trap 'rm -rf "$out"' EXIT
 
 .github/scripts/k8s-render.sh "$out"
 
-manifests=(infra/nixos/hosts/olympus/*-helmchart.yaml)
+# Validate the staged Refinery overlay without making it a Flux target.
+kustomize build k8s/refinery-hirsi | yq 'del(.sops)' >"$out/staged-refinery-hirsi.yaml"
+
+manifests=(infra/nixos/hosts/olympus/*-helmchart.yaml k8s/refinery-hirsi/maintenance.yaml)
 if [[ -f infra/nixos/hosts/olympus/flux-instance.yaml ]]; then
   manifests+=(infra/nixos/hosts/olympus/flux-instance.yaml)
 fi

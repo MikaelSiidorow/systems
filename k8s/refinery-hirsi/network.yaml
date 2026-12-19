@@ -1,0 +1,17 @@
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: refinery-private-sync
+  namespace: refinery
+spec:
+  podSelector:
+    matchExpressions:
+      - key: app
+        operator: In
+        values: [refinery-callbacks, refinery-hirsi-replicator]
+  policyTypes: [Ingress]
+  ingress:
+    - from:
+        - podSelector:
+            matchLabels:
+              app: refinery-hirsi-syncer

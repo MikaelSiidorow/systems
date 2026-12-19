@@ -1,0 +1,123 @@
+apiVersion: v1
+kind: Service
+metadata:
+  name: refinery-hirsi-replicator
+  namespace: refinery
+spec:
+  selector:
+    app: refinery-hirsi-replicator
+  ports:
+    - name: stream
+      port: 4849
+    - name: health
+      port: 4850
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: refinery-hirsi-replicator
+  namespace: refinery
+spec:
+  replicas: 1
+  strategy:
+    type: Recreate
+  selector:
+    matchLabels:
+      app: refinery-hirsi-replicator
+  template:
+    metadata:
+      labels:
+        app: refinery-hirsi-replicator
+        app.kubernetes.io/name: refinery-hirsi-replicator
+        app.kubernetes.io/part-of: refinery
+    spec:
+      automountServiceAccountToken: false
+      imagePullSecrets:
+        - name: refinery-ghcr
+      terminationGracePeriodSeconds: 60
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 65532
+        runAsGroup: 65532
+        fsGroup: 65532
+      containers:
+        - name: replicator
+          image: ghcr.io/mikaelsiidorow/hirsi-replicator
+          securityContext:
+            allowPrivilegeEscalation: false
+            capabilities:
+              drop: [ALL]
+          resources:
+            requests:
+              memory: 128Mi
+              cpu: 50m
+            limits:
+              memory: 512Mi
+          startupProbe:
+            httpGet:
+              path: /ready
+              port: 4850
+            failureThreshold: 96
+            periodSeconds: 5
+          livenessProbe:
+            httpGet:
+              path: /health
+              port: 4850
+            periodSeconds: 30
+            timeoutSeconds: 5
+          readinessProbe:
+            httpGet:
+              path: /ready
+              port: 4850
+          env:
+            - name: HIRSI_ZERO_SETUP
+              value: "off"
+            - name: HIRSI_PG_HOST
+              value: refinery-db
+            - name: HIRSI_PG_DATABASE
+              value: refinery
+            - name: HIRSI_PG_USER
+              value: refinery_hirsi
+            - name: HIRSI_PG_PASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: refinery-hirsi
+                  key: HIRSI_PG_PASSWORD
+            - name: HIRSI_PG_AUTH
+              value: scram-sha-256
+            - name: HIRSI_PG_TLS
+              value: disable
+            - name: HIRSI_APP_ID
+              value: refinery
+            - name: HIRSI_PUBLICATIONS
+              value: _refinery_metadata_0,refinery_hirsi_sync
+            - name: HIRSI_SLOT
+              value: refinery_hirsi
+            - name: HIRSI_DATA_DIR
+              value: /data
+            - name: HIRSI_BACKUP_URL
+              value: file:///backup/replica
+            - name: HIRSI_LOG_RETENTION_BYTES
+              value: "536870912"
+            - name: ZERO_CHANGE_STREAMER_SECRET
+              valueFrom:
+                secretKeyRef:
+                  name: refinery-hirsi
+                  key: ZERO_CHANGE_STREAMER_SECRET
+            - name: OTEL_EXPORTER_OTLP_ENDPOINT
+              valueFrom:
+                configMapKeyRef:
+                  name: refinery-config
+                  key: OTEL_EXPORTER_OTLP_ENDPOINT
+          volumeMounts:
+            - name: data
+              mountPath: /data
+            - name: backup
+              mountPath: /backup
+      volumes:
+        - name: data
+          persistentVolumeClaim:
+            claimName: refinery-hirsi-replicator
+        - name: backup
+          persistentVolumeClaim:
+            claimName: refinery-hirsi-backup
