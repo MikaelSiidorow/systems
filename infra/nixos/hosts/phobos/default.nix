@@ -213,18 +213,25 @@ in
     description = "Shared local compiler cache for Hirsi";
     wantedBy = [ "default.target" ];
     unitConfig.ConditionUser = username;
-    environment = {
-      SCCACHE_START_SERVER = "1";
-      SCCACHE_NO_DAEMON = "1";
-      SCCACHE_IDLE_TIMEOUT = "0";
-      SCCACHE_SERVER_UDS = "%t/hirsi-sccache/server.sock";
-      SCCACHE_DIR = "%C/hirsi-sccache";
-      SCCACHE_CACHE_SIZE = "10G";
-    };
     serviceConfig = {
       Type = "exec";
-      ExecStart = "${sccache}/bin/sccache";
-      Restart = "on-failure";
+      # Ignore remote backends from the user manager and personal config.
+      ExecStart = builtins.concatStringsSep " " [
+        "${pkgs.coreutils}/bin/env"
+        "-i"
+        "HOME=%h"
+        "PATH=\${PATH}"
+        "SCCACHE_CONF=/dev/null"
+        "SCCACHE_START_SERVER=1"
+        "SCCACHE_NO_DAEMON=1"
+        "SCCACHE_IDLE_TIMEOUT=0"
+        "SCCACHE_SERVER_UDS=%t/hirsi-sccache/server.sock"
+        "SCCACHE_DIR=%C/hirsi-sccache"
+        "SCCACHE_CACHE_SIZE=10G"
+        "SCCACHE_DIRECT=false" # Avoid a second 10 GiB preprocessor cache.
+        "${sccache}/bin/sccache"
+      ];
+      Restart = "always"; # A client's --stop-server exits successfully.
       RuntimeDirectory = "hirsi-sccache";
       RuntimeDirectoryMode = "0700";
       CacheDirectory = "hirsi-sccache";

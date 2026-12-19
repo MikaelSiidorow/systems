@@ -249,8 +249,9 @@ drive requires separate offline compaction of the virtual disk.
 The lingering user manager runs one `hirsi-sccache.service` across SSH
 sessions. Trusted worktrees share a private disk cache in
 `~/.cache/hirsi-sccache`. It grows on demand and evicts old entries toward
-a 10 GiB limit. Opt in from the Hirsi development shell. The host sets
-no Rust wrapper or incremental compilation policy.
+a 10 GiB limit. The server ignores personal backend settings and disables
+the separate preprocessor cache. Opt in from the Hirsi development shell.
+The host sets no Rust wrapper or incremental compilation policy.
 
 Use the matching sccache client (initially 0.21.0). Check the
 service and socket first since a disconnected client can show empty stats
@@ -266,9 +267,11 @@ systemctl --user show hirsi-sccache.service \
   -p MainPID -p MemoryCurrent -p MemoryPeak -p IOReadBytes -p IOWriteBytes
 ```
 
-Check that `effective_cache_mode` is `ReadWrite`, `max_cache_size` is
+Before compiling, check that `effective_cache_mode` is `ReadWrite`,
+`cache_location` points to the shared directory, `max_cache_size` is
 `10737418240` and `version` matches `sccache --version`. A null mode means
-the client did not reach the server.
+the client did not reach the server. Manage the server through
+`systemctl --user` and avoid stopping it while any worktree is building.
 
 ## GitHub
 
