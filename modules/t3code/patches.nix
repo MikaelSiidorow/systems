@@ -59,7 +59,7 @@ in
       # reported when it differs (after the open retry below).
       why = "Map each T3 thread to Claude's session.id on every turn.";
       requires = "resolveAdoptedNativeThreadId=${id}=>${id}";
-      find = ''(`ClaudeAdapterV2\.startTurn`\)\(function\*\((?<input>${id})\)\{${id}=yield\*${id};let ${id}=yield\*${id},(?<native>${id})=yield\*${id}\(\k<input>\.providerThread\)),'';
+      find = ''(`ClaudeAdapter\.startTurn`\)\(function\*\((?<input>${id})\)\{let ${id}=yield\*${id};${id}=${id};let ${id}=yield\*${id},(?<native>${id})=yield\*${id}\(\k<input>\.providerThread\)),'';
       replace = ''$1; yield* t3pAnnotateCurrentSpan({ "orchestration_v2.thread_id": $<input>.threadId, "claude.session_id": resolveAdoptedNativeThreadId($<native>) }); let '';
     }
     {
@@ -72,7 +72,7 @@ in
       # Codex's shared app-server records no request field but the trace
       # context on its spans or events; its thread ID is conversation.id.
       why = "Map each T3 thread to Codex's conversation.id on every turn.";
-      find = ''(`CodexAdapterV2\.startNativeTurn`\)\(function\*\((?<input>${id}),${id},${id}=!1\)\{let (?<native>${id})=yield\*${id}\(\k<input>\.providerThread\)),'';
+      find = ''(`CodexAdapter\.startNativeTurn`\)\(function\*\((?<input>${id}),${id},${id}=!1\)\{let (?<native>${id})=yield\*${id}\(\k<input>\.providerThread\)),'';
       replace = ''$1; yield* t3pAnnotateCurrentSpan({ "orchestration_v2.thread_id": $<input>.threadId, "codex.conversation_id": $<native> }); let '';
     }
     # About a third of T3's spans (upstream t3code#28196). Their children parent

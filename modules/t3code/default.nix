@@ -38,8 +38,8 @@ let
             # pnpm 12 fetches each platform's own native packages.
             outputHash =
               {
-                x86_64-linux = "sha256-1XoFlocX3y1ooVNEarvs5JI2STwzPNSq1b9RnJT9m84=";
-                aarch64-darwin = "sha256-I6ZxEp3DFggj07Pcwak/+RkfUhu9HI8VRB4c5NtKlAU=";
+                x86_64-linux = "sha256-vZbEW313ZUKb8uDD+ThHd+w6zbgOYxXB7JPHgMj3Vqk=";
+                aarch64-darwin = "sha256-XTlP/rb224pnox+TEMVC1ZqV2DgoQ7UOzL8raRcPBq8=";
               }
               .${pkgs.stdenv.hostPlatform.system};
           };
