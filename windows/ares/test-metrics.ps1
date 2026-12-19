@@ -7,7 +7,22 @@ if (!$config.Contains([BitConverter]::ToString($hash).Replace('-', '').ToLowerIn
   throw 'Task drift check does not match the installed script'
 }
 $script = $script.Replace("[IO.DriveInfo]::new('C')", '@{ AvailableFreeSpace = 500; TotalSize = 1000 }')
-function Get-CimInstance { @{ TotalVisibleMemorySize = 1024 } }
+$script = $script.Replace('while ($true) {', 'while ($script:iterations++ -lt 3) {')
+$script:iterations = 0
+$script:cimCalls = 0
+$script:counterCalls = 0
+$script:sleeps = 0
+$script:failures = New-Object System.Collections.Generic.List[string]
+function Start-Sleep {
+  param($Seconds)
+  if ($Seconds -ne 15) { $script:failures.Add("Unexpected sleep $Seconds") }
+  $script:sleeps++
+}
+function Get-CimInstance {
+  $script:cimCalls++
+  if ($script:cimCalls -eq 1) { throw 'Transient CIM error' }
+  @{ TotalVisibleMemorySize = 1024 }
+}
 function Get-Partition { @{ DiskNumber = 0 } }
 function Get-Disk { @{ BusType = 'NVMe' } }
 function Get-StorageReliabilityCounter {
@@ -20,8 +35,13 @@ function Get-Process {
   }
 }
 function Get-Counter {
-  param($Counter, $SampleInterval, [switch]$Continuous)
-  if ($Counter.Count -ne 7 -or $SampleInterval -ne 15) { throw 'Unexpected counter set' }
+  param($Counter, $SampleInterval, $MaxSamples)
+  $script:counterCalls++
+  if ($Counter.Count -ne 7 -or $SampleInterval -ne 15 -or $MaxSamples -le 0) {
+    $script:failures.Add('Unexpected counter query')
+    return
+  }
+  if ($script:counterCalls -eq 1) { throw 'Transient counter error' }
   $script:step = 0
   foreach ($offset in 0,15,3650,3665) {
     $script:step++
@@ -39,16 +59,18 @@ function Invoke-RestMethod {
   foreach ($metric in ($Body | ConvertFrom-Json).resourceMetrics[0].scopeMetrics[0].metrics) {
     $values[$metric.name] = $metric.gauge.dataPoints[0].asDouble
   }
-  if (($script:step -lt 4) -ne ($values.ares_disk_latency_seconds -eq 0.04)) { throw 'Invalid latency' }
+  if (($script:step -lt 4) -ne ($values.ares_disk_latency_seconds -eq 0.04)) { $script:failures.Add('Invalid latency') }
   if ($values.ares_cpu_usage_ratio -ne 0.75 -or
       $values.ares_disk_queue_depth -ne 2 -or $values.ares_disk_iops -ne 30 -or
-      $values.ares_disk_write_bytes_per_second -ne 456) { throw 'Invalid host values' }
-  if (($script:step -lt 3) -ne ($values.ares_disk_wear_percent -eq 12)) { throw 'Invalid health cache' }
-  if (($script:step -eq 2) -ne ($values.ares_wsl_cpu_cores -eq 2)) { throw 'Invalid VM CPU rate' }
-  if (($script:step -lt 4) -ne ($values.ares_wsl_memory_bytes -eq 1234)) { throw 'Invalid VM memory' }
+      $values.ares_disk_write_bytes_per_second -ne 456) { $script:failures.Add('Invalid host values') }
+  if (($script:step -lt 3) -ne ($values.ares_disk_wear_percent -eq 12)) { $script:failures.Add('Invalid health cache') }
+  if (($script:step -eq 2) -ne ($values.ares_wsl_cpu_cores -eq 2)) { $script:failures.Add('Invalid VM CPU rate') }
+  if (($script:step -lt 4) -ne ($values.ares_wsl_memory_bytes -eq 1234)) { $script:failures.Add('Invalid VM memory') }
   $script:passed++
 }
 $script:passed = 0
 & ([scriptblock]::Create($script))
+if ($script:failures.Count -gt 0) { throw ($script:failures -join '; ') }
+if ($script:sleeps -ne 2) { throw "Expected 2 retry sleeps, got $($script:sleeps)" }
 if ($script:passed -ne 4) { throw 'Missing or invalid reports' }
-Write-Output 'All four simulated Windows reports passed'
+Write-Output 'All four simulated Windows reports passed (with CIM and counter retry recovery)'

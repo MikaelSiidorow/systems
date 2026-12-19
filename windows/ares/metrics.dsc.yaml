@@ -14,7 +14,7 @@ properties:
           $path = 'C:\Program Files\AresMetrics\metrics.ps1'
           if (!(Test-Path -LiteralPath $path)) { return $false }
           # SHA256 of the UTF-8 collector below with LF endings and no final newline.
-          if ((Get-FileHash -LiteralPath $path).Hash -ne '53558b2367c6f54033623f194e91557273afb9e6e51dc3962e31dada1ce4fb77') { return $false }
+          if ((Get-FileHash -LiteralPath $path).Hash -ne '5e0f03c19fb0e0c23d242083843a80eb45aea6aaf9b35a96da91fe7f2e67e8e6') { return $false }
           $t = Get-ScheduledTask ares-metrics -ErrorAction SilentlyContinue
           [bool]($t -and $t.State -eq 'Running' -and $t.Actions.Count -eq 1 -and
             $t.Actions[0].Execute -eq "$env:SystemRoot\System32\WindowsPowerShell\v1.0\powershell.exe" -and
@@ -50,6 +50,7 @@ properties:
           $wear = $null
           $previous = $null
           while ($true) {
+            $sawSample = $false
             try {
               if ($null -eq $ram) {
                 $ram = (Get-CimInstance Win32_OperatingSystem).TotalVisibleMemorySize * 1024
@@ -57,7 +58,8 @@ properties:
               if ($null -eq $disk) {
                 $disk = [IO.DriveInfo]::new('C')
               }
-              Get-Counter -Counter $counters -SampleInterval 15 -Continuous -ErrorAction Continue | ForEach-Object {
+              Get-Counter -Counter $counters -SampleInterval 15 -MaxSamples 240 -ErrorAction Continue | ForEach-Object {
+                $sawSample = $true
                 try {
                   # A missing or invalid counter must not shift the remaining values.
                   $sample = @{}
@@ -125,8 +127,10 @@ properties:
               }
             } catch {
               Write-Warning $_.Exception.Message
+              Start-Sleep -Seconds 15
+              continue
             }
-            Start-Sleep -Seconds 15
+            if (-not $sawSample) { Start-Sleep -Seconds 15 }
           }
           '@
           New-Item -ItemType Directory -Force (Split-Path $path) | Out-Null
