@@ -2,17 +2,15 @@
 
 [![Workstations](https://github.com/MikaelSiidorow/systems/actions/workflows/workstations.yml/badge.svg)](https://github.com/MikaelSiidorow/systems/actions/workflows/workstations.yml)
 
-Nix configuration for macOS (nix-darwin) and Linux (home-manager standalone).
+Nix configuration for the work Mac using nix-darwin and Home Manager.
 
 Configured hosts:
 
-| Host   | Attr                            | Platform       | Notes                                 |
-| ------ | ------------------------------- | -------------- | ------------------------------------- |
-| `mbp`  | `Mikael-MacBook-Pro-H7D6Q4TMVY` | aarch64-darwin | nix-darwin; attr is the LocalHostName |
-| `tpad` | `mikaelsiidorow@tpad`           | x86_64-linux   | home-manager standalone on Pop!\_OS   |
+| Host  | Attr                            | Platform       | Notes                                 |
+| ----- | ------------------------------- | -------------- | ------------------------------------- |
+| `mbp` | `Mikael-MacBook-Pro-H7D6Q4TMVY` | aarch64-darwin | nix-darwin; attr is the LocalHostName |
 
-Hestia's NixOS configuration and the OpenWrt router configurations live in
-[`infra/`](../infra/) in this repository.
+Hestia's NixOS configuration lives in [`infra/`](../infra/). The routers use [`openwrt/`](../openwrt/).
 
 ## Quick Start
 
@@ -73,67 +71,7 @@ make switch    # re-runs decryption; the git signing key and other secrets land 
 age-keygen -y ~/.config/sops/age/keys.txt   # optional: prints only the public age recipient
 ```
 
-**Linux:** decryption runs as a blocking systemd user service during activation, so restore the key before the first activation. rbw is not installed yet, so run it from a temporary shell (pinentry-curses provides the `pinentry` binary rbw prompts through):
-
-```bash
-mkdir -p ~/.config/sops/age && chmod 700 ~/.config/sops ~/.config/sops/age
-
-nix shell nixpkgs#rbw nixpkgs#pinentry-curses -c sh -c '
-  rbw config set base_url "https://api.bitwarden.eu"
-  rbw config set identity_url "https://identity.bitwarden.eu"
-  rbw config set ui_url "https://vault.bitwarden.eu"
-  rbw config set notifications_url "https://notifications.bitwarden.eu"
-  rbw config set email "<bitwarden-account-email>"
-  rbw register
-  rbw login
-  umask 077
-  rbw get --full "sops age keys" \
-    | awk "/^AGE-SECRET-KEY-/ { print; found=1 } END { if (!found) exit 1 }" \
-    > ~/.config/sops/age/keys.txt
-'
-```
-
 Whenever rbw is locked or stale later: `rbw unlock`, `rbw sync`.
-
-### Linux (Pop!\_OS)
-
-```bash
-curl --proto '=https' --tlsv1.2 -sSf -L https://install.determinate.systems/nix | sh -s -- install
-mkdir -p ~/.config/nix
-echo "experimental-features = nix-command flakes" >> ~/.config/nix/nix.conf
-# Lets the user-level nix.conf enable the numtide cache without trusted-users.
-sudo tee -a /etc/nix/nix.custom.conf <<'EOF'
-extra-trusted-substituters = https://cache.numtide.com
-extra-trusted-public-keys = niks3.numtide.com-1:DTx8wZduET09hRmMtKdQDxNNthLQETkc/yaX7M4qK0g=
-EOF
-sudo systemctl restart nix-daemon
-
-git clone https://github.com/MikaelSiidorow/systems.git ~/systems
-cd ~/systems/workstations
-
-# Restore the SOPS age key using the commands above before activating.
-```
-
-Activate Home Manager:
-
-```bash
-# Bootstrap using the locked home-manager input.
-nix run .#home-manager -- switch --flake .#mikaelsiidorow@tpad -b backup
-
-# Subsequent updates
-make switch
-```
-
-Pop!\_OS owns the privileged `tailscaled` system service rather than Home
-Manager. After installing and enabling Tailscale through the host OS, apply the
-repeatable Headscale client preferences with:
-
-```bash
-tailscale-headscale-setup
-```
-
-The command connects to `https://hs.miksu.app`, accepts Headscale DNS, and
-accepts the home LAN subnet route. It is safe to run again.
 
 ## Common Commands
 
@@ -154,7 +92,7 @@ Homebrew packages are not upgraded during `make switch`; run `make brew-upgrade`
 
 ## Source policy
 
-The default package set is `nixpkgs` on `nixos-26.11`. Fast-moving user apps can use `nixpkgs-unstable` explicitly; Firefox and Vesktop are wired this way so app updates can move ahead of the default package set.
+The default package set is `nixpkgs` on `nixos-26.11`. Fast-moving user apps can use `nixpkgs-unstable` explicitly.
 
 Use `make update-fast` to update app/catalog inputs without moving the default stable package set: `nixpkgs-unstable`, NUR, nix-index database, Claude Code, OpenCode, and Homebrew (`nix-homebrew` plus taps; brew and cask DSL must stay in sync). Use `make update` when you want all flake inputs updated together.
 
@@ -170,7 +108,7 @@ Current managed secret:
 Git signing is declarative in `home/git.nix` and uses `mikael@siidorow.com`. The public key is written to `~/.ssh/git_signing_key.pub`; add it to GitHub as an SSH **Signing key** if it is not already present:
 
 ```bash
-gh ssh-key add ~/.ssh/git_signing_key.pub --type signing --title "Pop!_OS git signing"
+gh ssh-key add ~/.ssh/git_signing_key.pub --type signing --title "Mac git signing"
 ```
 
 The GitHub signing key is account-level, so a new machine that decrypts the same signing key does not need a second GitHub registration.
@@ -242,36 +180,13 @@ Keep the existing direct Claude provider as a fallback. The separate
 own logins. Subscription proxying is not a guarantee of permitted account
 pooling; see [Anthropic's guidance](https://code.claude.com/docs/en/legal-and-compliance#authentication-and-credential-use).
 
-### Personal Claude Code through Hestia
-
-On Hestia, log in once:
-
-```bash
-sudo -u cli-proxy-api cli-proxy-api \
-  -config /var/lib/cli-proxy-api/config.yaml -claude-login -no-browser
-```
-
-Open the printed URL. If the localhost redirect fails on the ThinkPad, paste
-the full callback URL into the Hestia terminal when prompted. Keep it private.
-
-After `make switch` on the ThinkPad, run `claude-hestia`. Plain `claude` keeps
-your existing setup. Smoke test:
-
-```bash
-claude-hestia --model claude-sonnet-5 -p --tools '' -- 'Reply with exactly: proxy-ok'
-```
-
-claude.ai connectors are disabled. Refresh over days remains untested;
-subscription proxy support is unresolved under
-[Anthropic's guidance](https://code.claude.com/docs/en/legal-and-compliance#authentication-and-credential-use).
-
 ## Migration checklist
 
 Not managed by the flake (bring over manually):
 
 - SSH authentication keys for GitHub pushes. The SSH signing key is managed by sops-nix.
 - App logins: Slack, Teams, browser, `gh auth login`
-- Browser data via sign-in (Firefox Sync, Chrome sync); extensions are nix-managed
+- Browser data via Chrome sync
 - VS Code settings via account sync; the binary is nix-managed
 - Mutable `~/.claude/` state: `settings.json`, memories, history, plugins. `CLAUDE.md` and `statusline-command.sh` are home-managed.
 
@@ -279,8 +194,8 @@ Not managed by the flake (bring over manually):
 
 ```
 ├── flake.nix              # Hosts, overlays, system constructors
-├── Makefile               # Build commands (OS-detected)
-├── hosts/{mbp,tpad}/      # Per-host modules
+├── Makefile               # Build commands
+├── hosts/mbp/             # Mac host modules
 ├── modules/darwin/
 ├── home/                  # Workstation home-manager: desktop apps, git, sops, dev toolchain
 ├── pkgs/                  # Custom packages and wrappers
@@ -298,10 +213,6 @@ skills and config). Both are imported by `home/default.nix`.
 ```bash
 . '/nix/var/nix/profiles/default/etc/profile.d/nix-daemon.sh'
 ```
-
-**GPU setup on non-NixOS Linux:** Home Manager exposes the Nixpkgs graphics
-drivers through `/run/opengl-driver`. After a driver update, run the
-`non-nixos-gpu-setup` command printed by `home-manager switch`.
 
 ## License
 

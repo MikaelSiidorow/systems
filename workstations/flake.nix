@@ -83,23 +83,12 @@
       ...
     }@inputs:
     let
-      inherit (nixpkgs) lib;
-
-      # Linux home-manager (tpad, Pop!_OS) account.
-      username = "mikaelsiidorow";
-      # macOS account (different local username).
       darwinUsername = "mikael";
 
       supportedSystems = [
         "aarch64-darwin"
         "x86_64-linux"
       ];
-
-      mkApp = program: description: {
-        type = "app";
-        inherit program;
-        meta.description = description;
-      };
 
       mkPkgsUnstable =
         system:
@@ -202,45 +191,6 @@
           ]
           ++ extraModules;
         };
-
-      # Helper function to create a home-manager standalone config
-      mkHomeConfig =
-        {
-          system,
-          hostname,
-          extraModules ? [ ],
-        }:
-        let
-          pkgs-unstable = mkPkgsUnstable system;
-        in
-        home-manager.lib.homeManagerConfiguration {
-          pkgs = import nixpkgs {
-            inherit system;
-            overlays = [
-              nur.overlays.default
-            ];
-          };
-          extraSpecialArgs = {
-            inherit
-              self
-              inputs
-              pkgs-unstable
-              hostname
-              ;
-            isDarwin = false;
-          };
-          modules = [
-            ./hosts/${hostname}
-            ./home
-            {
-              home = {
-                inherit username;
-                homeDirectory = "/home/${username}";
-              };
-            }
-          ]
-          ++ extraModules;
-        };
     in
     {
       # Darwin (macOS) configurations
@@ -290,24 +240,10 @@
         ) supportedSystems
       );
 
-      apps = builtins.listToAttrs (
-        map (system: {
-          name = system;
-          value = {
-            home-manager = mkApp "${home-manager.packages.${system}.home-manager}/bin/home-manager" "Run the locked Home Manager CLI";
-          }
-          // lib.optionalAttrs (lib.hasSuffix "darwin" system) {
-            darwin-rebuild = mkApp "${nix-darwin.packages.${system}.darwin-rebuild}/bin/darwin-rebuild" "Run the locked nix-darwin rebuild CLI";
-          };
-        }) supportedSystems
-      );
-
-      # Home-manager standalone configurations (for non-NixOS systems)
-      homeConfigurations = {
-        "mikaelsiidorow@tpad" = mkHomeConfig {
-          system = "x86_64-linux";
-          hostname = "tpad";
-        };
+      apps.aarch64-darwin.darwin-rebuild = {
+        type = "app";
+        program = "${nix-darwin.packages.aarch64-darwin.darwin-rebuild}/bin/darwin-rebuild";
+        meta.description = "Run the locked nix-darwin rebuild CLI";
       };
 
       # Formatter configuration for `nix fmt`

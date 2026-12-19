@@ -335,7 +335,7 @@ let
           builtins.filter (agent: agent != "opencode") agents
         else
           agents;
-      # Antigravity is only installed on tpad and Hestia, not the Mac.
+      # The Mac does not install Antigravity.
       hostAgents =
         if pkgs.stdenv.hostPlatform.isDarwin then
           builtins.filter (agent: agent != "antigravity") effectiveAgents

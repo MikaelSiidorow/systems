@@ -124,7 +124,7 @@ spec:
 
           // Refuses OTLP data once the heap passes limit - spike_limit
           // (240MiB of the 384Mi container limit). The receiver then answers
-          // with a retryable error, so Hestia's and tpad's queues resend.
+          // with a retryable error, so the sender retries.
           // No batch processor: it acknowledges before exporting and drops
           // what the exporters refuse, so the senders would not retry.
           otelcol.processor.memory_limiter "default" {
@@ -140,7 +140,7 @@ spec:
 
           // Codex tags metrics with the host only as the resource attribute env
           // (its otel environment), which the Prometheus exporter drops, so
-          // Hestia's and tpad's series would collide.
+          // series from different hosts would collide.
           // Claude Code already sets host.name on each point.
           otelcol.processor.transform "codex_host" {
             error_mode = "ignore"
@@ -199,8 +199,7 @@ spec:
         requests:
           memory: 192Mi
         limits:
-          # Headroom for the remote_write WAL and the agent OTLP from Hestia
-          # and tpad; the working set reached 181Mi in November 2026.
+          # The remote_write WAL and agent OTLP reached 181Mi in November 2026.
           memory: 384Mi
     controller:
       type: daemonset
