@@ -173,14 +173,25 @@ class ScopeMemory(unittest.TestCase):
             patch.dict(os.environ),
             patch.object(heavy.subprocess, "Popen") as start,
             patch.object(heavy, "scope_property", return_value=""),
-            patch.object(heavy, "memory_sample", return_value="high_events=3"),
+            patch.object(
+                heavy, "memory_sample", return_value="high_events=3"
+            ) as sample,
             patch.object(sys, "stderr", new_callable=io.StringIO) as stderr,
         ):
             child = start.return_value
-            child.poll.side_effect = [None, 42, 42]
-            child.returncode = 42
-            child.wait.side_effect = [heavy.subprocess.TimeoutExpired("job", 0.25), 42]
+            child.pid = 123
+            child.returncode = None
+            child.poll.side_effect = lambda: child.returncode
+
+            def wait(timeout=None):
+                if child.returncode is None:
+                    child.returncode = 42
+                    raise heavy.subprocess.TimeoutExpired("job", timeout)
+                return child.returncode
+
+            child.wait.side_effect = wait
             self.assertEqual(heavy.run(args, ["false"]), 42)
+            sample.assert_called_with(child.pid)
             flags = start.call_args.args[0]
             self.assertIn("--property=MemoryHigh=5G", flags)
             self.assertNotIn("MemoryMax", " ".join(flags))
@@ -200,9 +211,10 @@ class ScopeMemory(unittest.TestCase):
                 patch.object(
                     heavy,
                     "Path",
-                    side_effect=lambda p: (
-                        root / "cgroup" if p.startswith("/proc/") else root
-                    ),
+                    side_effect={
+                        "/proc/123/cgroup": root / "cgroup",
+                        "/sys/fs/cgroup": root,
+                    }.__getitem__,
                 ),
                 patch.object(heavy, "scope_property", return_value="/" + heavy.UNIT),
             ):

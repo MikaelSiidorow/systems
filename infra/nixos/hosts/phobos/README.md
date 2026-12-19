@@ -160,7 +160,9 @@ Nested commands share the outer threshold.
 
 `heavy status` shows the scope limits in bytes and sampled memory in MiB.
 The exit summary uses the last available sample, taken about once a second.
-The peak is cumulative. Anonymous memory and file cache are snapshots.
+The peak is cumulative. `anon` and `file` are snapshots. The latter includes
+tmpfs pages such as Hirsi's unswappable fixtures, so it overstates reclaimable
+cache when those pages are present.
 `high_events` counts throttling events. A missing sample or an exit code
 of 137 alone cannot establish an OOM kill. Check the kernel journal if
 the scope disappeared before the last event was observed.
