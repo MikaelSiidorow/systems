@@ -374,6 +374,15 @@ let
       ];
     };
 
+    catch-up = {
+      source = ./skills/catch-up;
+      agents = [
+        "codex"
+        "antigravity"
+        "claude-code"
+      ];
+    };
+
     chief-of-staff = {
       source = chiefOfStaffSkill;
       agents = [
