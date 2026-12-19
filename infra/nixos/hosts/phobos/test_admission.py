@@ -70,6 +70,54 @@ class Admission(unittest.TestCase):
             self.assertEqual(self.launch("--try", "--memory-gib", "5"), 75)
         self.assertEqual(self.run_job.call_count, 2)
 
+    def test_focused_window(self):
+        for row in self.rows:
+            row["availableBytes"] = int(3.67 * heavy.GIB)
+            row["commitLimitBytes"] = row["committedBytes"] + int(8.84 * heavy.GIB)
+        with patch.object(sys, "stderr", new_callable=io.StringIO) as stderr:
+            self.assertEqual(self.launch("--try"), 75)
+            self.assertEqual(self.launch("--try", "--memory-gib", "2"), 75)
+            self.assertEqual(self.launch("--try", "--focused"), 42)
+        for amount in (
+            "RAM 3.67",
+            "commit free 8.84",
+            "need 8 GiB",
+            "need 6 GiB",
+            "need 3.5 GiB",
+        ):
+            self.assertIn(amount, stderr.getvalue())
+        self.assertEqual(self.run_job.call_args.args[0].memory_gib, 1.5)
+        for field, value in [
+            ("availableBytes", 3584 * 2**20 - 1),
+            ("commitLimitBytes", self.rows[-1]["committedBytes"] + 3584 * 2**20 - 1),
+            ("pagesOut", 1025),
+            ("pagesIn", 16385),
+        ]:
+            with self.subTest(field=field), patch.dict(self.rows[-1], {field: value}):
+                self.assertEqual(self.launch("--try", "--focused"), 75)
+        with patch.object(heavy.time, "time", return_value=103):
+            self.assertEqual(self.launch("--try", "--focused"), 75)
+        self.rows.clear()
+        self.assertEqual(self.launch("--try", "--focused"), 75)
+        self.run_job.assert_called_once()
+
+    def test_external_memory_is_admission_only(self):
+        self.assertEqual(self.launch("--try", "--external-gib", "2"), 75)
+        self.assertEqual(
+            self.launch("--try", "--memory-gib", "2", "--external-gib", "2"), 42
+        )
+        self.assertEqual(self.run_job.call_args.args[0].memory_gib, 2)
+        for flags in [
+            ("--focused", "--memory-gib", "4"),
+            ("--focused", "--external-gib", "1"),
+            ("--external-gib", "-1"),
+            ("--memory-gib", "1"),
+        ]:
+            with self.subTest(flags=flags), self.assertRaises(SystemExit) as error:
+                self.launch("--try", *flags)
+            self.assertEqual(error.exception.code, 2)
+        self.run_job.assert_called_once()
+
     def test_denials(self):
         for field, value in [
             ("availableBytes", 8 * heavy.GIB - 1),
@@ -193,7 +241,7 @@ class ScopeMemory(unittest.TestCase):
             self.assertEqual(heavy.run(args, ["false"]), 42)
             sample.assert_called_with(child.pid)
             flags = start.call_args.args[0]
-            self.assertIn("--property=MemoryHigh=5G", flags)
+            self.assertIn("--property=MemoryHigh=5120M", flags)
             self.assertNotIn("MemoryMax", " ".join(flags))
             self.assertNotIn("MemorySwapMax", " ".join(flags))
             self.assertIn("high_events=3", stderr.getvalue())

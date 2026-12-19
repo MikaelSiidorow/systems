@@ -53,10 +53,12 @@ def pressure(data, required):
     commit = min(r["commitLimitBytes"] - r["committedBytes"] for r in rows)
     pages_in = rows[-1]["pagesIn"] - rows[0]["pagesIn"]
     pages_out = rows[-1]["pagesOut"] - rows[0]["pagesOut"]
+    amounts = f"Windows RAM {ram / GIB:.2f} GiB, commit free {commit / GIB:.2f} GiB, need {required} GiB each"
     if min(ram, commit) < required * GIB:
-        return f"Windows RAM {ram / GIB:.2f} GiB, commit free {commit / GIB:.2f} GiB, need {required} GiB each"
+        return amounts
     if pages_in > 16384 or pages_out > 1024:
-        return f"Windows paging ({pages_in} pages in, {pages_out} out)"
+        return f"{amounts}, paging ({pages_in} pages in, {pages_out} out)"
+    print(f"heavy: {amounts}", file=sys.stderr)
     return None
 
 
@@ -89,9 +91,16 @@ def admit(lock, args, start):
         lock.truncate(0)
         print(args.description, reason, sep="\n", file=lock, flush=True)
 
-    pending("checking Windows memory")
+    reserve = 2 if args.focused else 4
+    required = reserve + args.memory_gib + args.external_gib
+    budget = (
+        f"need {required} GiB each (Windows {reserve}, "
+        f"scope {args.memory_gib}, external {args.external_gib})"
+    )
+    print(f"heavy: {budget}", file=sys.stderr)
+    pending(budget)
     while not cancelled and time.monotonic() < deadline:
-        reason = probe(deadline, 4 + args.memory_gib)
+        reason = probe(deadline, required)
         if cancelled:
             return False
         if reason is None:
@@ -171,7 +180,7 @@ def run(args, command):
             "--unit=" + UNIT,
             "--slice=heavy.slice",
             "--description=" + description,
-            f"--property=MemoryHigh={args.memory_gib}G",
+            f"--property=MemoryHigh={int(args.memory_gib * 1024)}M",
             f"--property=RuntimeMaxSec={args.runtime}",
             "--property=TimeoutStopSec=5",
             "--",
@@ -220,7 +229,26 @@ def main():
     wait.add_argument("--try", dest="wait", action="store_const", const=0)
     wait.add_argument("--wait", type=int, metavar="SECONDS")
     parser.add_argument("--runtime", type=int, default=7200, metavar="SECONDS")
-    parser.add_argument("--memory-gib", type=int, default=4, metavar="GIB")
+    workload = parser.add_mutually_exclusive_group()
+    workload.add_argument(
+        "--focused",
+        action="store_true",
+        help="prebuilt, bounded verification only (1.5 GiB scope, 2 GiB reserve)",
+    )
+    workload.add_argument(
+        "--memory-gib",
+        type=int,
+        default=4,
+        metavar="GIB",
+        help="scope estimate and MemoryHigh (default 4, minimum 2)",
+    )
+    parser.add_argument(
+        "--external-gib",
+        type=int,
+        default=0,
+        metavar="GIB",
+        help="additional concurrent memory outside the scope, admission only",
+    )
     parser.add_argument("--label", default="Phobos heavy job")
     parser.add_argument("command", nargs=argparse.REMAINDER)
     args = parser.parse_args()
@@ -232,6 +260,13 @@ def main():
         parser.error("supply a command, positive runtime and nonnegative wait")
     if args.memory_gib < 2:
         parser.error("--memory-gib must be at least 2")
+    if args.external_gib < 0 or (args.focused and args.external_gib):
+        parser.error(
+            "--external-gib must be nonnegative and cannot be used with --focused"
+        )
+    if args.focused:
+        # Allow 512 MiB for warm workers and a full 1 GiB fixture mount.
+        args.memory_gib = 1.5
 
     runtime = Path(f"/run/user/{os.getuid()}")
     os.environ.setdefault("XDG_RUNTIME_DIR", str(runtime))
