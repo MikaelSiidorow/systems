@@ -44,6 +44,7 @@ def run(args, command):
             "systemd-run",
             "--user",
             "--scope",
+            "--expand-environment=no",
             "--quiet",
             "--collect",
             "--unit=" + UNIT,

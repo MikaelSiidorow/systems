@@ -20,6 +20,8 @@ unset CARGO_BUILD_JOBS RAYON_NUM_THREADS RUST_TEST_THREADS XDG_RUNTIME_DIR
 expect_exit 42 heavy -- sh -ec '
   grep -q /heavy.slice/heavy-job.scope /proc/self/cgroup
   test "$CARGO_BUILD_JOBS:$RAYON_NUM_THREADS:$RUST_TEST_THREADS" = 4:4:2
+  target=release
+  test "${target}" = release
   heavy --try test "$1" = "two words"
   exit 42
 ' sh "two words"
