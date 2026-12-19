@@ -1,5 +1,6 @@
-# nix-darwin workstation
+# Workstations managed by nix-darwin and NixOS
 UNAME := $(shell uname -s)
+HOSTNAME := $(shell hostname -s)
 # Shared home-manager modules in ../modules are checked along with this flake.
 SHELL_SOURCES := $(shell git ls-files '*.sh' '*.bash') \
 	$(addprefix ../modules/,$(shell git -C ../modules ls-files '*.sh' '*.bash' ':!home/agents/skills/**'))
@@ -16,8 +17,10 @@ ifeq ($(UNAME),Darwin)
 		BUILD_CMD := sudo darwin-rebuild
 	endif
 	DISPLAY_TARGET := darwinConfigurations.$(HOSTNAME)
+else ifeq ($(UNAME)/$(HOSTNAME),Linux/framework)
+	DISPLAY_TARGET := nixosConfigurations.framework
 else
-	DISPLAY_TARGET := macOS only
+	DISPLAY_TARGET := no local workstation
 endif
 
 # Default target - show help
@@ -66,9 +69,26 @@ history:
 
 rollback:
 	$(BUILD_CMD) rollback
+else ifeq ($(UNAME)/$(HOSTNAME),Linux/framework)
+switch:
+	sudo nixos-rebuild switch --flake .#framework
+
+build:
+	nix build .#nixosConfigurations.framework.config.system.build.toplevel
+
+diff: build
+	nix store diff-closures /run/current-system ./result
+
+upgrade: update switch
+
+history:
+	sudo nixos-rebuild list-generations
+
+rollback:
+	sudo nixos-rebuild switch --rollback
 else
 switch build diff upgrade history rollback:
-	$(error $@ requires macOS)
+	$(error $@ requires macOS or the framework laptop)
 endif
 
 # Check formatting in treefmt's CI mode

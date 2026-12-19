@@ -2,17 +2,20 @@
 
 [![Workstations](https://github.com/MikaelSiidorow/systems/actions/workflows/workstations.yml/badge.svg)](https://github.com/MikaelSiidorow/systems/actions/workflows/workstations.yml)
 
-Nix configuration for the work Mac using nix-darwin and Home Manager.
+The work Mac and Framework laptop share shell tools through Home Manager. CI builds both systems. Activation is manual.
 
 Configured hosts:
 
-| Host  | Attr                            | Platform       | Notes                                 |
-| ----- | ------------------------------- | -------------- | ------------------------------------- |
-| `mbp` | `Mikael-MacBook-Pro-H7D6Q4TMVY` | aarch64-darwin | nix-darwin; attr is the LocalHostName |
+| Host                                     | Attr                            | Platform       | Notes                                 |
+| ---------------------------------------- | ------------------------------- | -------------- | ------------------------------------- |
+| `mbp`                                    | `Mikael-MacBook-Pro-H7D6Q4TMVY` | aarch64-darwin | nix-darwin; attr is the LocalHostName |
+| [`framework`](hosts/framework/README.md) | `framework`                     | x86_64-linux   | NixOS, Intel Core Ultra Series 3      |
 
 Hestia's NixOS configuration lives in [`infra/`](../infra/). The routers use [`openwrt/`](../openwrt/).
 
 ## Quick Start
+
+For the Framework, follow the [installation and recovery notes](hosts/framework/README.md). The Mac bootstrap below uses a different installer.
 
 ### macOS (fresh machine)
 
@@ -87,6 +90,8 @@ make fmt          # Format code
 ```
 
 On macOS `make switch` passes `--flake .` and lets `darwin-rebuild` resolve to `darwinConfigurations.$(scutil --get LocalHostName)`. Run `make help` for the full list.
+
+On the Framework, `make switch` calls `nixos-rebuild switch --flake .#framework`. Neither workstation needs a disk setup step during upgrades.
 
 Homebrew packages are not upgraded during `make switch`; run `make brew-upgrade` when you want casks and brews updated.
 
@@ -196,6 +201,7 @@ Not managed by the flake (bring over manually):
 ├── flake.nix              # Hosts, overlays, system constructors
 ├── Makefile               # Build commands
 ├── hosts/mbp/             # Mac host modules
+├── hosts/framework/       # NixOS, GNOME and Disko
 ├── modules/darwin/
 ├── home/                  # Workstation home-manager: desktop apps, git, sops, dev toolchain
 ├── pkgs/                  # Custom packages and wrappers
