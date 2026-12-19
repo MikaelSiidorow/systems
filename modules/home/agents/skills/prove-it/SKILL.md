@@ -37,7 +37,7 @@ If Fable is out of quota, skip Claude even on a council. Opus 5.5 may stand in o
 
 Run the selected reviewers in parallel as **one round**, each at **high** effort. In T3, resolve models with `orchestrator_capabilities` and set `target.options` using Codex's `reasoningEffort`, Claude's `effort` or Antigravity's `thought_level`. Start a fresh `delegate_task` per reviewer (role `review`, fresh request ID). Elsewhere use a read-only reviewer on the selected model.
 
-Give each reviewer a self-contained, read-only brief with the checkout path, base, candidate, uncommitted paths, intent, exclusions, evidence, gaps and their question. Tell them to report only, without edits, posts or further delegation. Keep the diff unchanged while they read it.
+Give each reviewer a self-contained, read-only brief with the checkout path, base, candidate, uncommitted paths, intent, exclusions, evidence, gaps and their question. Tell them to report only, without edits, posts or further delegation. Investigate findings as reviewers finish. Keep the candidate unchanged until the round completes, then consolidate overlapping findings before editing.
 
 Ask for the affected caller or reader and the expected and actual outcomes. Prefer a failing check or reproduction. Where a run would be unsafe or impractical, require a precise source trace. Ask reviewers what code, guards or abstractions they would delete or simplify while preserving required behaviour. Have them flag redundant or brittle tests. For each test they request, have them name the realistic regression and explain why existing checks miss it. No findings is a valid result.
 
