@@ -246,41 +246,42 @@ drive requires separate offline compaction of the virtual disk.
 
 ## Hirsi compiler cache
 
-Start `hirsi-sccache.service` manually. The lingering user manager keeps
-one server alive across SSH sessions. Trusted worktrees share a private
-Unix socket and a 10 GiB disk cache in `~/.cache/hirsi-sccache`. The server
-ignores personal backend settings and disables the separate preprocessor
-cache. The host sets no Rust wrapper or incremental compilation policy.
+Phobos provides `hirsi-sccache.service` on demand. It has no login or
+boot trigger. Trusted worktrees share one private socket at
+`$XDG_RUNTIME_DIR/hirsi-sccache/server.sock` and a 10 GiB disk cache in
+`~/.cache/hirsi-sccache`. The server ignores personal backend settings
+and disables the separate preprocessor cache. The host sets no Rust
+wrapper or incremental compilation policy.
 
-Keep the server stopped throughout the PostgreSQL storage comparison.
-Only trial it afterwards, with PostgreSQL on disk, adequate Windows memory
-and commit headroom, and no sustained paging. Use the revised installed
-unit and a Hirsi checkout with `dev/sccache-trial` support. Enter
-`tools/host-lock exclusive nix develop .#sccache` for the whole comparison.
-Inside that shell, check the service before opting in for one command.
+In Hirsi checkouts with fresh-worktree support, use `tools/test-phobos`.
+It reserves 1 GiB outside the scope for eligible builds and can start the
+service after admission. It stops the server only if it started it and
+the PID is unchanged. Use `HIRSI_SCCACHE=off` for the control. Keep the
+service stopped throughout PostgreSQL storage comparisons.
+
+For manual timings, take the heavy slot before Hirsi's lock. From a
+prepared Hirsi checkout on Phobos, use the measured two-worker budget
+for the small PostgreSQL build only.
 
 ```bash
-systemctl --user start hirsi-sccache.service && tools/with-sccache --stats
+CARGO_BUILD_JOBS=2 heavy --exclusive --memory-gib 3 --external-gib 1 -- \
+  tools/host-lock exclusive nix develop
+```
+
+Inside the locked shell, start the unit and wait for its socket before
+checking `tools/with-sccache --stats`. The launcher verifies sccache
+0.21.0, local read/write mode, the cache path and size, and that direct
+mode is off. The following command reports memory and I/O.
+
+```bash
 systemctl --user show hirsi-sccache.service \
   -p MainPID -p MemoryCurrent -p MemoryPeak -p IOReadBytes -p IOWriteBytes
 ```
 
-The launcher checks the private socket at
-`$XDG_RUNTIME_DIR/hirsi-sccache/server.sock`, both versions (0.21.0),
-the cache path, limit and read/write mode. Stop on any mismatch. Verify
-`use_preprocessor_cache_mode` is false. For one cached command, run
-
-```bash
-tools/with-sccache cargo test --locked -j 2 -p hirsi-repl-proto --test postgres -- --test-threads=2
-```
-
-Omit the launcher for the control or to roll back. Reject samples if the
-server PID changes.
-
-Once all worktrees are idle, run `systemctl --user stop hirsi-sccache.service`
-before leaving the locked shell. The disk cache survives. Leave it intact
-between runs. Use Hirsi's `docs/testing/README.md` for the workload and
-measurement procedure.
+Reject timings if the server PID changes or other work overlaps. Stop
+a manually started server with `systemctl --user stop hirsi-sccache.service`
+when clients are idle, before leaving the shell. The disk cache survives.
+See Hirsi's `docs/testing/README.md` for the workload and controls.
 
 ## GitHub
 
