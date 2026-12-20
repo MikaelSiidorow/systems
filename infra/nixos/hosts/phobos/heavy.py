@@ -162,7 +162,7 @@ def admit(lock, ticket, args, start):
     # Only the slot owner samples. Bound the memory wait even without --wait.
     deadline = start + args.wait if args.wait else time.monotonic() + 120
 
-    reserve = 2 if args.focused else 4
+    reserve = args.reserve_gib
     required = reserve + args.memory_gib + args.external_gib
     budget = (
         f"need {required} GiB each (Windows {reserve}, "
@@ -309,9 +309,9 @@ def main():
     workload.add_argument(
         "--memory-gib",
         type=int,
-        default=4,
         metavar="GIB",
-        help="scope estimate and MemoryHigh (default 4, minimum 2)",
+        help="measured scope peak and MemoryHigh (minimum 2), reserving 2 GiB "
+        "for Windows. Omit for a 4 GiB scope and 4 GiB reserve",
     )
     parser.add_argument(
         "--external-gib",
@@ -336,15 +336,20 @@ def main():
         command = command[1:]
     if not command or args.runtime <= 0 or (args.wait is not None and args.wait < 0):
         parser.error("supply a command, positive runtime and nonnegative wait")
-    if args.memory_gib < 2:
+    if args.memory_gib is not None and args.memory_gib < 2:
         parser.error("--memory-gib must be at least 2")
     if args.external_gib < 0 or (args.focused and args.external_gib):
         parser.error(
             "--external-gib must be nonnegative and cannot be used with --focused"
         )
+    args.reserve_gib = 2
     if args.focused:
         # Allow 512 MiB for warm workers and a full 1 GiB fixture mount.
         args.memory_gib = 1.5
+    elif args.memory_gib is None:
+        # External demand alone says nothing about the scope's peak.
+        args.memory_gib = 4
+        args.reserve_gib = 4
 
     runtime = Path(f"/run/user/{os.getuid()}")
     os.environ.setdefault("XDG_RUNTIME_DIR", str(runtime))
