@@ -1,5 +1,6 @@
 """Offline Windows admission tests. No real SSH, scopes or shared locks."""
 
+import fcntl
 import io
 import json
 import os
@@ -7,7 +8,9 @@ import signal
 import sys
 import tempfile
 import unittest
+from contextlib import ExitStack
 from pathlib import Path
+from types import SimpleNamespace
 from unittest.mock import Mock, patch
 
 import heavy
@@ -32,6 +35,7 @@ class Admission(unittest.TestCase):
         self.enterContext(patch.object(signal, "signal"))
         self.enterContext(patch.dict(os.environ))
         runtime = Path(self.enterContext(tempfile.TemporaryDirectory()))
+        self.runtime = runtime
         self.cgroup = runtime / "cgroup"
         self.cgroup.write_text("0::/system.slice/t3code.service")
         self.enterContext(
@@ -168,6 +172,65 @@ class Admission(unittest.TestCase):
         ):
             self.assertEqual(self.launch("--label", "build"), 143)
         self.ssh.assert_not_called()
+
+    def status(self):
+        with patch.object(sys, "stdout", new_callable=io.StringIO) as output:
+            heavy.queue_status(self.runtime)
+            return output.getvalue()
+
+    def test_fifo_across_handoff(self):
+        # A previous generation holds the slot while two callers register.
+        path = self.runtime / "heavy.lock"
+        with ExitStack() as first, ExitStack() as second:
+
+            def register(stack, name):
+                lock = stack.enter_context(path.open("a"))
+                args = SimpleNamespace(wait=None, description=name)
+                ticket, owner = heavy.take_turn(self.runtime, stack, None, lock, args)
+                self.assertFalse(owner)
+                return self.runtime, stack, ticket, lock, args
+
+            with path.open("w") as old:
+                fcntl.flock(old, fcntl.LOCK_EX)
+                print("stale (supervisor 606476)", file=old, flush=True)
+                benchmark = register(first, "[exclusive] bench")
+                later = register(second, "build")
+                status = self.status()
+                self.assertNotIn("606476", status)
+                self.assertIn("transitioning", status)
+                self.assertIn("Queue 1: [exclusive] bench", status)
+                self.assertIn("Queue 2: build", status)
+
+            # The slot is free. Neither a new try nor a faster poller may jump.
+            self.assertEqual(self.launch("--try"), 75)
+            self.assertFalse(heavy.take_turn(*later)[1])
+            self.assertTrue(heavy.take_turn(*benchmark)[1])
+            self.assertIn("transitioning", self.status())
+            heavy.publish(benchmark[3], benchmark[2], "Windows paging")
+            self.assertIn("Queue 1: build", self.status())
+            first.close()  # abrupt death leaves both files behind
+            self.assertTrue(heavy.take_turn(*later)[1])
+            self.assertNotIn("bench", self.status())
+            self.assertNotIn("paging", self.status())
+            self.ssh.assert_not_called()
+
+    def test_cancel_and_timeout_release_ticket(self):
+        with (self.runtime / "heavy.lock").open("a") as owner:
+            fcntl.flock(owner, fcntl.LOCK_EX)
+            with patch.object(
+                heavy.time, "sleep", lambda _: heavy.cancel(signal.SIGHUP, None)
+            ):
+                self.assertEqual(self.launch("--exclusive"), 129)
+            heavy.cancelled = 0
+            with (
+                patch.object(heavy.time, "monotonic", side_effect=[0, 0, 2]),
+                patch.object(heavy.time, "sleep"),
+            ):
+                self.assertEqual(self.launch("--wait", "1"), 75)
+            self.assertNotIn("Queue 1", self.status())
+        self.assertEqual(self.launch("--exclusive", "--try", "--label", "bench"), 42)
+        self.assertIn("[exclusive] bench", self.run_job.call_args.args[0].description)
+        self.assertEqual(self.ssh.call_count, 1)
 
     def test_probe_timeout(self):
         clock = Mock(return_value=0)
