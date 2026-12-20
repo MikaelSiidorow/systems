@@ -222,15 +222,41 @@ class Admission(unittest.TestCase):
             ):
                 self.assertEqual(self.launch("--exclusive"), 129)
             heavy.cancelled = 0
+            clock = Mock(return_value=0)
+
+            def advance(seconds):
+                clock.return_value += seconds
+
             with (
-                patch.object(heavy.time, "monotonic", side_effect=[0, 0, 2]),
-                patch.object(heavy.time, "sleep"),
+                patch.object(heavy.time, "monotonic", clock),
+                patch.object(heavy.time, "sleep", advance),
             ):
                 self.assertEqual(self.launch("--wait", "1"), 75)
             self.assertNotIn("Queue 1", self.status())
         self.assertEqual(self.launch("--exclusive", "--try", "--label", "bench"), 42)
         self.assertIn("[exclusive] bench", self.run_job.call_args.args[0].description)
         self.assertEqual(self.ssh.call_count, 1)
+
+    def test_orphan_drains_before_probe(self):
+        def draining(_):
+            self.ssh.assert_not_called()
+            with (
+                patch.object(sys, "argv", ["heavy", "status"]),
+                patch.object(sys, "stdout", new_callable=io.StringIO) as output,
+                patch.object(heavy, "memory_sample", return_value="peak=10 MiB"),
+                patch.object(heavy.subprocess, "call", return_value=0) as show,
+            ):
+                self.assertEqual(heavy.main(), 0)
+                self.assertIn("Slot owner: next", output.getvalue())
+                self.assertIn("waiting for prior scope to drain", output.getvalue())
+                self.assertIn("Description", " ".join(show.call_args.args[0]))
+            heavy.loaded.return_value = False
+
+        heavy.loaded.return_value = True
+        with patch.object(heavy.time, "sleep", side_effect=draining) as sleep:
+            self.assertEqual(self.launch("--label", "next"), 42)
+        sleep.assert_called_once()
+        self.ssh.assert_called_once()
 
     def test_probe_timeout(self):
         clock = Mock(return_value=0)

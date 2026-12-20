@@ -124,8 +124,10 @@ activity throughout the measurement. Discard timings if other work overlaps.
 
 `heavy status` shows the slot owner and admission reason, then numbered
 waiters. During handoff it can show a transition until the live ticket
-matches the slot record. A scope can outlive its owner. A cancelled or dead
-waiter loses its ticket when the descriptor closes, and the next queue
+matches the slot record. The separate systemd description records the original
+supervisor, which may have exited. Only use the live slot owner for cancellation.
+A cancelled or dead waiter loses its ticket when the descriptor closes,
+and the next queue
 scan removes the file. Older launchers still share the slot lock but can
 bypass ticket order. Let them drain before relying on FIFO after upgrade.
 

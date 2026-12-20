@@ -142,7 +142,7 @@ def queue_status(runtime):
                 if try_lock(file):
                     print("Slot transitioning")
                 else:
-                    print("Description=" + file.read().strip())
+                    print("Slot owner:", file.read().strip())
                     print("Slot:", reason.strip() or "transitioning")
         elif busy:
             print("Slot transitioning or held by an older launcher")
@@ -357,6 +357,7 @@ def main():
         if not loaded():
             print("No active heavy scope")
             return 0
+        print("Systemd scope (original supervisor may have exited):")
         print("Scope memory:", memory_sample() or "unavailable", flush=True)
         return subprocess.call(
             [
@@ -364,7 +365,7 @@ def main():
                 "show",
                 UNIT,
                 "-p",
-                "ActiveState,ActiveEnterTimestamp,TasksCurrent",
+                "Description,ActiveState,ActiveEnterTimestamp,TasksCurrent",
                 "-p",
                 "MemoryCurrent,MemoryHigh,MemoryMax,MemorySwapCurrent,MemorySwapMax",
             ]
