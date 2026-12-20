@@ -65,11 +65,11 @@
     },
     "nixpkgs": {
       "locked": {
-        "lastModified": 1797455030,
-        "narHash": "sha256-Hfj9Ae0p9fi2b+O5NY3ohlPrzF4oZhR4WtuWeVP8AvY=",
+        "lastModified": 1797616968,
+        "narHash": "sha256-pv6XUMHcBT2kuCpkmNAsArwMfWVDijc7woXOC/LqjFI=",
         "owner": "NixOS",
         "repo": "nixpkgs",
-        "rev": "5d67bbb77f884d1241d78cc7037efa20762c5294",
+        "rev": "048a61b1bf7f1d58f3103da0f7f4b2da8e5c261c",
         "type": "github"
       },
       "original": {
@@ -88,11 +88,11 @@
         "systems": "systems"
       },
       "locked": {
-        "lastModified": 1797606282,
-        "narHash": "sha256-qXGWtDT8dH5Ma0HSs00XpAJQbB5+wTLQ6MkJ6Vw3qcs=",
+        "lastModified": 1797688914,
+        "narHash": "sha256-dLfc5vF+VzZGvPdZnLwJkxBowvkGylyq2yVVycLFci8=",
         "owner": "astro",
         "repo": "nix-openwrt-imagebuilder",
-        "rev": "dc2d25726759220ba73d81f526ad74c3d544c92a",
+        "rev": "6d6e68dfaa3d6515807ef7b4855c2532a675882c",
         "type": "github"
       },
       "original": {
