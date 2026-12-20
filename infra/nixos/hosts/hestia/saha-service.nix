@@ -21,7 +21,14 @@ let
   syncerPort = 4868;
 in
 {
-  imports = [ inputs.saha.nixosModules.default ];
+  imports = [
+    inputs.saha.nixosModules.default
+    ./saha-agents.nix
+  ];
+
+  # Saha receives this host's T3 thread IDs. The hosted chooser also needs the environment.
+  systemd.services.saha-web.environment.SAHA_T3_ENVIRONMENT_ID =
+    "d1993fc6-27c2-4161-b32d-1b2ea5d94935";
 
   # The resources collector uses the host Node, while web and migrations
   # use the runtime from Saha's own package set.

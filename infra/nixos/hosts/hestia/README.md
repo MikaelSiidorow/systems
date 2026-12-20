@@ -30,6 +30,27 @@ Postgres. Caddy listens only on Hestia's tailnet address, and Saha itself
 listens on loopback. Its data and Alloy's export to it are in
 [docs/observability.md](../../../../docs/observability.md#saha).
 
+### Saha issue triage in T3
+
+Check the Saha pin before switching, including after automated lock updates.
+The first switch with `web.agentGrantsFile` enables the agent endpoint and installs
+`/etc/saha/saha-mcp` and project tokens under `/run/secrets/saha-agents/`.
+Confirm the pin packages `bin/saha-mcp`. For each matching T3 project,
+use its own slot as `SAHA_AGENT_TOKEN_FILE`
+(full path) and set `SAHA_URL=https://saha.miksu.app`. Enable each project
+entry only after the switch. Check `saha_list` returns the expected project
+and write permission before recording work. An empty list alone cannot
+confirm that reports match the project. No global T3 entry is needed.
+
+The encrypted `infra/secrets/saha-agents.json` holds one random token per
+slot and a separate grant list for Saha. Match a slot to the `t3-<slot>`
+actor in the grants. Rotate a token and its SHA-256 digest together.
+Remove both entries and disable the T3 registration to revoke access.
+Switch after editing. Only the web service loads the grants. T3 processes
+share a Unix user, so separate tokens scope tool calls but do not isolate
+untrusted local processes. The actor identifies the credential used.
+Rolling back to a pin without the grants option omits these files.
+
 ## Enroll Hestia
 
 The NixOS configuration enables `tailscaled`, IP forwarding, the Tailscale UDP
