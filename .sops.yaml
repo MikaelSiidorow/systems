@@ -39,8 +39,8 @@ creation_rules:
       - age:
           - *mikael
           - *hestia
-  # Saha's ingest token: Hestia's Alloy sends it to Saha's dev ingest.
-  - path_regex: ^infra/secrets/saha\.yaml$
+  # Saha ingest and project-scoped agent credentials on Hestia.
+  - path_regex: ^infra/secrets/saha(\.yaml|-agents\.json)$
     key_groups:
       - age:
           - *mikael_pq
