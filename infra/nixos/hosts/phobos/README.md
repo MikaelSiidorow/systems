@@ -244,6 +244,45 @@ of jitter. Check them on phobos with `systemctl list-timers nix-gc` and
 This frees space for reuse inside WSL. Returning space to the Windows
 drive requires separate offline compaction of the virtual disk.
 
+## Hirsi compiler cache
+
+Phobos provides `hirsi-sccache.service` on demand. It has no login or
+boot trigger. Trusted worktrees share one private socket at
+`$XDG_RUNTIME_DIR/hirsi-sccache/server.sock` and a 10 GiB disk cache in
+`~/.cache/hirsi-sccache`. The server ignores personal backend settings
+and disables the separate preprocessor cache. The host sets no Rust
+wrapper or incremental compilation policy.
+
+In Hirsi checkouts with fresh-worktree support, use `tools/test-phobos`.
+It reserves 1 GiB outside the scope for eligible builds and can start the
+service after admission. It stops the server only if it started it and
+the PID is unchanged. Use `HIRSI_SCCACHE=off` for the control. Keep the
+service stopped throughout PostgreSQL storage comparisons.
+
+For manual timings, take the heavy slot before Hirsi's lock. From a
+prepared Hirsi checkout on Phobos, use the measured two-worker budget
+for the small PostgreSQL build only.
+
+```bash
+CARGO_BUILD_JOBS=2 heavy --exclusive --memory-gib 3 --external-gib 1 -- \
+  tools/host-lock exclusive nix develop
+```
+
+Inside the locked shell, start the unit and wait for its socket before
+checking `tools/with-sccache --stats`. The launcher verifies sccache
+0.21.0, local read/write mode, the cache path and size, and that direct
+mode is off. The following command reports memory and I/O.
+
+```bash
+systemctl --user show hirsi-sccache.service \
+  -p MainPID -p MemoryCurrent -p MemoryPeak -p IOReadBytes -p IOWriteBytes
+```
+
+Reject timings if the server PID changes or other work overlaps. Stop
+a manually started server with `systemctl --user stop hirsi-sccache.service`
+when clients are idle, before leaving the shell. The disk cache survives.
+See Hirsi's `docs/testing/README.md` for the workload and controls.
+
 ## GitHub
 
 `gh` holds the GitHub login, and git uses it over HTTPS. phobos has no SSH

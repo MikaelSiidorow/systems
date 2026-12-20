@@ -11,6 +11,8 @@ let
     #!${pkgs.python3}/bin/python3 -I
     ${builtins.readFile ./heavy.py}
   '';
+  # Match Hirsi's client. Stable still has sccache 0.19.
+  sccache = inputs.nixpkgs-unstable.legacyPackages.${pkgs.stdenv.hostPlatform.system}.sccache;
   dockerHost = "unix:///run/user/1000/docker.sock";
   testUser = config.users.users.${username};
   # Hestia's id_ed25519_ares.
@@ -203,6 +205,39 @@ in
   systemd.user.slices.heavy.sliceConfig = {
     CPUWeight = 25;
     IOWeight = 25;
+  };
+
+  # Manual start keeps the server out of the PostgreSQL storage baseline.
+  # The lingering user manager keeps it alive across SSH sessions.
+  systemd.user.services.hirsi-sccache = {
+    description = "Shared local compiler cache for Hirsi";
+    unitConfig.ConditionUser = username;
+    serviceConfig = {
+      Type = "exec";
+      # Ignore remote backends from the user manager and personal config.
+      ExecStart = builtins.concatStringsSep " " [
+        "${pkgs.coreutils}/bin/env"
+        "-i"
+        "HOME=%h"
+        "PATH=\${PATH}"
+        "SCCACHE_CONF=/dev/null"
+        "SCCACHE_START_SERVER=1"
+        "SCCACHE_NO_DAEMON=1"
+        "SCCACHE_IDLE_TIMEOUT=0"
+        "SCCACHE_SERVER_UDS=%t/hirsi-sccache/server.sock"
+        "SCCACHE_DIR=%C/hirsi-sccache"
+        "SCCACHE_CACHE_SIZE=10G"
+        "SCCACHE_DIRECT=false" # Avoid a second 10 GiB preprocessor cache.
+        "${sccache}/bin/sccache"
+      ];
+      Restart = "always"; # A client's --stop-server exits successfully.
+      RuntimeDirectory = "hirsi-sccache";
+      RuntimeDirectoryMode = "0700";
+      CacheDirectory = "hirsi-sccache";
+      CacheDirectoryMode = "0700";
+      MemoryAccounting = true;
+      IOAccounting = true;
+    };
   };
 
   environment.systemPackages = [
