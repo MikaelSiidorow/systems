@@ -9,6 +9,7 @@ import signal
 import subprocess
 import sys
 import time
+from contextlib import ExitStack
 from pathlib import Path
 
 UNIT = "heavy-job.scope"
@@ -83,13 +84,83 @@ def probe(deadline, required):
         return "Windows probe unavailable or malformed"
 
 
-def admit(lock, args, start):
+def try_lock(file):
+    try:
+        fcntl.flock(file, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        return True
+    except BlockingIOError:
+        return False
+
+
+def live_tickets(runtime):
+    # Under the short queue guard only. Death (even SIGKILL) releases the
+    # private flock. Never remove the shared guard or slot lock.
+    tickets = []
+    for path in sorted(runtime.glob("heavy.ticket.*")):
+        with path.open() as file:
+            if try_lock(file):
+                path.unlink()
+            else:
+                tickets.append(path)
+    return tickets
+
+
+def take_turn(runtime, stack, ticket, lock, args):
+    with (runtime / "heavy.guard").open("a") as guard:
+        if not try_lock(guard):
+            return ticket, False
+        tickets = live_tickets(runtime)
+        if ticket is None:
+            if tickets and args.wait == 0:
+                return None, False
+            number = time.monotonic_ns()
+            if tickets:
+                number = max(number, int(tickets[-1].suffix[1:]) + 1)
+            ticket = runtime / f"heavy.ticket.{number:020d}"
+            file = stack.enter_context(ticket.open("x"))
+            fcntl.flock(file, fcntl.LOCK_EX)
+            print(args.description, file=file, flush=True)
+            tickets.append(ticket)
+        return ticket, tickets[0] == ticket and try_lock(lock)
+
+
+def queue_status(runtime):
+    with (runtime / "heavy.guard").open("a") as guard:
+        if not try_lock(guard):
+            print("Queue transitioning")
+            return
+        tickets = live_tickets(runtime)
+        with (runtime / "heavy.lock").open("a+") as lock:
+            busy = not try_lock(lock)
+            lock.seek(0)
+            token, _, reason = lock.read().partition("\n")
+        # Only the live head can publish a reason. Old launchers and a new
+        # owner between flock and publication have no matching ticket.
+        if busy and tickets and token == tickets[0].name:
+            head = tickets.pop(0)
+            with head.open() as file:
+                if try_lock(file):
+                    print("Slot transitioning")
+                else:
+                    print("Slot owner:", file.read().strip())
+                    print("Slot:", reason.strip() or "transitioning")
+        elif busy:
+            print("Slot transitioning or held by an older launcher")
+        else:
+            print("No slot owner")
+        for position, ticket in enumerate(tickets, 1):
+            reason = "waiting for slot" if position == 1 else "waiting for earlier jobs"
+            print(f"Queue {position}: {ticket.read_text().strip()} ({reason})")
+
+
+def publish(lock, ticket, reason):
+    lock.truncate(0)
+    print(ticket.name, reason, sep="\n", file=lock, flush=True)
+
+
+def admit(lock, ticket, args, start):
     # Only the slot owner samples. Bound the memory wait even without --wait.
     deadline = start + args.wait if args.wait else time.monotonic() + 120
-
-    def pending(reason):
-        lock.truncate(0)
-        print(args.description, reason, sep="\n", file=lock, flush=True)
 
     reserve = 2 if args.focused else 4
     required = reserve + args.memory_gib + args.external_gib
@@ -98,7 +169,7 @@ def admit(lock, args, start):
         f"scope {args.memory_gib}, external {args.external_gib})"
     )
     print(f"heavy: {budget}", file=sys.stderr)
-    pending(budget)
+    publish(lock, ticket, "checking Windows memory, " + budget)
     while not cancelled and time.monotonic() < deadline:
         reason = probe(deadline, required)
         if cancelled:
@@ -106,7 +177,7 @@ def admit(lock, args, start):
         if reason is None:
             return time.monotonic() < deadline
         print(f"heavy: {reason}", file=sys.stderr)
-        pending(reason)
+        publish(lock, ticket, reason)
         if args.wait == 0:
             return False
         retry = min(deadline, time.monotonic() + 10)
@@ -249,10 +320,17 @@ def main():
         metavar="GIB",
         help="additional concurrent memory outside the scope, admission only",
     )
+    parser.add_argument(
+        "--exclusive",
+        action="store_true",
+        help="mark a timed batch in the single FIFO queue",
+    )
     parser.add_argument("--label", default="Phobos heavy job")
     parser.add_argument("command", nargs=argparse.REMAINDER)
     args = parser.parse_args()
     args.description = f"{args.label} (supervisor {os.getpid()})".strip()
+    if args.exclusive:
+        args.description = "[exclusive] " + args.description
     command = args.command
     if command[:1] == ["--"]:
         command = command[1:]
@@ -275,18 +353,11 @@ def main():
             pressure = Path("/proc/pressure") / resource
             if pressure.exists():
                 print(resource, pressure.read_text().splitlines()[0], flush=True)
+        queue_status(runtime)
         if not loaded():
-            with (runtime / "heavy.lock").open("a+") as lock:
-                try:
-                    fcntl.flock(lock, fcntl.LOCK_SH | fcntl.LOCK_NB)
-                    print("No active heavy scope")
-                except BlockingIOError:
-                    lock.seek(0)
-                    print(
-                        "Admission pending:",
-                        lock.read().strip() or "checking Windows memory",
-                    )
+            print("No active heavy scope")
             return 0
+        print("Systemd scope (original supervisor may have exited):")
         print("Scope memory:", memory_sample() or "unavailable", flush=True)
         return subprocess.call(
             [
@@ -307,7 +378,8 @@ def main():
         signal.signal(sig, cancel)
 
     start = time.monotonic()
-    with (runtime / "heavy.lock").open("a") as lock:
+    with (runtime / "heavy.lock").open("a") as lock, ExitStack() as stack:
+        ticket = None
         # Python closes the descriptor on exec. Only the supervisor owns it.
         queued = False
         while not cancelled:
@@ -318,11 +390,9 @@ def main():
             ):
                 print("heavy: busy", file=sys.stderr)
                 return 75
-            try:
-                fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
-            except BlockingIOError:
-                pass
-            else:
+            ticket, owner = take_turn(runtime, stack, ticket, lock, args)
+            if owner:
+                publish(lock, ticket, "waiting for prior scope to drain")
                 if not loaded():
                     break
             if args.wait == 0:
@@ -334,7 +404,10 @@ def main():
             time.sleep(0.25)
         if cancelled:
             return cancelled
-        allowed = admit(lock, args, start)
+        checking = time.monotonic()
+        print(f"heavy: slot wait {checking - start:.2f}s", file=sys.stderr)
+        allowed = admit(lock, ticket, args, start)
+        print(f"heavy: admission {time.monotonic() - checking:.2f}s", file=sys.stderr)
         if cancelled:
             return cancelled
         if not allowed:
@@ -342,6 +415,7 @@ def main():
             return 75
         admitted = time.monotonic()
         print(f"heavy: queued {admitted - start:.2f}s", file=sys.stderr)
+        publish(lock, ticket, "admitted (starting, running or draining scope)")
         result = run(args, command)
         print(
             f"heavy: ran {time.monotonic() - admitted:.2f}s, exit {result}",

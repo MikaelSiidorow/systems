@@ -102,6 +102,7 @@ Keep routine shell work outside it.
 heavy --label hirsi -- cargo test
 heavy --wait 600 --memory-gib 5 -- cargo build
 heavy --try -- cargo check --workspace
+heavy --exclusive --label timing -- tools/host-lock exclusive ./benchmark
 heavy status
 ```
 
@@ -109,10 +110,30 @@ By default the queue waits indefinitely for the slot, then up to 120 seconds
 for Windows headroom. A positive `--wait` bounds both phases together.
 `--try` (or `--wait 0`) returns immediately if busy or makes one measurement
 if free. Allow about eight seconds for a measurement, capped at 18 seconds.
-A refusal returns 75. `heavy status` shows the waiting job's label, supervisor
-PID and last reason.
-Queue and run times go to stderr. Nested calls in the same scope
-reuse admission. Wait for all parallel children before exiting, since the
+A refusal returns 75. Live tickets run in registration order. Even `--try`
+cannot pass a queued job. A head job waiting for Windows memory blocks
+smaller jobs too. Use a finite `--wait` for unattended sessions. A dropped
+connection that delivers no signal can leave a live waiter in line.
+
+For timings, put `--exclusive` on the **outer** launcher before the project
+lock, as in the Hirsi example above. This marks the benchmark in status.
+All jobs already have sole use of the slot, so a benchmark waits its turn
+and later arrivals cannot pass it. Nested calls reuse admission and cannot
+change the outer mode. Check for independent Docker, Nix, VM and cache
+activity throughout the measurement. Discard timings if other work overlaps.
+
+`heavy status` shows the slot owner and admission reason, then numbered
+waiters. During handoff it can show a transition until the live ticket
+matches the slot record. The separate systemd description records the original
+supervisor, which may have exited. Only use the live slot owner for cancellation.
+A cancelled or dead waiter loses its ticket when the descriptor closes,
+and the next queue
+scan removes the file. Older launchers still share the slot lock but can
+bypass ticket order. Let them drain before relying on FIFO after upgrade.
+
+Slot wait, Windows admission and total queue time go to stderr. Run time
+includes any project lock wait. Measure that delay inside the project.
+Wait for all parallel children before exiting, since the
 wrapper stops leftover processes. Set total fan-out explicitly for parallel
 runners. Cargo and Rayon default to four workers each and Rust tests to two
 threads unless already configured.
