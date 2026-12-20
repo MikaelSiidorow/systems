@@ -71,7 +71,23 @@ class Admission(unittest.TestCase):
             self.assertEqual(self.launch("--try"), 42)
             self.assertEqual(self.run_job.call_args.args[0].memory_gib, 4)
             self.assertEqual(self.ssh.call_args.args[0][-2:], ["hestia", heavy.PROBE])
-            self.assertEqual(self.launch("--try", "--memory-gib", "5"), 75)
+            self.assertEqual(self.launch("--try", "--memory-gib", "7"), 75)
+        self.assertEqual(self.run_job.call_count, 2)
+
+    def test_explicit_scope_reserves_two_gib(self):
+        for row in self.rows:
+            row["availableBytes"] = 6 * heavy.GIB
+            row["commitLimitBytes"] = row["committedBytes"] + 6 * heavy.GIB
+        self.assertEqual(self.launch("--try"), 75)
+        self.assertEqual(self.launch("--try", "--memory-gib", "4"), 42)
+        trial = ("--try", "--memory-gib", "3", "--external-gib", "1")
+        self.assertEqual(self.launch(*trial), 42)
+        self.assertEqual(self.run_job.call_args.args[0].memory_gib, 3)
+        for field in ("availableBytes", "commitLimitBytes"):
+            with patch.dict(self.rows[2], {field: self.rows[2][field] - 1}):
+                self.assertEqual(self.launch(*trial), 75)
+        with patch.dict(self.rows[-1], {"pagesIn": 16385}):
+            self.assertEqual(self.launch(*trial), 75)
         self.assertEqual(self.run_job.call_count, 2)
 
     def test_focused_window(self):
@@ -86,7 +102,7 @@ class Admission(unittest.TestCase):
             "RAM 3.67",
             "commit free 8.84",
             "need 8 GiB",
-            "need 6 GiB",
+            "need 4 GiB",
             "need 3.5 GiB",
         ):
             self.assertIn(amount, stderr.getvalue())
@@ -110,7 +126,7 @@ class Admission(unittest.TestCase):
             self.assertEqual(
                 self.launch("--try", "--memory-gib", "2", "--external-gib", "6"), 75
             )
-            self.assertIn("need 12 GiB", stderr.getvalue())
+            self.assertIn("need 10 GiB", stderr.getvalue())
         self.assertEqual(self.launch("--try", "--external-gib", "2"), 75)
         self.assertEqual(
             self.launch("--try", "--memory-gib", "2", "--external-gib", "2"), 42

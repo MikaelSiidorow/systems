@@ -168,13 +168,15 @@ labels never select a cheaper policy.
 | --- | --- | --- | --- |
 | Prebuilt, bounded verification | `--focused` | 3.5 GiB | 1.5 GiB |
 | Unknown job or ordinary Cargo build | defaults | 8 GiB | 4 GiB |
-| Simulation with a measured 5 GiB peak across workers | `--memory-gib 5` | 9 GiB | 5 GiB |
+| Hirsi build with a separate cache server | `--memory-gib 3 --external-gib 1` | 6 GiB | 3 GiB |
+| Simulation with a measured 5 GiB peak across workers | `--memory-gib 5` | 7 GiB | 5 GiB |
 | Browser gate with 4 GiB of additional Docker demand | `--external-gib 4` | 12 GiB | 4 GiB |
-| 2 GiB driver and 6 GiB of Nix VM work | `--memory-gib 2 --external-gib 6` | 12 GiB | 2 GiB |
+| 2 GiB driver and 6 GiB of Nix VM work | `--memory-gib 2 --external-gib 6` | 10 GiB | 2 GiB |
 
-Normal batches leave 4 GiB for Windows. Set `--memory-gib` for the scope
-(whole GiB, minimum 2) and `--external-gib` for additional simultaneous
-demand outside it (default 0). The examples are estimates. Count local
+For a measured scope peak, set `--memory-gib` (whole GiB, minimum 2).
+This reserves 2 GiB for Windows. If the peak is unknown, omit the flag
+to keep the 4 GiB reserve. Add `--external-gib` for simultaneous demand
+outside the scope (default 0). It leaves the reserve unchanged. Count local
 browser children inside the scope and containerized browsers outside it.
 Include a VM's guest RAM, QEMU and concurrent builds once. For mixed
 batches cover the largest overlapping demand or split phases into separate
