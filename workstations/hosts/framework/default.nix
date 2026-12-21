@@ -81,6 +81,23 @@ in
     enable = true;
     lfs.enable = true;
   };
+  programs.ssh.extraConfig = ''
+    Host hestia olympus ares phobos
+      IdentityFile ~/.ssh/id_ecdsa
+      IdentitiesOnly yes
+
+    Host olympus
+      User root
+
+    Host ares
+      User User
+
+    Host phobos
+      HostName 127.0.0.1
+      Port 2222
+      ProxyJump ares
+      HostKeyAlias phobos
+  '';
   programs.zsh.enable = true;
   users.users.mikaelsiidorow = {
     isNormalUser = true;

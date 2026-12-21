@@ -149,6 +149,13 @@ toolchains. For projects with a trusted `.envrc`, run `direnv allow` after
 review and select `codex-direnv` or `claude-direnv` as the provider executable
 in T3 to load that environment.
 
+## SSH over the tailnet
+
+Use `ssh hestia`, `ssh olympus`, `ssh ares` or `ssh phobos` after the target
+has authorized the Framework public key. Olympus uses root and Ares uses
+the Windows account User. Phobos runs inside Ares and uses it as a jump host.
+The private key stays on the Framework.
+
 ## Open Hestia's T3 sessions
 
 Join the private network once on the Framework. Open the registration URL
