@@ -56,9 +56,6 @@ in
       "t3code.desktop"
       "firefox.desktop"
       "com.mitchellh.ghostty.desktop"
-      "org.gnome.Nautilus.desktop"
-      "org.gnome.TextEditor.desktop"
-      "org.gnome.Settings.desktop"
     ];
     "org/gnome/shell/keybindings".show-screenshot-ui =
       lib.gvariant.mkEmptyArray lib.gvariant.type.string;

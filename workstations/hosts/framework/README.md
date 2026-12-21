@@ -86,7 +86,6 @@ Ghostty window. Apps using `xdg-terminal-exec` open Ghostty too. GNOME
 Console stays available for Files.
 
 Print Screen opens Flameshot. Allow screen capture if GNOME prompts.
-Super+4 through Super+6 open Files, Text Editor and Settings.
 GNOME uses a teal accent, Inter and a charcoal background. Ghostty uses
 JetBrains Mono and Carbonfox. Battery percentage and idle dimming stay
 enabled with manual brightness. Firefox is the system default for web links. If a
