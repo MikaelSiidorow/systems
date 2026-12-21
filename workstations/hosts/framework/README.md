@@ -78,6 +78,18 @@ for updates. If an update fails to boot, hold Space during startup and select
 a previous systemd-boot generation. Rolling back a generation leaves personal
 files and the disk layout unchanged.
 
+## Desktop and browser
+
+GNOME prefers dark mode and leaves brightness under manual control. Idle
+dimming stays enabled. Firefox is the system default for web links. If a
+previous browser choice overrides it, pick Firefox under Settings → Apps →
+Default Apps.
+
+Select **bitwarden.eu** when signing in to the Firefox extension. The
+terminal client `rbw` is configured for the same region and signs in
+separately. Run `rbw register` and `rbw login` only if you need CLI access.
+Switching the Framework does not require the SOPS recovery key.
+
 ## Local development
 
 Enroll a finger under Settings → System → Users and test with Super+L.

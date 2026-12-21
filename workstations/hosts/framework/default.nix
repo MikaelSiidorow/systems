@@ -22,6 +22,9 @@ in
   services.tailscale.enable = true;
   time.timeZone = "Europe/Helsinki";
 
+  # The shared Firefox profile gets its extensions from NUR.
+  nixpkgs.overlays = [ inputs.nur.overlays.default ];
+
   boot = {
     loader.systemd-boot = {
       enable = true;
@@ -86,12 +89,15 @@ in
     useUserPackages = true;
     extraSpecialArgs = {
       inherit inputs;
+      pkgs-unstable = inputs.nixpkgs-unstable.legacyPackages.${pkgs.stdenv.hostPlatform.system};
       isDarwin = false;
     };
     users.mikaelsiidorow = {
       imports = [
         ../../../modules/home/core
         ../../../modules/home/agents
+        ../../home/firefox.nix
+        ../../home/rbw.nix
       ];
       # Project-specific toolchains stay in dev shells.
       home.packages = [
