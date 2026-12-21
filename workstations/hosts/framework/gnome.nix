@@ -17,7 +17,11 @@ in
 
   environment.gnome.excludePackages = [
     pkgs.epiphany
+    pkgs.gnome-connections
+    pkgs.gnome-maps
     pkgs.gnome-tour
+    pkgs.gnome-weather
+    pkgs.simple-scan
   ];
 
   # Files calls GNOME Console directly. Prefer Ghostty for XDG terminal launches.
