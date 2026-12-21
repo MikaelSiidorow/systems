@@ -1,5 +1,7 @@
 { lib, pkgs, ... }:
 let
+  clipboard = pkgs.gnomeExtensions.clipboard-indicator;
+  noBindings = lib.gvariant.mkEmptyArray lib.gvariant.type.string;
   mediaKeys = "org/gnome/settings-daemon/plugins/media-keys";
   screenshotShortcut = "${mediaKeys}/custom-keybindings/flameshot";
   terminalShortcut = "${mediaKeys}/custom-keybindings/ghostty";
@@ -31,6 +33,7 @@ in
   environment.systemPackages = [
     pkgs.ghostty
     pkgs.flameshot
+    clipboard
   ];
   xdg.terminal-exec = {
     enable = true;
@@ -59,8 +62,20 @@ in
       "firefox.desktop"
       "com.mitchellh.ghostty.desktop"
     ];
-    "org/gnome/shell/keybindings".show-screenshot-ui =
-      lib.gvariant.mkEmptyArray lib.gvariant.type.string;
+    "org/gnome/shell".enabled-extensions = [ clipboard.extensionUuid ];
+    "org/gnome/shell/extensions/clipboard-indicator" = {
+      toggle-menu = [ "<Super>v" ];
+      clear-history = noBindings;
+      prev-entry = noBindings;
+      next-entry = noBindings;
+      # Avoid writing ordinary copies or image files to disk.
+      cache-only-favorites = true;
+      cache-images = false;
+    };
+    "org/gnome/shell/keybindings" = {
+      show-screenshot-ui = noBindings;
+      toggle-message-tray = [ "<Super>m" ];
+    };
     ${mediaKeys}.custom-keybindings = [
       "/${terminalShortcut}/"
       "/${screenshotShortcut}/"

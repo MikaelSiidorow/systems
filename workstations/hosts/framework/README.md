@@ -88,6 +88,11 @@ These shortcuts focus the app or launch it if closed. Super+T opens a new
 Ghostty window. Apps using `xdg-terminal-exec` open Ghostty too. GNOME
 Console stays available for Files.
 
+Super+V opens Clipboard Indicator’s searchable text history. Super+M opens
+notifications. Copies from all apps, including passwords, can enter history.
+Only pinned items persist on disk. Press Ctrl+F8 to toggle Private Mode
+before copying secrets, then toggle it off after pasting.
+
 Print Screen opens Flameshot. Allow screen capture if GNOME prompts.
 GNOME uses a purple accent and the Blobs wallpaper. Ghostty uses
 Carbonfox. Both use their default fonts. Battery percentage and idle dimming stay
