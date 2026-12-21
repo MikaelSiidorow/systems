@@ -25,13 +25,7 @@ in
     settings.default = [ "com.mitchellh.ghostty.desktop" ];
   };
 
-  fonts.packages = [
-    pkgs.inter
-    pkgs.jetbrains-mono
-  ];
-
   home-manager.users.mikaelsiidorow.xdg.configFile."ghostty/config.ghostty".text = ''
-    font-family = JetBrains Mono
     theme = Carbonfox
   '';
 
@@ -45,9 +39,7 @@ in
     };
     "org/gnome/desktop/interface" = {
       color-scheme = "prefer-dark";
-      accent-color = "teal";
-      font-name = "Inter 11";
-      monospace-font-name = "JetBrains Mono 11";
+      accent-color = "purple";
       show-battery-percentage = true;
     };
     "org/gnome/settings-daemon/plugins/power".ambient-enabled = false;
