@@ -74,6 +74,21 @@ jobs:
           fi
           echo "✅ All files are properly formatted"
 
+  build-framework:
+    name: Build Framework NixOS
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: DeterminateSystems/nix-installer-action@3138316df39ed29be04236d7ffc686fa525866aa # v23
+      - name: Build the system and installer scripts without running them
+        run: |
+          nix build --no-link --show-trace \
+            .#nixosConfigurations.framework.config.system.build.toplevel \
+            .#nixosConfigurations.framework.config.system.build.formatMount
+
   build-darwin:
     name: Build macOS Configuration
     runs-on: macos-latest
@@ -136,7 +151,7 @@ jobs:
     name: CI report section
     runs-on: ubuntu-latest
     timeout-minutes: 5
-    needs: [check, format, build-darwin]
+    needs: [check, format, build-darwin, build-framework]
     if: always() && github.event_name == 'pull_request'
     steps:
       - name: Checkout repository
@@ -148,10 +163,11 @@ jobs:
           CHECK: ${{ needs.check.result }}
           FORMAT: ${{ needs.format.result }}
           DARWIN: ${{ needs.build-darwin.result }}
+          FRAMEWORK: ${{ needs.build-framework.result }}
         run: |
           mark() { [ "$1" = success ] && echo ✅ || echo "❌ $1"; }
-          status=success summary="flake check, format, mbp build"
-          for result in "$CHECK" "$FORMAT" "$DARWIN"; do
+          status=success summary="flake check, format, mbp and framework builds"
+          for result in "$CHECK" "$FORMAT" "$DARWIN" "$FRAMEWORK"; do
             [ "$result" = success ] || { status=failure; summary="a check or build failed"; }
           done
           {
@@ -160,6 +176,7 @@ jobs:
             echo "| Flake check | $(mark "$CHECK") |"
             echo "| Formatting | $(mark "$FORMAT") |"
             echo "| mbp (darwin) build | $(mark "$DARWIN") |"
+            echo "| framework (NixOS) build | $(mark "$FRAMEWORK") |"
           } >"$RUNNER_TEMP/details.md"
           "$GITHUB_WORKSPACE/.github/scripts/report-section.sh" workstations 10 Workstations "$status" "$summary" "$RUNNER_TEMP/details.md"
       - name: Upload CI report section
