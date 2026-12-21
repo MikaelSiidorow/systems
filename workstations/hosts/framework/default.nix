@@ -52,6 +52,11 @@ in
 
   # Resolve nixpkgs#... against the same revision as the installed system.
   nix.registry.nixpkgs.flake = inputs.nixpkgs;
+  # Numtide publishes prebuilt llm-agents dependencies, including T3's Rust helpers.
+  nix.settings = {
+    extra-substituters = [ "https://cache.numtide.com" ];
+    extra-trusted-public-keys = [ "niks3.numtide.com-1:DTx8wZduET09hRmMtKdQDxNNthLQETkc/yaX7M4qK0g=" ];
+  };
   environment.systemPackages = [
     pkgs.gnumake
     t3code
