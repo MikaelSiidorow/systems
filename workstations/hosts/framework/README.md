@@ -101,3 +101,22 @@ Node, pnpm, Python and uv are on PATH. Use the project's dev shell for other
 toolchains. For projects with a trusted `.envrc`, run `direnv allow` after
 review and select `codex-direnv` or `claude-direnv` as the provider executable
 in T3 to load that environment.
+
+## Open Hestia's T3 sessions
+
+Join the private network once on the Framework. Open the registration URL
+and follow the Headscale instructions for your personal account.
+
+```sh
+sudo tailscale up --login-server=https://hs.miksu.app
+```
+
+After registration, check that the laptop can reach Hestia's T3 server.
+
+```sh
+curl -fsS -o /dev/null -w '%{http_code}\n' https://hestia.vpn.miksu.app:3773/
+```
+
+On HTTP 200, run `t3-hestia-pair --ttl 5m` in a terminal on Hestia.
+Paste the private URL into **Add environment** in T3 Desktop on the Framework.
+Keep the link out of chat and logs. Existing sessions still run on Hestia.

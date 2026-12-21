@@ -19,6 +19,7 @@ in
 
   networking.hostName = "framework";
   networking.networkmanager.enable = true;
+  services.tailscale.enable = true;
   time.timeZone = "Europe/Helsinki";
 
   boot = {
