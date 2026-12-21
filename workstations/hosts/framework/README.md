@@ -80,6 +80,9 @@ files and the disk layout unchanged.
 
 ## Desktop and browser
 
+Press Super+T to open Ghostty. Apps using `xdg-terminal-exec` open Ghostty
+too. GNOME Console stays available for Files.
+
 GNOME prefers dark mode and leaves brightness under manual control. Idle
 dimming stays enabled. Firefox is the system default for web links. If a
 previous browser choice overrides it, pick Firefox under Settings → Apps →
