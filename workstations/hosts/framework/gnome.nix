@@ -51,6 +51,7 @@ in
       accent-color = "purple";
       show-battery-percentage = true;
     };
+    "org/gnome/desktop/peripherals/touchpad".speed = 0.15;
     "org/gnome/settings-daemon/plugins/power".ambient-enabled = false;
     # GNOME binds Super+number to favorites in order.
     "org/gnome/shell".favorite-apps = [
