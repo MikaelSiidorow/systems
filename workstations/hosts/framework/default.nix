@@ -69,10 +69,6 @@ in
   programs.git = {
     enable = true;
     lfs.enable = true;
-    config.user = {
-      name = "Mikael Siidorow";
-      email = "mikael@siidorow.com";
-    };
   };
   programs.zsh.enable = true;
   users.users.mikaelsiidorow = {
@@ -92,17 +88,31 @@ in
       pkgs-unstable = inputs.nixpkgs-unstable.legacyPackages.${pkgs.stdenv.hostPlatform.system};
       isDarwin = false;
     };
-    users.mikaelsiidorow = {
+    users.mikaelsiidorow = { config, ... }: {
       imports = [
         ../../../modules/home/core
         ../../../modules/home/agents
         ../../home/firefox.nix
+        ../../home/git.nix
         ../../home/rbw.nix
+        inputs.sops-nix.homeManagerModules.sops
         ./github.nix
       ];
+      # Only provision the signing key on this laptop.
+      sops = {
+        age.keyFile = "${config.xdg.configHome}/sops/age/keys.txt";
+        secrets."ssh/git_signing_key" = {
+          sopsFile = ../../secrets/secrets.yaml;
+          path = "${config.home.homeDirectory}/.ssh/git_signing_key";
+          mode = "0600";
+        };
+      };
+      systemd.user.services.sops-nix.Unit.ConditionPathExists = config.sops.age.keyFile;
+
       # Project-specific toolchains stay in dev shells.
       home.packages = [
         inputs.node-runtime.legacyPackages.${pkgs.stdenv.hostPlatform.system}.nodejs_26
+        pkgs.mergiraf # Merge driver configured in home/git.nix.
         pkgs.pnpm_12
         pkgs.python3
         pkgs.uv

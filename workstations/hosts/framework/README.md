@@ -80,7 +80,7 @@ files and the disk layout unchanged.
 
 ## Desktop and browser
 
-Press Super+T to open Ghostty. Apps using `xdg-terminal-exec` open Ghostty
+Press Super+1 for T3 Code, Super+2 for Firefox and Super+T for Ghostty. Apps using `xdg-terminal-exec` open Ghostty
 too. GNOME Console stays available for Files.
 
 GNOME prefers dark mode and leaves brightness under manual control. Idle
@@ -92,6 +92,29 @@ Select **bitwarden.eu** when signing in to the Firefox extension. The
 terminal client `rbw` is configured for the same region and signs in
 separately. Run `rbw register` and `rbw login` only if you need CLI access.
 Switching the Framework does not require the SOPS recovery key.
+
+## Git signing
+
+Git signs commits and tags with the existing SSH signing key. GitHub
+authentication uses a separate key. On a fresh install, unlock rbw and
+restore only the original workstation identity from the Bitwarden entry
+`sops age keys` before committing. Skip this step if the file exists.
+
+```sh
+(
+  set -e
+  umask 077
+  mkdir -p ~/.config/sops/age
+  tmp=$(mktemp ~/.config/sops/age/keys.XXXXXX)
+  trap 'rm -f "$tmp"' EXIT
+  rbw get --full "sops age keys" |
+    awk '/^AGE-SECRET-KEY-1/ { key=$0; n++ } END { if (n != 1) exit 1; print key }' > "$tmp"
+  ln "$tmp" ~/.config/sops/age/keys.txt
+  systemctl --user restart sops-nix
+)
+```
+
+Check with `git verify-commit HEAD` after the first signed commit.
 
 ## Local development
 
