@@ -5,6 +5,12 @@ agent setup as Hestia. It is only up while ares runs. `claude` and `codex`
 run through Hestia's CLIProxyAPI on the tailnet, so phobos holds no logins for
 them; Antigravity (`agy`) uses its own Google login (never the proxy).
 
+Claude Code and Codex update daily and catch up when WSL starts after a
+missed run. Run `claude --version` and `codex --version` to check new sessions.
+Check failures with `journalctl -u claude-update -u codex-update`. Keep the
+native installs under `~/.local/share/{claude,codex}-native` off PATH so the
+commands still use the proxy.
+
 Its sshd listens on port 2222, reachable only on ares's loopback, so Hestia
 jumps through ares's Windows OpenSSH. The `phobos` alias in Hestia's
 `~/.ssh/config`:
