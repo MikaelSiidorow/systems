@@ -15,6 +15,11 @@ in
     };
   };
 
+  environment.gnome.excludePackages = [
+    pkgs.epiphany
+    pkgs.gnome-tour
+  ];
+
   # Files calls GNOME Console directly. Prefer Ghostty for XDG terminal launches.
   environment.systemPackages = [
     pkgs.ghostty
