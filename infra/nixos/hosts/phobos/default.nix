@@ -23,7 +23,9 @@ let
   installClaude = pkgs.writeShellScript "install-claude" ''
     home="${claudeHome}"
     ${pkgs.coreutils}/bin/mkdir -p "$home"
-    exec ${pkgs.coreutils}/bin/env -i HOME="$home" PATH="/run/current-system/sw/bin:$home/.local/bin" \
+    # Keep version locks visible while older sessions are still running.
+    exec ${pkgs.coreutils}/bin/env -i HOME="$home" XDG_STATE_HOME="$HOME/.local/state" \
+      PATH="/run/current-system/sw/bin:$home/.local/bin" \
       ${agentPkgs.claude-code}/bin/claude install latest
   '';
   claudeNative = pkgs.writeShellApplication {
@@ -37,7 +39,10 @@ let
       [[ -x $native ]] || ${installClaude} >&2
       # Leave updates to the timer so they use the installer's home too.
       export DISABLE_AUTOUPDATER=1 DISABLE_INSTALLATION_CHECKS=1
-      export CLAUDE_CODE_CERT_STORE=system DISABLE_NON_ESSENTIAL_MODEL_CALLS=1
+      # Preserve the packaged CLI's defaults and caller overrides.
+      export FORCE_AUTOUPDATE_PLUGINS="''${FORCE_AUTOUPDATE_PLUGINS-1}"
+      export CLAUDE_CODE_CERT_STORE="''${CLAUDE_CODE_CERT_STORE-system}"
+      export DISABLE_NON_ESSENTIAL_MODEL_CALLS="''${DISABLE_NON_ESSENTIAL_MODEL_CALLS-1}"
       exec "$native" "$@"
     '';
   };
