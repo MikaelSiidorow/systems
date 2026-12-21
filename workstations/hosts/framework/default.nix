@@ -77,6 +77,8 @@ in
     t3code.desktop
   ]
   ++ t3code.direnvProviders;
+  # The upstream Claude binary needs the standard Linux ELF loader.
+  programs.nix-ld.enable = true;
   programs.git = {
     enable = true;
     lfs.enable = true;

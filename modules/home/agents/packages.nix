@@ -7,8 +7,16 @@
   ...
 }:
 let
-  claude = inputs.claude-code-nix.packages.${pkgs.stdenv.hostPlatform.system}.default;
+  claude = import ../../claude-native.nix { inherit pkgs inputs; };
   codex = import ../../codex-native.nix { inherit pkgs; };
+  # T3 runs headless, so schedule updates independently of interactive use.
+  updates = {
+    claude-update = [ "${claude.update}" ];
+    codex-update = [
+      "${codex}/bin/codex"
+      "update"
+    ];
+  };
 in
 {
   home.packages = [
@@ -20,38 +28,39 @@ in
     inputs.opencode-nix.packages.${pkgs.stdenv.hostPlatform.system}.default
   ];
 
-  # T3 runs Codex headless, so don't count on its own update check.
-  systemd.user.services.codex-update = lib.mkIf (!isDarwin) {
-    Unit.Description = "Update the native Codex build";
-    Service = {
-      Type = "oneshot";
-      ExecStart = "${codex}/bin/codex update";
-    };
-  };
-  systemd.user.timers.codex-update = lib.mkIf (!isDarwin) {
-    Unit.Description = "Update the native Codex build daily";
-    Timer = {
-      OnCalendar = "daily";
-      Persistent = true;
-    };
-    Install.WantedBy = [ "timers.target" ];
-  };
-  launchd.agents.codex-update = lib.mkIf isDarwin {
-    enable = true;
-    config = {
-      ProgramArguments = [
-        "${codex}/bin/codex"
-        "update"
-      ];
-      StartCalendarInterval = [
-        {
-          Hour = 12;
-          Minute = 0;
-        }
-      ];
-      ProcessType = "Background";
-    };
-  };
+  systemd.user.services = lib.mkIf (!isDarwin) (
+    lib.mapAttrs (_: command: {
+      Service = {
+        Type = "oneshot";
+        ExecStart = lib.escapeShellArgs command;
+      };
+    }) updates
+  );
+  systemd.user.timers = lib.mkIf (!isDarwin) (
+    lib.mapAttrs (_: _: {
+      Timer = {
+        OnCalendar = "daily";
+        Persistent = true;
+      };
+      Install.WantedBy = [ "timers.target" ];
+    }) updates
+  );
+  launchd.agents = lib.mkIf isDarwin (
+    lib.mapAttrs (_: command: {
+      enable = true;
+      config = {
+        # The Mac's work proxy also refreshes its reported Claude version.
+        ProgramArguments = lib.mkDefault command;
+        StartCalendarInterval = [
+          {
+            Hour = 12;
+            Minute = 0;
+          }
+        ];
+        ProcessType = "Background";
+      };
+    }) updates
+  );
 
   programs.zsh.shellAliases = {
     c = "claude";

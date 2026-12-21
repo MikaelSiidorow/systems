@@ -99,7 +99,7 @@ Homebrew packages are not upgraded during `make switch`; run `make brew-upgrade`
 
 The default package set is `nixpkgs` on `nixos-26.11`. Fast-moving user apps can use `nixpkgs-unstable` explicitly.
 
-Use `make update-fast` to update app/catalog inputs without moving the default stable package set: `nixpkgs-unstable`, NUR, nix-index database, Claude Code, OpenCode, and Homebrew (`nix-homebrew` plus taps; brew and cask DSL must stay in sync). Use `make update` when you want all flake inputs updated together.
+Use `make update-fast` to update app/catalog inputs without moving the default stable package set: `nixpkgs-unstable`, NUR, nix-index database, the Claude Code installer, OpenCode, and Homebrew (`nix-homebrew` plus taps; brew and cask DSL must stay in sync). Use `make update` when you want all flake inputs updated together.
 
 ## Secrets
 
@@ -117,6 +117,16 @@ gh ssh-key add ~/.ssh/git_signing_key.pub --type signing --title "Mac git signin
 ```
 
 The GitHub signing key is account-level, so a new machine that decrypts the same signing key does not need a second GitHub registration.
+
+### Claude Code and Codex updates
+
+The shell and T3 use the same native CLIs. Framework runs daily user timers
+and catches up at login after a missed run. On the Mac, launchd schedules
+both updates for noon local time. New sessions pick up updates without a
+system rebuild. Check with `claude --version` and `codex --version`.
+
+Nix supplies the Claude installer and a fallback for an offline first run.
+The Mac updater also refreshes the version reported by the local work proxy.
 
 ### Work Claude seats on the Mac
 

@@ -2,7 +2,7 @@
   pkgs,
   inputs,
   codex ? inputs.llm-agents.packages.${pkgs.stdenv.hostPlatform.system}.codex,
-  claude ? inputs.claude-code-nix.packages.${pkgs.stdenv.hostPlatform.system}.default,
+  claude ? import ../claude-native.nix { inherit pkgs inputs; },
   # Antigravity CLI, on hosts that run it. Unset leaves T3 without it.
   antigravity ? null,
   # Local OTLP/HTTP endpoint for T3's own spans. Unset keeps T3's OTel SDK off.

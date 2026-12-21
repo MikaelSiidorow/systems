@@ -10,7 +10,7 @@
 let
   stateDir = "${config.xdg.stateHome}/cli-proxy-api";
   clientKeyFile = "${stateDir}/client-key";
-  claude = inputs.claude-code-nix.packages.${pkgs.stdenv.hostPlatform.system}.default;
+  claude = import ../../modules/claude-native.nix { inherit pkgs inputs; };
   settings = pkgs.writeText "cli-proxy-api-local.json" (
     builtins.toJSON {
       config-version = 8;
@@ -33,10 +33,6 @@ let
         session-affinity-rebind-on = "quota";
       };
       oauth.auth-dir = "${stateDir}/auth";
-      # The proxy reports its own pinned Claude Code version for clients it
-      # doesn't recognise (T3 Code), and the API rejects newer models for old
-      # versions. Report the version we actually run.
-      claude-header-defaults.user-agent = "claude-cli/${claude.version} (external, cli)";
     }
   );
   hub = pkgs.writeShellApplication {
@@ -65,14 +61,40 @@ let
         chmod 600 "$state/$key_name"
         rm -f -- "$key_tmp"
       done
+      # T3 needs the installed CLI version here for newly released models.
+      version=$(${claude}/bin/claude --version)
       # JSON is valid YAML. Keys are injected only into this private runtime file.
-      jq --rawfile key "$state/client-key" \
+      jq --arg version "''${version%% *}" --rawfile key "$state/client-key" \
         --rawfile management "$state/management-key" \
-        '.access."api-keys" = [($key | rtrimstr("\n"))] |
+        '."claude-header-defaults"."user-agent" = ("claude-cli/" + $version + " (external, cli)") |
+         .access."api-keys" = [($key | rtrimstr("\n"))] |
          .management."secret-key" = ($management | rtrimstr("\n"))' \
         ${settings} > "$config_tmp"
       mv "$config_tmp" "$state/config.yaml"
       exec ${lib.getExe pkgs-unstable.cliproxyapi} -config "$state/config.yaml" "$@"
+    '';
+  };
+  # CLIProxyAPI watches its config. Change only the version, without restarting
+  # active sessions or regenerating the work account keys.
+  updateClaude = pkgs.writeShellApplication {
+    name = "update-claude-local";
+    runtimeInputs = [
+      pkgs.coreutils
+      pkgs.yq-go
+    ];
+    text = ''
+      ${claude.update}
+      file=${lib.escapeShellArg stateDir}/config.yaml
+      [[ -f $file ]] || exit 0
+      version=$(${claude}/bin/claude --version)
+      export agent="claude-cli/''${version%% *} (external, cli)"
+      field='."claude-header-defaults"."user-agent"'
+      [[ $(yq "$field" "$file") != "$agent" ]] || exit 0
+      umask 077
+      tmp=$(mktemp "$file.XXXXXX")
+      trap 'rm -f -- "$tmp"' EXIT
+      yq "$field = strenv(agent)" "$file" > "$tmp"
+      mv "$tmp" "$file"
     '';
   };
   claudeLocal = import ../../modules/claude-proxy.nix {
@@ -97,6 +119,7 @@ in
     run install -d -m 700 ${lib.escapeShellArg stateDir}
   '';
 
+  launchd.agents.claude-update.config.ProgramArguments = [ (lib.getExe updateClaude) ];
   launchd.agents.cli-proxy-api-local = {
     enable = true;
     config = {
