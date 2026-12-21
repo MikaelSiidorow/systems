@@ -23,8 +23,9 @@ let
   installClaude = pkgs.writeShellScript "install-claude" ''
     home="${claudeHome}"
     ${pkgs.coreutils}/bin/mkdir -p "$home"
-    # Keep version locks visible while older sessions are still running.
-    exec ${pkgs.coreutils}/bin/env -i HOME="$home" XDG_STATE_HOME="$HOME/.local/state" \
+    # Claude locks a running version only if it lives in the session's data dir.
+    exec ${pkgs.coreutils}/bin/env -i HOME="$home" \
+      XDG_DATA_HOME="$HOME/.local/share" XDG_STATE_HOME="$HOME/.local/state" \
       PATH="/run/current-system/sw/bin:$home/.local/bin" \
       ${agentPkgs.claude-code}/bin/claude install latest
   '';
