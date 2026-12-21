@@ -1,7 +1,7 @@
 # yaml-language-server: $schema=https://aka.ms/configuration-dsc-schema/0.2
 #
 # Hestia's SSH access to ares: the hestia->ares key for agents and the phobos
-# tunnel, tpad's key, and the forced-command key behind Home Assistant's
+# tunnel, tpad and Framework keys, and the forced-command key behind Home Assistant's
 # "Shut down" button (infra/nixos/hosts/hestia/ares-port.nix).
 properties:
   configurationVersion: 0.2.0
@@ -58,6 +58,7 @@ properties:
             'from="100.64.0.27",command="exit 1",restrict,port-forwarding,permitopen="127.0.0.1:3776",permitlisten="127.0.0.1:22" ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIMo9QwmB1Hk0NMFktE3FQ0SGFjq/6DLkdq0YWu249DVT phobos-ares-t3'
             'ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIOHegJFqJw57FKfiH3wnYId7EwJA76JcuZvqmOFD+7Ot hestia->ares'
             'ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIBHSw1Hq0dCnEC2j78BqNKzP+hrn+MLppWELfHgVNCaG tpad'
+            'ecdsa-sha2-nistp384 AAAAE2VjZHNhLXNoYTItbmlzdHAzODQAAAAIbmlzdHAzODQAAABhBNojnwx6xbqMGs9SC8TxZ6mQPDqDVBmZUZS7W+FELVzkNIL/u12xJjbdcME6SjPcFu5g5Ctw48bzbQU94ezYLvlb4gGHwwdFAftu2hGxRVj2BWBHTlgSBqhyJSAybQe9Zw== framework'
             'command="shutdown /s /t 0",restrict ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIC9jJYnsTdohFawlV2N+8e/aMqOAqd6jcx7M3w+vh7Au hestia-ares-shutdown'
             'command="start \"\" /wait \"C:\Program Files\OpenRGB\OpenRGB.exe\" --client 127.0.0.1:6742 --nodetect -d 9070 -m Direct -c 000000 & start \"\" /wait \"C:\Program Files\OpenRGB\OpenRGB.exe\" --client 127.0.0.1:6742 --nodetect -d B650E -m Off",restrict ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAINzanb8wyk+yV8IOEC+67LRX+6nJ9VveM0da7Bg6MhJK hestia-ares-rgb-off'
           )
@@ -76,6 +77,7 @@ properties:
             'from="100.64.0.27",command="exit 1",restrict,port-forwarding,permitopen="127.0.0.1:3776",permitlisten="127.0.0.1:22" ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIMo9QwmB1Hk0NMFktE3FQ0SGFjq/6DLkdq0YWu249DVT phobos-ares-t3'
             'ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIOHegJFqJw57FKfiH3wnYId7EwJA76JcuZvqmOFD+7Ot hestia->ares'
             'ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIBHSw1Hq0dCnEC2j78BqNKzP+hrn+MLppWELfHgVNCaG tpad'
+            'ecdsa-sha2-nistp384 AAAAE2VjZHNhLXNoYTItbmlzdHAzODQAAAAIbmlzdHAzODQAAABhBNojnwx6xbqMGs9SC8TxZ6mQPDqDVBmZUZS7W+FELVzkNIL/u12xJjbdcME6SjPcFu5g5Ctw48bzbQU94ezYLvlb4gGHwwdFAftu2hGxRVj2BWBHTlgSBqhyJSAybQe9Zw== framework'
             'command="shutdown /s /t 0",restrict ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIC9jJYnsTdohFawlV2N+8e/aMqOAqd6jcx7M3w+vh7Au hestia-ares-shutdown'
             'command="start \"\" /wait \"C:\Program Files\OpenRGB\OpenRGB.exe\" --client 127.0.0.1:6742 --nodetect -d 9070 -m Direct -c 000000 & start \"\" /wait \"C:\Program Files\OpenRGB\OpenRGB.exe\" --client 127.0.0.1:6742 --nodetect -d B650E -m Off",restrict ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAINzanb8wyk+yV8IOEC+67LRX+6nJ9VveM0da7Bg6MhJK hestia-ares-rgb-off'
           )

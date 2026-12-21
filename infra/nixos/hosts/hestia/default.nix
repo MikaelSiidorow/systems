@@ -323,6 +323,7 @@ in
     linger = true;
     extraGroups = [ "wheel" ];
     openssh.authorizedKeys.keys = [
+      (import ../framework-key.nix)
       "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIBHSw1Hq0dCnEC2j78BqNKzP+hrn+MLppWELfHgVNCaG"
       # ares, the Windows gaming PC.
       "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIKO0blqBRE0gg6hBYrsV3a9g5jvfIMWdPkhOkvSjawNH ares"
