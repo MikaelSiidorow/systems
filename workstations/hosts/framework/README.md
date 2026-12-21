@@ -85,7 +85,8 @@ These shortcuts focus the app or launch it if closed. Super+T opens a new
 Ghostty window. Apps using `xdg-terminal-exec` open Ghostty too. GNOME
 Console stays available for Files.
 
-GNOME prefers dark mode and leaves brightness under manual control. Idle
+Print Screen opens Flameshot. Allow screen capture if GNOME prompts.
+GNOME shows the battery percentage and uses dark mode and manual brightness. Idle
 dimming stays enabled. Firefox is the system default for web links. If a
 previous browser choice overrides it, pick Firefox under Settings → Apps →
 Default Apps.
@@ -121,7 +122,8 @@ Check with `git verify-commit HEAD` after the first signed commit.
 ## Local development
 
 Enroll a finger under Settings → System → Users and test with Super+L.
-Keep the disk passphrase for boot. Use your login password after boot to
+The fingerprint service restarts after suspend so the Goodix reader can
+accept scans again. Keep the disk passphrase for boot. Use your login password after boot to
 unlock the GNOME keyring if prompted.
 
 In a new terminal, sign in on the laptop as your normal user. Choose your

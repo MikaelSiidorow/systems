@@ -47,6 +47,17 @@ in
   hardware.bluetooth.enable = true;
   zramSwap.enable = true;
 
+  # The Goodix reader can stay busy across suspend and miss GNOME unlocks.
+  systemd.services.fprintd-resume = {
+    description = "Restart the fingerprint reader after suspend";
+    wantedBy = [ "suspend.target" ];
+    after = [ "systemd-suspend.service" ];
+    serviceConfig = {
+      Type = "oneshot";
+      ExecStart = "${pkgs.systemd}/bin/systemctl restart fprintd.service";
+    };
+  };
+
   services.xserver.xkb.layout = "fi";
   console = {
     keyMap = "fi"; # Match loadkeys on the installer at the LUKS prompt.

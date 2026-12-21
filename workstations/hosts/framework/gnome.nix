@@ -1,6 +1,7 @@
-{ pkgs, ... }:
+{ lib, pkgs, ... }:
 let
   mediaKeys = "org/gnome/settings-daemon/plugins/media-keys";
+  screenshotShortcut = "${mediaKeys}/custom-keybindings/flameshot";
   terminalShortcut = "${mediaKeys}/custom-keybindings/ghostty";
 in
 {
@@ -15,14 +16,20 @@ in
   };
 
   # Files calls GNOME Console directly. Prefer Ghostty for XDG terminal launches.
-  environment.systemPackages = [ pkgs.ghostty ];
+  environment.systemPackages = [
+    pkgs.ghostty
+    pkgs.flameshot
+  ];
   xdg.terminal-exec = {
     enable = true;
     settings.default = [ "com.mitchellh.ghostty.desktop" ];
   };
 
   home-manager.users.mikaelsiidorow.dconf.settings = {
-    "org/gnome/desktop/interface".color-scheme = "prefer-dark";
+    "org/gnome/desktop/interface" = {
+      color-scheme = "prefer-dark";
+      show-battery-percentage = true;
+    };
     "org/gnome/settings-daemon/plugins/power".ambient-enabled = false;
     # GNOME binds Super+number to favorites in order.
     "org/gnome/shell".favorite-apps = [
@@ -34,7 +41,17 @@ in
       "org.gnome.TextEditor.desktop"
       "org.gnome.Nautilus.desktop"
     ];
-    ${mediaKeys}.custom-keybindings = [ "/${terminalShortcut}/" ];
+    "org/gnome/shell/keybindings".show-screenshot-ui =
+      lib.gvariant.mkEmptyArray lib.gvariant.type.string;
+    ${mediaKeys}.custom-keybindings = [
+      "/${terminalShortcut}/"
+      "/${screenshotShortcut}/"
+    ];
+    ${screenshotShortcut} = {
+      name = "Flameshot";
+      command = "flameshot gui";
+      binding = "Print";
+    };
     ${terminalShortcut} = {
       name = "Ghostty";
       command = "ghostty";
