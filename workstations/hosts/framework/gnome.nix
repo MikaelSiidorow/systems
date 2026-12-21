@@ -31,11 +31,8 @@ in
 
   home-manager.users.mikaelsiidorow.dconf.settings = {
     "org/gnome/desktop/background" = {
-      picture-uri = "";
-      picture-uri-dark = "";
-      primary-color = "#20282a";
-      secondary-color = "#161616";
-      color-shading-type = "vertical";
+      picture-uri = "file:///run/current-system/sw/share/backgrounds/gnome/blobs-l.svg";
+      picture-uri-dark = "file:///run/current-system/sw/share/backgrounds/gnome/blobs-d.svg";
     };
     "org/gnome/desktop/interface" = {
       color-scheme = "prefer-dark";

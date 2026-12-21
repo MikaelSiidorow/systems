@@ -86,7 +86,7 @@ Ghostty window. Apps using `xdg-terminal-exec` open Ghostty too. GNOME
 Console stays available for Files.
 
 Print Screen opens Flameshot. Allow screen capture if GNOME prompts.
-GNOME uses a purple accent and a charcoal background. Ghostty uses
+GNOME uses a purple accent and the Blobs wallpaper. Ghostty uses
 Carbonfox. Both use their default fonts. Battery percentage and idle dimming stay
 enabled with manual brightness. Firefox is the system default for web links. If a
 previous browser choice overrides it, pick Firefox under Settings → Apps →
