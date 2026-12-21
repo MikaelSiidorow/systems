@@ -224,7 +224,9 @@ class EnergyState:
             self.plug_state[key] = {
                 "stale_seconds": int(cfg.get("staleSeconds", DEFAULT_STALE_SECONDS)),
                 "power": None,
+                "power_sample_ts": None,
                 "energy": None,
+                "energy_sample_ts": None,
                 "last_sample_ts": None,
             }
         self.mqtt_connected = False
@@ -291,8 +293,10 @@ class EnergyState:
             entry = self.plug_state[key]
             if valid_power:
                 entry["power"] = float(power)
+                entry["power_sample_ts"] = ts
             if valid_energy:
                 entry["energy"] = float(energy)
+                entry["energy_sample_ts"] = ts
             entry["last_sample_ts"] = ts
             self.mqtt_connected = True
         return True
@@ -352,30 +356,51 @@ class EnergyState:
         # --- Plug metrics ---
         plug_up_lines: list[str] = []
         plug_ts_lines: list[str] = []
+        plug_power_ts_lines: list[str] = []
+        plug_energy_ts_lines: list[str] = []
         plug_power_lines: list[str] = []
         plug_energy_lines: list[str] = []
         for (host, plug), entry in sorted(plug_snapshot.items()):
             labels = f'host="{escape_label(host)}",plug="{escape_label(plug)}"'
+            stale_seconds = entry["stale_seconds"]
             last_ts = entry["last_sample_ts"]
-            fresh = (
+            power_ts = entry["power_sample_ts"]
+            energy_ts = entry["energy_sample_ts"]
+            power_fresh = (
                 mqtt_connected
-                and last_ts is not None
-                and 0.0 <= (ts - last_ts) <= entry["stale_seconds"]
+                and entry["power"] is not None
+                and power_ts is not None
+                and 0.0 <= (ts - power_ts) <= stale_seconds
             )
-            plug_up_lines.append(f"energy_plug_up{{{labels}}} {1 if fresh else 0}")
+            energy_fresh = (
+                mqtt_connected
+                and entry["energy"] is not None
+                and energy_ts is not None
+                and 0.0 <= (ts - energy_ts) <= stale_seconds
+            )
+            plug_up_lines.append(
+                f"energy_plug_up{{{labels}}} {1 if (power_fresh or energy_fresh) else 0}"
+            )
             if last_ts is not None:
                 plug_ts_lines.append(
                     f"energy_plug_last_sample_timestamp_seconds{{{labels}}} {format_float(last_ts)}"
                 )
-            if fresh:
-                if entry["power"] is not None:
-                    plug_power_lines.append(
-                        f"energy_plug_power_watts{{{labels}}} {format_float(entry['power'])}"
-                    )
-                if entry["energy"] is not None:
-                    plug_energy_lines.append(
-                        f"energy_plug_energy_kwh_total{{{labels}}} {format_float(entry['energy'])}"
-                    )
+            if power_ts is not None:
+                plug_power_ts_lines.append(
+                    f"energy_plug_power_timestamp_seconds{{{labels}}} {format_float(power_ts)}"
+                )
+            if energy_ts is not None:
+                plug_energy_ts_lines.append(
+                    f"energy_plug_energy_timestamp_seconds{{{labels}}} {format_float(energy_ts)}"
+                )
+            if power_fresh:
+                plug_power_lines.append(
+                    f"energy_plug_power_watts{{{labels}}} {format_float(entry['power'])}"
+                )
+            if energy_fresh:
+                plug_energy_lines.append(
+                    f"energy_plug_energy_kwh_total{{{labels}}} {format_float(entry['energy'])}"
+                )
 
         if plug_up_lines:
             lines.extend(
@@ -391,6 +416,22 @@ class EnergyState:
                     "# HELP energy_plug_last_sample_timestamp_seconds UTC Unix timestamp of the most recent valid MQTT sample from the smart plug.",
                     "# TYPE energy_plug_last_sample_timestamp_seconds gauge",
                     *plug_ts_lines,
+                ]
+            )
+        if plug_power_ts_lines:
+            lines.extend(
+                [
+                    "# HELP energy_plug_power_timestamp_seconds UTC Unix timestamp of the most recent valid power reading from the smart plug.",
+                    "# TYPE energy_plug_power_timestamp_seconds gauge",
+                    *plug_power_ts_lines,
+                ]
+            )
+        if plug_energy_ts_lines:
+            lines.extend(
+                [
+                    "# HELP energy_plug_energy_timestamp_seconds UTC Unix timestamp of the most recent valid cumulative energy reading from the smart plug.",
+                    "# TYPE energy_plug_energy_timestamp_seconds gauge",
+                    *plug_energy_ts_lines,
                 ]
             )
         if plug_power_lines:

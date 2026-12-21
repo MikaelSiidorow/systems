@@ -208,6 +208,14 @@ class EnergyMetricsTest(unittest.TestCase):
                 fresh['energy_plug_last_sample_timestamp_seconds{host="ares",plug="pc_plug"}'],
                 float(t0 + 15),
             )
+            self.assertEqual(
+                fresh['energy_plug_power_timestamp_seconds{host="ares",plug="pc_plug"}'],
+                float(t0 + 15),
+            )
+            self.assertEqual(
+                fresh['energy_plug_energy_timestamp_seconds{host="ares",plug="pc_plug"}'],
+                float(t0 + 15),
+            )
             self.assertEqual(fresh['energy_price_up{zone="FI"}'], 1.0)
             self.assertEqual(fresh['energy_price_tariff_configured{zone="FI"}'], 0.0)
             self.assertEqual(fresh['energy_price_interval_start_timestamp_seconds{zone="FI"}'], float(t0))
@@ -228,6 +236,14 @@ class EnergyMetricsTest(unittest.TestCase):
                 stale['energy_plug_last_sample_timestamp_seconds{host="ares",plug="pc_plug"}'],
                 float(t0 + 15),
             )
+            self.assertEqual(
+                stale['energy_plug_power_timestamp_seconds{host="ares",plug="pc_plug"}'],
+                float(t0 + 15),
+            )
+            self.assertEqual(
+                stale['energy_plug_energy_timestamp_seconds{host="ares",plug="pc_plug"}'],
+                float(t0 + 15),
+            )
 
             # Cache reload preserves spot slots across restart.
             reloaded = em.EnergyState(cfg, state_dir=Path(tmp))
@@ -243,6 +259,92 @@ class EnergyMetricsTest(unittest.TestCase):
             self.assertEqual(missing_slot['energy_price_up{zone="FI"}'], 0.0)
             self.assertNotIn('energy_price_spot_ex_vat_eur_per_kwh{zone="FI"}', missing_slot)
             self.assertNotIn('energy_price_interval_start_timestamp_seconds{zone="FI"}', missing_slot)
+
+    def test_partial_mqtt_payloads_expire_power_and_energy_independently(self) -> None:
+        cfg = {
+            "zone": "FI",
+            "plugs": [
+                {
+                    "host": "ares",
+                    "plug": "pc_plug",
+                    "topic": "zigbee2mqtt/pc_plug",
+                    "staleSeconds": 300,
+                }
+            ],
+            "tariffs": DEFAULT_TARIFFS,
+        }
+        state = em.EnergyState(cfg)
+        t0 = 1797849900
+        # Initial combined payload sets both timestamps to t0.
+        self.assertTrue(
+            state.handle_mqtt_message(
+                "zigbee2mqtt/pc_plug",
+                json.dumps({"power": 80.0, "energy": 66.50}),
+                now=t0,
+            )
+        )
+
+        # At t0 + 250, power-only message arrives: power_ts advances, energy_ts stays at t0.
+        self.assertTrue(
+            state.handle_mqtt_message(
+                "zigbee2mqtt/pc_plug",
+                json.dumps({"power": 95.5}),
+                now=t0 + 250,
+            )
+        )
+        # At t0 + 310, energy (from t0) is >300s old and must expire, while power (from t0+250) stays live.
+        after_power_only = parse_prom(state.render_metrics(now=t0 + 310))
+        self.assertEqual(after_power_only['energy_plug_up{host="ares",plug="pc_plug"}'], 1.0)
+        self.assertAlmostEqual(after_power_only['energy_plug_power_watts{host="ares",plug="pc_plug"}'], 95.5)
+        self.assertNotIn('energy_plug_energy_kwh_total{host="ares",plug="pc_plug"}', after_power_only)
+        self.assertEqual(
+            after_power_only['energy_plug_power_timestamp_seconds{host="ares",plug="pc_plug"}'],
+            float(t0 + 250),
+        )
+        self.assertEqual(
+            after_power_only['energy_plug_energy_timestamp_seconds{host="ares",plug="pc_plug"}'],
+            float(t0),
+        )
+        self.assertEqual(
+            after_power_only['energy_plug_last_sample_timestamp_seconds{host="ares",plug="pc_plug"}'],
+            float(t0 + 250),
+        )
+
+        # At t0 + 500, energy-only message arrives: energy_ts advances, power_ts stays at t0+250.
+        self.assertTrue(
+            state.handle_mqtt_message(
+                "zigbee2mqtt/pc_plug",
+                json.dumps({"energy": 66.55}),
+                now=t0 + 500,
+            )
+        )
+        # At t0 + 560, power (from t0+250) is >300s old and must expire, while energy (from t0+500) stays live.
+        after_energy_only = parse_prom(state.render_metrics(now=t0 + 560))
+        self.assertEqual(after_energy_only['energy_plug_up{host="ares",plug="pc_plug"}'], 1.0)
+        self.assertAlmostEqual(after_energy_only['energy_plug_energy_kwh_total{host="ares",plug="pc_plug"}'], 66.55)
+        self.assertNotIn('energy_plug_power_watts{host="ares",plug="pc_plug"}', after_energy_only)
+        self.assertEqual(
+            after_energy_only['energy_plug_power_timestamp_seconds{host="ares",plug="pc_plug"}'],
+            float(t0 + 250),
+        )
+        self.assertEqual(
+            after_energy_only['energy_plug_energy_timestamp_seconds{host="ares",plug="pc_plug"}'],
+            float(t0 + 500),
+        )
+
+        # At t0 + 810, both fields are >300s old: up=0, both value series omitted, timestamps persist.
+        both_stale = parse_prom(state.render_metrics(now=t0 + 810))
+        self.assertEqual(both_stale['energy_plug_up{host="ares",plug="pc_plug"}'], 0.0)
+        self.assertNotIn('energy_plug_power_watts{host="ares",plug="pc_plug"}', both_stale)
+        self.assertNotIn('energy_plug_energy_kwh_total{host="ares",plug="pc_plug"}', both_stale)
+        self.assertEqual(
+            both_stale['energy_plug_power_timestamp_seconds{host="ares",plug="pc_plug"}'],
+            float(t0 + 250),
+        )
+        self.assertEqual(
+            both_stale['energy_plug_energy_timestamp_seconds{host="ares",plug="pc_plug"}'],
+            float(t0 + 500),
+        )
 
     def test_ignores_nan_and_negative_plug_readings(self) -> None:
         cfg = {

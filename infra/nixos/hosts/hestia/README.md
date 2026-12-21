@@ -174,9 +174,10 @@ and exposes Prometheus metrics on `127.0.0.1:9108` for Alloy to scrape every
 
 - Plug power (`energy_plug_power_watts`) and cumulative energy
   (`energy_plug_energy_kwh_total`) cover the whole machine (`host="ares"`
-  includes Windows and Phobos WSL2 combined) and are omitted while stale
-  (`> 300s`); `energy_plug_last_sample_timestamp_seconds` and `energy_plug_up`
-  stay visible.
+  includes Windows and Phobos WSL2 combined) and expire independently when
+  stale (`> 300s`); `energy_plug_power_timestamp_seconds`,
+  `energy_plug_energy_timestamp_seconds`, `energy_plug_last_sample_timestamp_seconds`,
+  and `energy_plug_up` stay visible.
 - Spot prices are exposed in signed EUR/kWh (`energy_price_spot_ex_vat_eur_per_kwh`
   and `energy_price_spot_incl_vat_eur_per_kwh`) alongside
   `energy_price_interval_start_timestamp_seconds` (UTC 900s boundaries, DST-safe).
