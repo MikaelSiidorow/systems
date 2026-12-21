@@ -101,7 +101,10 @@ in
   };
   users.users.${username} = {
     shell = pkgs.zsh;
-    openssh.authorizedKeys.keys = [ hestiaKey ];
+    openssh.authorizedKeys.keys = [
+      (import ../framework-key.nix)
+      hestiaKey
+    ];
     # Keeps the user's rootless Docker up without a login; T3 runs as a
     # system service.
     linger = true;

@@ -24,7 +24,7 @@ Its setup is declared for `winget configure`, one file per area:
   See [observability](../../docs/observability.md#home-compute) for the
   data it sends and how to verify delivery.
 - [`ssh.dsc.yaml`](ssh.dsc.yaml): the OpenSSH server and the keys allowed to
-  log in as an administrator, including Hestia's agents, tpad, the restricted
+  log in as an administrator, including Hestia's agents, tpad, Framework, the restricted
   phobos T3 tunnel and the forced-command keys behind Home Assistant's
   "Shut down" and "RGB off" buttons. Keys not
   listed are removed. "RGB off" goes through the OpenRGB service
