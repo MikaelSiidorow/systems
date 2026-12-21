@@ -15,6 +15,9 @@ in
     };
   };
 
+  # GNOME keeps per-user overrides and docked layouts in ~/.config/monitors.xml.
+  environment.etc."xdg/monitors.xml".source = ./monitors.xml;
+
   environment.gnome.excludePackages = [
     pkgs.epiphany
     pkgs.gnome-connections

@@ -80,6 +80,9 @@ files and the disk layout unchanged.
 
 ## Desktop and browser
 
+The built-in display defaults to 150% at 2880×1920 and 120 Hz when used
+alone. Settings → Displays can override this for your account.
+
 Press Super+1 for T3 Code, Super+2 for Firefox or Super+3 for Ghostty.
 These shortcuts focus the app or launch it if closed. Super+T opens a new
 Ghostty window. Apps using `xdg-terminal-exec` open Ghostty too. GNOME
