@@ -9,6 +9,18 @@ let
   saha =
     component:
     lib.optionalString config.services.saha-export.enable "otelcol.processor.${component}.saha.input, ";
+  energyScrape = lib.optionalString config.services.hestiaEnergyMetrics.enable ''
+
+    prometheus.scrape "energy" {
+      targets = [{
+        "__address__" = "127.0.0.1:${toString config.services.hestiaEnergyMetrics.port}",
+        "job"         = "energy-metrics",
+        "instance"    = "hestia",
+      }]
+      scrape_interval = "15s"
+      forward_to      = [otelcol.receiver.prometheus.default.receiver]
+    }
+  '';
 in
 {
   # Ships host metrics and the journal over OTLP to the cluster Alloy on
@@ -60,6 +72,7 @@ in
       scrape_interval = "15s"
       forward_to      = [otelcol.receiver.prometheus.default.receiver]
     }
+    ${energyScrape}
 
     otelcol.receiver.prometheus "default" {
       output {

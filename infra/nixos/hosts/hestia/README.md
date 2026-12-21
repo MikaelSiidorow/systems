@@ -164,6 +164,27 @@ client label is the first 12 hex digits of SHA-256 over the lowercase,
 colon-separated Wi-Fi address without a newline. A rotated address starts a
 new series.
 
+## Energy metrics
+
+`energy-metrics.service` (`energy-metrics.nix`) subscribes read-only to
+`zigbee2mqtt/pc_plug` on local Mosquitto, fetches Finnish 15-minute spot
+electricity prices (`spot-hinta.fi` primary, `porssisahko.net` v2 fallback),
+and exposes Prometheus metrics on `127.0.0.1:9108` for Alloy to scrape every
+15 seconds (`job="energy-metrics", instance="hestia"`).
+
+- Plug power (`energy_plug_power_watts`) and cumulative energy
+  (`energy_plug_energy_kwh_total`) cover the whole machine (`host="ares"`
+  includes Windows and Phobos WSL2 combined) and are omitted while stale
+  (`> 300s`); `energy_plug_last_sample_timestamp_seconds` and `energy_plug_up`
+  stay visible.
+- Spot prices are exposed in signed EUR/kWh (`energy_price_spot_ex_vat_eur_per_kwh`
+  and `energy_price_spot_incl_vat_eur_per_kwh`) alongside
+  `energy_price_interval_start_timestamp_seconds` (UTC 900s boundaries, DST-safe).
+- Effective-dated tariff entries in `services.hestiaEnergyMetrics.tariffs` take
+  all variable fees **excluding VAT** (`EUR/kWh`) so VAT is applied once.
+  `energy_price_all_in_eur_per_kwh` is omitted (`energy_price_tariff_configured == 0`)
+  until both DSO transfer and retail margin are configured.
+
 ## Ares port
 
 `ares-port.service` keeps Cerberus port `lan1`, the gaming PC ares, shut while

@@ -45,6 +45,7 @@ in
     ./home.nix
     ./phobos-t3.nix
     ./home-assistant.nix
+    ./energy-metrics.nix
     ./monitoring.nix
     ./openwrt-metrics.nix
     ./reverse-proxy.nix
