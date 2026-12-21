@@ -17,11 +17,41 @@ let
   testUser = config.users.users.${username};
   # Hestia's id_ed25519_ares.
   hestiaKey = "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIOHegJFqJw57FKfiH3wnYId7EwJA76JcuZvqmOFD+7Ot hestia";
+  # Claude installs into ~/.local/bin, ahead of the proxy on PATH. Only the
+  # installer gets a separate home. Sessions still use the real ~/.claude.
+  claudeHome = "$HOME/.local/share/claude-native";
+  installClaude = pkgs.writeShellScript "install-claude" ''
+    home="${claudeHome}"
+    ${pkgs.coreutils}/bin/mkdir -p "$home"
+    # Claude locks a running version only if it lives in the session's data dir.
+    exec ${pkgs.coreutils}/bin/env -i HOME="$home" \
+      XDG_DATA_HOME="$HOME/.local/share" XDG_STATE_HOME="$HOME/.local/state" \
+      PATH="/run/current-system/sw/bin:$home/.local/bin" \
+      ${agentPkgs.claude-code}/bin/claude install latest
+  '';
+  claudeNative = pkgs.writeShellApplication {
+    name = "claude";
+    runtimeInputs = [
+      pkgs.bubblewrap
+      pkgs.socat
+    ];
+    text = ''
+      native="${claudeHome}/.local/bin/claude"
+      [[ -x $native ]] || ${installClaude} >&2
+      # Leave updates to the timer so they use the installer's home too.
+      export DISABLE_AUTOUPDATER=1 DISABLE_INSTALLATION_CHECKS=1
+      # Preserve the packaged CLI's defaults and caller overrides.
+      export FORCE_AUTOUPDATE_PLUGINS="''${FORCE_AUTOUPDATE_PLUGINS-1}"
+      export CLAUDE_CODE_CERT_STORE="''${CLAUDE_CODE_CERT_STORE-system}"
+      export DISABLE_NON_ESSENTIAL_MODEL_CALLS="''${DISABLE_NON_ESSENTIAL_MODEL_CALLS-1}"
+      exec "$native" "$@"
+    '';
+  };
   # Both run through Hestia's CLIProxyAPI on the tailnet, which phobos reaches
   # as ares, so phobos holds no logins of its own.
   claude = import ../../../../modules/claude-proxy.nix {
     inherit pkgs;
-    claude = agentPkgs.claude-code;
+    claude = claudeNative;
     name = "claude";
   };
   codex = import ../../../../modules/codex-proxy.nix {
@@ -29,6 +59,18 @@ let
     codex = codexNative;
   };
   codexNative = import ../../../../modules/codex-native.nix { inherit pkgs; };
+  agentUpdate = name: command: {
+    description = "Update the native ${name} build";
+    startAt = "daily";
+    after = [ "network-online.target" ];
+    wants = [ "network-online.target" ];
+    environment.HOME = "/home/${username}";
+    serviceConfig = {
+      Type = "oneshot";
+      User = username;
+      ExecStart = command;
+    };
+  };
   # Own Google login, never CLIProxyAPI (Google bans accounts for it).
   antigravity = agentPkgs.antigravity-cli;
   t3code = import ../../../../modules/t3code {
@@ -334,19 +376,14 @@ in
   # Stay skipped on a fresh WSL image until /etc/katalyst/phobos.token is provisioned.
   systemd.services.katalystd.unitConfig.ConditionPathExists = "/etc/katalyst/phobos.token";
 
-  # T3 runs Codex headless, so don't count on its own update check.
-  systemd.services.codex-update = {
-    description = "Update the native Codex build";
-    startAt = "daily";
-    after = [ "network-online.target" ];
-    wants = [ "network-online.target" ];
-    environment.HOME = "/home/${username}";
-    serviceConfig = {
-      Type = "oneshot";
-      User = username;
-      ExecStart = "${codexNative}/bin/codex update";
-    };
-  };
+  # Native Claude expects the standard Linux ELF loader.
+  programs.nix-ld.enable = true;
+
+  # T3 runs headless and WSL is often off at midnight.
+  systemd.services.claude-update = agentUpdate "Claude Code" "${installClaude}";
+  systemd.services.codex-update = agentUpdate "Codex" "${codexNative}/bin/codex update";
+  systemd.timers.claude-update.timerConfig.Persistent = true;
+  systemd.timers.codex-update.timerConfig.Persistent = true;
 
   # The same shell and agent setup as Hestia (see hestia/home.nix), without
   # telemetry: Hestia's Alloy isn't reachable from here.
