@@ -1,7 +1,7 @@
 # Framework Laptop 13 Pro
 
 Intel Core Ultra Series 3, NixOS 26.11, GNOME on Wayland. The login is
-`mikaelsiidorow`. Home Manager loads the shared shell tools. No SSH key,
+`mikaelsiidorow`. Home Manager loads the shared shell and coding agents. No SSH key,
 SOPS recovery key or previous workstation profile is needed to boot.
 
 ## Check the build
@@ -77,3 +77,27 @@ Clone the repository as your normal user. Run `make -C workstations switch`
 for updates. If an update fails to boot, hold Space during startup and select
 a previous systemd-boot generation. Rolling back a generation leaves personal
 files and the disk layout unchanged.
+
+## Local development
+
+Enroll a finger under Settings → System → Users and test with Super+L.
+Keep the disk passphrase for boot. Use your login password after boot to
+unlock the GNOME keyring if prompted.
+
+In a new terminal, sign in on the laptop as your normal user.
+
+```sh
+gh auth login --web --git-protocol https
+gh auth setup-git
+codex login
+```
+
+Open T3 Code from GNOME, add the local systems checkout and choose Codex.
+Ask it to run `hostname` and check for `framework`. Claude Code and OpenCode
+are also installed. Sign in to those separately if needed. Credentials stay
+in your home directory. No SSH server or remote agent service is required.
+
+Node, pnpm, Python and uv are on PATH. Use the project's dev shell for other
+toolchains. For projects with a trusted `.envrc`, run `direnv allow` after
+review and select `codex-direnv` or `claude-direnv` as the provider executable
+in T3 to load that environment.

@@ -4,6 +4,12 @@
   pkgs,
   ...
 }:
+let
+  t3code = import ../../../modules/t3code {
+    inherit pkgs inputs;
+    codex = import ../../../modules/codex-native.nix { inherit pkgs; };
+  };
+in
 {
   imports = [
     (modulesPath + "/installer/scan/not-detected.nix")
@@ -45,8 +51,20 @@
 
   # Resolve nixpkgs#... against the same revision as the installed system.
   nix.registry.nixpkgs.flake = inputs.nixpkgs;
-  environment.systemPackages = [ pkgs.gnumake ];
-  programs.git.enable = true;
+  environment.systemPackages = [
+    pkgs.gnumake
+    t3code
+    t3code.desktop
+  ]
+  ++ t3code.direnvProviders;
+  programs.git = {
+    enable = true;
+    lfs.enable = true;
+    config.user = {
+      name = "Mikael Siidorow";
+      email = "mikael@siidorow.com";
+    };
+  };
   programs.zsh.enable = true;
   users.users.mikaelsiidorow = {
     isNormalUser = true;
@@ -65,7 +83,20 @@
       isDarwin = false;
     };
     users.mikaelsiidorow = {
-      imports = [ ../../../modules/home/core ];
+      imports = [
+        ../../../modules/home/core
+        ../../../modules/home/agents
+      ];
+      # Project-specific toolchains stay in dev shells.
+      home.packages = [
+        inputs.node-runtime.legacyPackages.${pkgs.stdenv.hostPlatform.system}.nodejs_26
+        pkgs.pnpm_12
+        pkgs.python3
+        pkgs.uv
+        pkgs.nixfmt
+        pkgs.shellcheck
+        pkgs.shfmt
+      ];
       home.stateVersion = "26.11";
     };
   };
