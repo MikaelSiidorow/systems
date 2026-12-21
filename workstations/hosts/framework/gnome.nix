@@ -24,10 +24,11 @@ in
   home-manager.users.mikaelsiidorow.dconf.settings = {
     "org/gnome/desktop/interface".color-scheme = "prefer-dark";
     "org/gnome/settings-daemon/plugins/power".ambient-enabled = false;
-    # GNOME binds Super+1 and Super+2 to the first two favorites.
+    # GNOME binds Super+number to favorites in order.
     "org/gnome/shell".favorite-apps = [
       "t3code.desktop"
       "firefox.desktop"
+      "com.mitchellh.ghostty.desktop"
       "org.gnome.Calendar.desktop"
       "org.gnome.Music.desktop"
       "org.gnome.TextEditor.desktop"

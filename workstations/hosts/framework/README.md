@@ -80,8 +80,10 @@ files and the disk layout unchanged.
 
 ## Desktop and browser
 
-Press Super+1 for T3 Code, Super+2 for Firefox and Super+T for Ghostty. Apps using `xdg-terminal-exec` open Ghostty
-too. GNOME Console stays available for Files.
+Press Super+1 for T3 Code, Super+2 for Firefox or Super+3 for Ghostty.
+These shortcuts focus the app or launch it if closed. Super+T opens a new
+Ghostty window. Apps using `xdg-terminal-exec` open Ghostty too. GNOME
+Console stays available for Files.
 
 GNOME prefers dark mode and leaves brightness under manual control. Idle
 dimming stays enabled. Firefox is the system default for web links. If a
