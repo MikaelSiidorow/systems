@@ -99,11 +99,14 @@ Enroll a finger under Settings → System → Users and test with Super+L.
 Keep the disk passphrase for boot. Use your login password after boot to
 unlock the GNOME keyring if prompted.
 
-In a new terminal, sign in on the laptop as your normal user.
+In a new terminal, sign in on the laptop as your normal user. Choose your
+Framework public key when GitHub CLI offers to upload it. If this checkout
+was cloned over HTTPS, change its remote after verifying SSH.
 
 ```sh
-gh auth login --web --git-protocol https
-gh auth setup-git
+gh auth login --web --git-protocol ssh
+git ls-remote git@github.com:MikaelSiidorow/systems.git HEAD
+git remote set-url origin git@github.com:MikaelSiidorow/systems.git
 codex login
 ```
 

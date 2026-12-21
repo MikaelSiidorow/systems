@@ -98,6 +98,7 @@ in
         ../../../modules/home/agents
         ../../home/firefox.nix
         ../../home/rbw.nix
+        ./github.nix
       ];
       # Project-specific toolchains stay in dev shells.
       home.packages = [
