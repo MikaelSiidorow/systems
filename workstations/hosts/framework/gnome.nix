@@ -25,9 +25,29 @@ in
     settings.default = [ "com.mitchellh.ghostty.desktop" ];
   };
 
+  fonts.packages = [
+    pkgs.inter
+    pkgs.jetbrains-mono
+  ];
+
+  home-manager.users.mikaelsiidorow.xdg.configFile."ghostty/config.ghostty".text = ''
+    font-family = JetBrains Mono
+    theme = Carbonfox
+  '';
+
   home-manager.users.mikaelsiidorow.dconf.settings = {
+    "org/gnome/desktop/background" = {
+      picture-uri = "";
+      picture-uri-dark = "";
+      primary-color = "#20282a";
+      secondary-color = "#161616";
+      color-shading-type = "vertical";
+    };
     "org/gnome/desktop/interface" = {
       color-scheme = "prefer-dark";
+      accent-color = "teal";
+      font-name = "Inter 11";
+      monospace-font-name = "JetBrains Mono 11";
       show-battery-percentage = true;
     };
     "org/gnome/settings-daemon/plugins/power".ambient-enabled = false;
@@ -36,10 +56,9 @@ in
       "t3code.desktop"
       "firefox.desktop"
       "com.mitchellh.ghostty.desktop"
-      "org.gnome.Calendar.desktop"
-      "org.gnome.Music.desktop"
-      "org.gnome.TextEditor.desktop"
       "org.gnome.Nautilus.desktop"
+      "org.gnome.TextEditor.desktop"
+      "org.gnome.Settings.desktop"
     ];
     "org/gnome/shell/keybindings".show-screenshot-ui =
       lib.gvariant.mkEmptyArray lib.gvariant.type.string;
