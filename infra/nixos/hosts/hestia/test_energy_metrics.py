@@ -4,9 +4,9 @@ from __future__ import annotations
 
 import importlib.util
 import json
-import math
 import tempfile
 import unittest
+from unittest.mock import patch
 from datetime import datetime, timezone
 from pathlib import Path
 
@@ -73,6 +73,22 @@ class EnergyMetricsTest(unittest.TestCase):
         self.assertIsNone(neg_snap["all_in"])
         self.assertEqual(neg_snap["tariff_configured"], 0)
 
+    def test_hourly_primary_falls_back_to_quarter_hour_prices(self) -> None:
+        hour = [{"DateTime": f"2026-12-22T{h:02d}:00:00+02:00", "PriceNoTax": 0.1}
+                for h in range(24)]
+        fallback = {"prices": [{
+            "startDate": "2026-12-22T12:15:00+02:00",
+            "endDate": "2026-12-22T12:30:00+02:00",
+            "price": 12.55,
+        }]}
+        now = em.parse_iso_utc_epoch("2026-12-22T12:15:00+02:00")
+        with patch.object(em.time, "time", return_value=now), patch.object(
+            em, "fetch_json", side_effect=[hour, fallback]
+        ):
+            source, slots = em.fetch_spot_prices(em.parse_tariffs(DEFAULT_TARIFFS))
+        self.assertEqual(source, "porssisahko.net")
+        self.assertAlmostEqual(slots[now], 0.1)
+
     def test_porssisahko_v2_strips_vat_once_without_double_taxation(self) -> None:
         tariffs = em.parse_tariffs(DEFAULT_TARIFFS)
         # 13.341 snt/kWh incl. 25.5% VAT == 0.1063027888... EUR/kWh ex-VAT.
@@ -100,8 +116,6 @@ class EnergyMetricsTest(unittest.TestCase):
         # NOT multiply by 1.255 a second time.
         snap = em.compute_price_snapshot(slots[t1], tariffs, t1)
         self.assertAlmostEqual(snap["spot_incl_vat"], 0.13341, places=6)
-        self.assertLess(abs(snap["spot_incl_vat"] - 0.13341 * 1.255), 0.04)
-        self.assertGreater(abs(snap["spot_incl_vat"] - 0.13341 * 1.255), 0.03)
 
     def test_effective_dated_tax_and_all_in_tariff_calculation(self) -> None:
         tariffs = em.parse_tariffs(
@@ -369,7 +383,7 @@ class EnergyMetricsTest(unittest.TestCase):
         self.assertFalse(state.handle_mqtt_message("zigbee2mqtt/pc_plug", '{"power": -5, "energy": -1}', now=1000))
         self.assertFalse(state.handle_mqtt_message("zigbee2mqtt/pc_plug", "not json", now=1000))
         self.assertFalse(state.handle_mqtt_message("zigbee2mqtt/other", '{"power": 10}', now=1000))
-        self.assertTrue(math.isfinite(0.0))
+        self.assertFalse(state.handle_mqtt_message("zigbee2mqtt/pc_plug", '{"power": NaN}', now=1000))
 
 
 if __name__ == "__main__":

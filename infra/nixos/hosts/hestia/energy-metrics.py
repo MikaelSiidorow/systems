@@ -551,6 +551,14 @@ def fetch_spot_prices(tariffs: list[dict[str, Any]]) -> tuple[str, dict[int, flo
     errors: list[str] = []
     try:
         slots = parse_spot_hinta_payload(fetch_json(SPOT_HINTA_URL))
+        # Hourly rows also fall on quarter boundaries. Require today's full
+        # Helsinki day (92, 96 or 100 quarters) before trusting this source.
+        today = datetime.fromtimestamp(time.time(), HELSINKI).replace(
+            hour=0, minute=0, second=0, microsecond=0
+        )
+        end = int((today + timedelta(days=1)).timestamp())
+        if any(at not in slots for at in range(int(today.timestamp()), end, INTERVAL_SECONDS)):
+            raise ValueError("incomplete Finnish delivery day")
         return ("spot-hinta.fi", slots)
     except Exception as err:  # noqa: BLE001
         errors.append(f"spot-hinta.fi: {err}")
