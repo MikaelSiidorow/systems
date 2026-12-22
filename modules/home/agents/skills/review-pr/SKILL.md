@@ -7,9 +7,7 @@ description: 'Review someone else''s PR for me: is it safe to merge, does it do 
 
 Prepare the user's review; the decision stays theirs. Never submit, approve or request changes.
 
-Use Astra and Opus by default, even for prose-only PRs. Add Neon for an explicit `council` request. Honour explicit reviewer choices.
-
-Use the `prove-it` skill’s “Challenge the evidence” section only for model versions, reviewer briefs and running one independent, parallel round at high effort. Report every missed review as a gap. Substitute only on request.
+Use only “Challenge the evidence” in `prove-it` to select and run reviewers and report missed reviews. Stop at findings. Leave fixes to the author.
 
 Verify and grade findings yourself (**blocker** / **should** / **nit**). Grade what bots and other reviewers already said instead of repeating it. Skip style.
 
