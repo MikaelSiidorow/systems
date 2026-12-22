@@ -178,6 +178,9 @@ and exposes Prometheus metrics on `127.0.0.1:9108` for Alloy to scrape every
   stale (`> 300s`); `energy_plug_power_timestamp_seconds`,
   `energy_plug_energy_timestamp_seconds`, `energy_plug_last_sample_timestamp_seconds`,
   and `energy_plug_up` stay visible.
+  Zigbee2MQTT excludes power and energy from the PC plug cache. The exporter
+  skips the first publication after connecting in case it replays saved state.
+  Consumers should split deltas when `energy_plug_session_start_seconds` changes.
 - Spot prices are exposed in signed EUR/kWh (`energy_price_spot_ex_vat_eur_per_kwh`
   and `energy_price_spot_incl_vat_eur_per_kwh`) alongside
   `energy_price_interval_start_timestamp_seconds` (UTC 900s boundaries, DST-safe).

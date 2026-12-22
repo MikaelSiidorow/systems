@@ -92,6 +92,12 @@ in
         "0xa4c1380f6c86ffff" = {
           friendly_name = "pc_plug";
           description = "PC smart plug";
+          # Only publish these fields on actual reports. Otherwise a cached
+          # meter value looks like a fresh observation on every power update.
+          filtered_cache = [
+            "power"
+            "energy"
+          ];
           homeassistant.name = "PC plug";
         };
       };

@@ -275,6 +275,19 @@ class EnergyMetricsTest(unittest.TestCase):
         }
         state = em.EnergyState(cfg)
         t0 = 1797849900
+        topic = "zigbee2mqtt/pc_plug"
+        state.receive(topic, '{"power":40,"energy":66}')
+        self.assertNotIn("energy_plug_energy_kwh_total{", state.render_metrics())
+        state.receive(topic, '{"energy":67}')
+        self.assertIn("energy_plug_energy_kwh_total{", state.render_metrics())
+        state.disconnect()
+        state.receive(topic, '{"energy":67,"power":45}')
+        state.receive(topic, '{"power":46}')
+        self.assertNotIn("energy_plug_energy_kwh_total{", state.render_metrics())
+        self.assertIn("energy_plug_power_watts{", state.render_metrics())
+        state.receive("zigbee2mqtt/bridge/state", '{"state":"offline"}')
+        self.assertNotIn("energy_plug_power_watts{", state.render_metrics())
+        state = em.EnergyState(cfg)
         # Initial combined payload sets both timestamps to t0.
         self.assertTrue(
             state.handle_mqtt_message(

@@ -6,7 +6,6 @@ import json
 import math
 import os
 import signal
-import subprocess
 import sys
 import threading
 import time
@@ -266,9 +265,26 @@ class EnergyState:
         tmp.write_text(json.dumps(payload, separators=(",", ":")), encoding="utf-8")
         tmp.replace(self.cache_path)
 
-    def set_mqtt_connected(self, connected: bool) -> None:
+    def disconnect(self) -> None:
         with self.lock:
-            self.mqtt_connected = connected
+            self.mqtt_connected = False
+            for entry in self.plug_state.values():
+                entry.update(power=None, energy=None, session=None)
+
+    def receive(self, topic: str, payload: str) -> None:
+        if topic == "zigbee2mqtt/bridge/state":
+            self.disconnect()
+            return
+        key = self.topic_to_key.get(topic)
+        if key is None:
+            return
+        # The first publication can replay state persisted before filtered_cache.
+        with self.lock:
+            entry = self.plug_state[key]
+            if entry.get("session") is None:
+                entry["session"] = time.time()
+                return
+        self.handle_mqtt_message(topic, payload)
 
     def handle_mqtt_message(self, topic: str, payload_text: str, now: float | None = None) -> bool:
         key = self.topic_to_key.get(topic)
@@ -381,6 +397,10 @@ class EnergyState:
             plug_up_lines.append(
                 f"energy_plug_up{{{labels}}} {1 if (power_fresh or energy_fresh) else 0}"
             )
+            if entry.get("session") is not None:
+                plug_ts_lines.append(
+                    f"energy_plug_session_start_seconds{{{labels}}} {format_float(entry['session'])}"
+                )
             if last_ts is not None:
                 plug_ts_lines.append(
                     f"energy_plug_last_sample_timestamp_seconds{{{labels}}} {format_float(last_ts)}"
@@ -545,49 +565,26 @@ def fetch_spot_prices(tariffs: list[dict[str, Any]]) -> tuple[str, dict[int, flo
 
 
 def mqtt_worker(state: EnergyState, config: dict[str, Any], stop_event: threading.Event) -> None:
-    topics = [str(p["topic"]) for p in config.get("plugs", [])]
-    if not topics:
-        return
-    broker_host = str(config.get("mqttHost", "127.0.0.1"))
-    broker_port = str(config.get("mqttPort", 1883))
-    cmd = ["mosquitto_sub", "-h", broker_host, "-p", broker_port, "-R", "-v"]
-    for topic in topics:
-        cmd.extend(["-t", topic])
+    import paho.mqtt.client as mqtt
 
-    backoff = 2
-    while not stop_event.is_set():
-        proc: subprocess.Popen[str] | None = None
-        try:
-            proc = subprocess.Popen(
-                cmd,
-                stdout=subprocess.PIPE,
-                stderr=subprocess.PIPE,
-                text=True,
-                bufsize=1,
-            )
-            state.set_mqtt_connected(True)
-            backoff = 2
-            assert proc.stdout is not None
-            for line in proc.stdout:
-                if stop_event.is_set():
-                    break
-                parts = line.rstrip("\r\n").split(" ", 1)
-                if len(parts) == 2:
-                    state.handle_mqtt_message(parts[0], parts[1])
-            proc.wait(timeout=5)
-        except Exception as err:  # noqa: BLE001
-            print(f"energy-metrics: mqtt_worker error: {err}", file=sys.stderr)
-        finally:
-            state.set_mqtt_connected(False)
-            if proc is not None and proc.poll() is None:
-                proc.terminate()
-                try:
-                    proc.wait(timeout=3)
-                except subprocess.TimeoutExpired:
-                    proc.kill()
-        if not stop_event.is_set():
-            stop_event.wait(backoff)
-            backoff = min(backoff * 2, 30)
+    client = mqtt.Client(mqtt.CallbackAPIVersion.VERSION2)
+
+    def subscribe(client, userdata, flags, reason, properties):
+        if not reason.is_failure:
+            client.subscribe([(t, 0) for t in ["zigbee2mqtt/bridge/state", *state.topic_to_key]])
+
+    def receive(client, userdata, message):
+        if not message.retain:
+            state.receive(message.topic, message.payload.decode(errors="replace"))
+
+    client.on_connect = subscribe
+    client.on_disconnect = lambda *_: state.disconnect()
+    client.on_message = receive
+    client.connect_async(config.get("mqttHost", "127.0.0.1"), int(config.get("mqttPort", 1883)))
+    client.loop_start()
+    stop_event.wait()
+    client.disconnect()
+    client.loop_stop()
 
 
 def price_worker(state: EnergyState, stop_event: threading.Event) -> None:

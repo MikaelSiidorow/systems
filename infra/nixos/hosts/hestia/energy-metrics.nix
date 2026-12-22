@@ -154,7 +154,6 @@ in
         "mosquitto.service"
         "network-online.target"
       ];
-      path = [ pkgs.mosquitto ];
       environment = {
         ENERGY_METRICS_CONFIG = "${configFile}";
         TZDIR = "${pkgs.tzdata}/share/zoneinfo";
@@ -164,7 +163,9 @@ in
         Group = "energy-metrics";
         StateDirectory = "energy-metrics";
         StateDirectoryMode = "0750";
-        ExecStart = "${pkgs.python3}/bin/python3 ${./energy-metrics.py}";
+        ExecStart = "${
+          pkgs.python3.withPackages (ps: [ ps.paho-mqtt ])
+        }/bin/python3 ${./energy-metrics.py}";
         Restart = "always";
         RestartSec = 5;
         MemoryMax = "64M";

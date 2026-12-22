@@ -14,7 +14,7 @@ properties:
           $path = 'C:\Program Files\AresMetrics\metrics.ps1'
           if (!(Test-Path -LiteralPath $path)) { return $false }
           # SHA256 of the UTF-8 collector below with LF endings and no final newline.
-          if ((Get-FileHash -LiteralPath $path).Hash -ne '9a8cb78ab0b6510377c81c70e16c32a9d8119114c58a07864b503360f171abd5') { return $false }
+          if ((Get-FileHash -LiteralPath $path).Hash -ne 'dc8f54db2081ecc62c2249b82549ba3bdc0393ebdb5e84cf811a842b04d41ba9') { return $false }
           $t = Get-ScheduledTask ares-metrics -ErrorAction SilentlyContinue
           [bool]($t -and $t.State -eq 'Running' -and $t.Actions.Count -eq 1 -and
             $t.Actions[0].Execute -eq "$env:SystemRoot\System32\WindowsPowerShell\v1.0\powershell.exe" -and
@@ -87,7 +87,7 @@ properties:
               static IntPtr Gpus;
               static IntPtr Perf;
               static IntPtr DiscreteGpu;
-              static bool HasTemp, HasHotspot, HasPower, HasTbp, HasFan;
+              static bool HasTemp, HasHotspot, HasTbp, HasFan;
 
               static T Slot<T>(IntPtr obj, int idx) where T : class {
                   IntPtr vtbl = Marshal.ReadIntPtr(obj);
@@ -106,7 +106,7 @@ properties:
                       SafeRelease(ref DiscreteGpu);
                       SafeRelease(ref Perf);
                       SafeRelease(ref Gpus);
-                      HasTemp = HasHotspot = HasPower = HasTbp = HasFan = false;
+                      HasTemp = HasHotspot = HasTbp = HasFan = false;
                       if (Initialized) {
                           try { ADLXTerminate(); } catch { }
                           Initialized = false;
@@ -151,7 +151,6 @@ properties:
                       byte b;
                       if (Slot<FnGetBool>(sup, 6)(sup, out b) == 0) HasTemp = b != 0;
                       if (Slot<FnGetBool>(sup, 7)(sup, out b) == 0) HasHotspot = b != 0;
-                      if (Slot<FnGetBool>(sup, 8)(sup, out b) == 0) HasPower = b != 0;
                       if (Slot<FnGetBool>(sup, 9)(sup, out b) == 0) HasTbp = b != 0;
                       if (Slot<FnGetBool>(sup, 10)(sup, out b) == 0) HasFan = b != 0;
                       SafeRelease(ref sup);
@@ -178,8 +177,6 @@ properties:
                               result["gpu_hotspot_temperature_celsius"] = dv;
                           }
                           if (HasTbp && Slot<FnGetDouble>(met, 10)(met, out dv) == 0 && !double.IsNaN(dv) && !double.IsInfinity(dv) && dv >= 0) {
-                              result["gpu_power_watts"] = dv;
-                          } else if (HasPower && Slot<FnGetDouble>(met, 9)(met, out dv) == 0 && !double.IsNaN(dv) && !double.IsInfinity(dv) && dv >= 0) {
                               result["gpu_power_watts"] = dv;
                           }
                           if (HasFan && Slot<FnGetInt>(met, 11)(met, out iv) == 0 && iv >= 0) {
