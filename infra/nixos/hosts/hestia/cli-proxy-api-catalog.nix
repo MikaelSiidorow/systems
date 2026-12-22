@@ -23,14 +23,14 @@ let
       ]
   '';
   # Claude Code resolves aliases like "opus" during SDK initialization.
-  # Keep just the IDs, never the rest of the response (which can include
-  # account details). No user turn, login or proxy request is needed.
+  # Keep only IDs and a capability flag. The rest can include account details.
   claudeFilter = pkgs.writeText "claude-models.jq" ''
     [ .[] | select(.type == "control_response" and .response.request_id == "catalog"
                    and .response.subtype == "success")
-      | .response.response.models[]?.resolvedModel | strings
-      | select(test("^claude-[a-z]+-[0-9]{1,3}(-[0-9]{1,3})?$"))
-    ] | unique | select(length > 0)
+      | .response.response.models[]? | objects
+      | select(.resolvedModel | strings | test("^claude-[a-z]+-[0-9]{1,3}(-[0-9]{1,3})?$"))
+      | {id: .resolvedModel, requiresAdaptive: (.supportsAdaptiveThinking == true and .supportsThinkingOff == false)}
+    ] | unique_by(.id) | select(length > 0)
   '';
   # The routing catalog: listed client models that no codex-* plan section
   # routes yet, cloned from the same-family entry in each section that has
@@ -43,7 +43,8 @@ let
     def version: split("-")[2:] | map(tonumber);
     def claudeAdditions:
       .claude as $up
-      | [ $claude[0][] as $id
+      | [ $claude[0][] as $model
+          | $model.id as $id
           | ($id | split("-")[1]) as $name
           | $up | map(select(.id | test("^claude-\($name)-[0-9]{1,3}(-[0-9]{1,3})?$")))
           | max_by(.id | version)
@@ -52,6 +53,10 @@ let
           | .display_name = ("Claude " + ($name[:1] | ascii_upcase) + $name[1:]
                              + " " + ($id | version | join(".")))
           | del(.description, .created)
+          # Sonnet 5.6 dropped 5.5's between_tools mode.
+          | if $model.requiresAdaptive then
+              .thinking.zero_allowed = false | .thinking.dynamic_allowed = true | del(.thinking.disable_type)
+            else . end
         ];
     [ to_entries[] | select(.key | startswith("codex-")) | .value[].id ] as $routed
     | [ $codex[0].models[]

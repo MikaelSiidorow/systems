@@ -22,8 +22,10 @@ reauthentication.
 
 Every hour, `cli-proxy-api-catalog.service` checks Codex's direct login and
 asks the installed Claude Code CLI to resolve its model aliases without
-sending a prompt. New Claude versions inherit the latest capabilities in
-their family until upstream publishes the official entry. The CLI picker
+sending a prompt. For undated model IDs, the job copies provisional
+capabilities from the latest undated version in the same family. It honors
+the CLI's requirement for adaptive thinking. Official entries always win.
+New families and dated snapshots wait for upstream. The CLI picker
 doesn't verify account access. If discovery fails, the job keeps the last
 known IDs, publishes upstream changes and reports failure in the journal.
 The proxy rereads the files every three hours, so a new model can take up
