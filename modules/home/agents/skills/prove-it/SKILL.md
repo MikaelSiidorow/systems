@@ -23,21 +23,21 @@ Stop when no practical gap remains, a pass adds no evidence or you've made **thr
 
 ## 3. Challenge the evidence
 
-If round one already ran, go to step 4. Explicit requests override the defaults below. **Council** selects all three.
+If round one already ran, go to step 4. **Council** selects all three, even for docs. Honour explicit reviewer choices.
 
-For docs-only changes, even a typo, ask Neon once. If unavailable, record the skip and finish with local checks. Skip review for other trivial edits with passing checks.
+By default, ask Neon once for prose-only edits, including typos. Route changes to agent instructions by their effect. Combine all matching rows. Skip review for other trivial edits with passing checks.
 
 | Reviewer | When | Question |
 | --- | --- | --- |
-| GPT-6.3 Astra | Behaviour, infrastructure and other substantive code changes | Which real caller breaks, or which claim does the evidence miss? |
-| Claude Fable 5.2 | Alongside Astra for security, auth, secrets or irreversible data changes, or on request | Which trust boundary or data guarantee can fail? |
-| Gemini 4 Neon | Substantial writing or an explicit clarity pass | What could a reader misunderstand or act on incorrectly? |
+| GPT-6.3 Astra | Behaviour, infrastructure and substantive code | Which caller or invariant breaks? Which claim lacks evidence? |
+| Claude Opus 5.6 | Alongside Astra for architecture, complex implementations, security, auth, secrets, data integrity or irreversible operations | What fails under concurrency, partial failure or misuse? Which trust boundary or data guarantee is at risk? |
+| Gemini 4 Neon | Substantial writing or a clarity pass | What could a user or maintainer misunderstand? Which assumption or complexity could we remove? |
 
-If Fable is out of quota, skip Claude even on a council. Opus 5.5 may stand in only for security questions, including auth and secrets. Record skips and fallbacks. Count unavailable or failed reviews as gaps, except for the optional docs pass.
+If a reviewer is unavailable or fails, continue with the others. Report the gap and use a substitute only if the user requested one. A missed default docs-only pass needs only a note.
 
 Run the selected reviewers in parallel as **one round**, each at **high** effort. In T3, resolve models with `orchestrator_capabilities` and set `target.options` using Codex's `reasoningEffort`, Claude's `effort` or Antigravity's `thought_level`. Start a fresh `delegate_task` per reviewer (role `review`, fresh request ID). Elsewhere use a read-only reviewer on the selected model.
 
-Give each reviewer a self-contained, read-only brief with the checkout path, base, candidate, uncommitted paths, intent, exclusions, evidence, gaps and their question. Tell them to report only, without edits, posts or further delegation. Investigate findings as reviewers finish. Keep the candidate unchanged until the round completes, then consolidate overlapping findings before editing.
+Give each reviewer a self-contained, read-only brief with the checkout path, base, candidate, uncommitted paths, intent, exclusions, evidence, gaps and their question. Tell them to report only, without edits, posts or further delegation. Keep other reviewers' conclusions private until everyone returns. Hold the candidate fixed for the round, then consolidate overlapping findings.
 
 Include these instructions in each review brief.
 
@@ -49,7 +49,7 @@ No findings is a valid result.
 
 ## 4. Resolve and stop
 
-Verify findings yourself. Fix demonstrated failures within scope, run missing checks and narrow overclaims. A credible path to serious harm matters even when rare. Drop speculative edge cases and optional polish. Rerun affected checks after each fix.
+Verify findings yourself. Settle disagreements with a reproduction, source trace or decisive test. Fix demonstrated failures within scope, run missing checks and narrow overclaims. A credible path to serious harm matters even when rare. Drop speculative edge cases and optional polish. Rerun affected checks after each fix.
 
 If review fixes substantially grow the diff, reassess the original goal and simplify before another round.
 
