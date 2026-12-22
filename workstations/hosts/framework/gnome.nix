@@ -60,8 +60,14 @@ in
       color-scheme = "prefer-dark";
       accent-color = "purple";
       show-battery-percentage = true;
+      clock-show-weekday = true;
+      enable-hot-corners = false;
     };
-    "org/gnome/desktop/peripherals/touchpad".speed = 0.15;
+    "org/gnome/desktop/notifications".show-in-lock-screen = false;
+    "org/gnome/desktop/peripherals/touchpad" = {
+      speed = 0.15;
+      disable-while-typing-timeout = lib.gvariant.mkUint32 300;
+    };
     "org/gnome/settings-daemon/plugins/power".ambient-enabled = false;
     # GNOME binds Super+number to favorites in order.
     "org/gnome/shell".favorite-apps = [
