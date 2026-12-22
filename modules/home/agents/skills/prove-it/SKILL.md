@@ -23,9 +23,9 @@ Stop when no practical gap remains, a pass adds no evidence or you've made **thr
 
 ## 3. Challenge the evidence
 
-If round one already ran, go to step 4. **Council** selects all three, even for docs. Honour explicit reviewer choices.
+If round one already ran, go to step 4. **Council** selects all three, even for prose-only edits. Honour explicit reviewer choices.
 
-By default, ask Neon once for prose-only edits, including typos. Route changes to agent instructions by their effect. Combine all matching rows. Skip review for other trivial edits with passing checks.
+Classify agent instructions by their effect. By default, prose-only edits (even typos) get Neon alone. Skip other trivial edits with passing checks. Otherwise combine all matching rows below.
 
 | Reviewer | When | Question |
 | --- | --- | --- |
@@ -33,11 +33,11 @@ By default, ask Neon once for prose-only edits, including typos. Route changes t
 | Claude Opus 5.6 | Alongside Astra for architecture, complex implementations, security, auth, secrets, data integrity or irreversible operations | What fails under concurrency, partial failure or misuse? Which trust boundary or data guarantee is at risk? |
 | Gemini 4 Neon | Substantial writing or a clarity pass | What could a user or maintainer misunderstand? Which assumption or complexity could we remove? |
 
-If a reviewer is unavailable or fails, continue with the others. Report the gap and use a substitute only if the user requested one. A missed default docs-only pass needs only a note.
+If a reviewer is unavailable or fails, continue with the others. Use a substitute only if the user requested one. Record each missed review as a gap except for the default prose-only pass, which needs only a note.
 
 Run the selected reviewers in parallel as **one round**, each at **high** effort. In T3, resolve models with `orchestrator_capabilities` and set `target.options` using Codex's `reasoningEffort`, Claude's `effort` or Antigravity's `thought_level`. Start a fresh `delegate_task` per reviewer (role `review`, fresh request ID). Elsewhere use a read-only reviewer on the selected model.
 
-Give each reviewer a self-contained, read-only brief with the checkout path, base, candidate, uncommitted paths, intent, exclusions, evidence, gaps and their question. Tell them to report only, without edits, posts or further delegation. Keep other reviewers' conclusions private until everyone returns. Hold the candidate fixed for the round, then consolidate overlapping findings.
+Give each reviewer a self-contained, read-only brief with the checkout path, base, candidate, uncommitted paths, intent, exclusions, evidence, gaps and their question. Tell them to report only, without edits, posts or further delegation. Keep other reviewers' findings out of briefs and follow-ups. Hold the candidate fixed for the round, then consolidate overlapping findings.
 
 Include these instructions in each review brief.
 

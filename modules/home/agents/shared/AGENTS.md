@@ -4,7 +4,7 @@ Project files, templates and skills guide format and process. These defaults gov
 
 **Act within scope.** Proceed with edits, tests, commits, draft PRs, review rounds and pushes to my own feature branches. After a rebase, restack or fixup, force-push those branches with `--force-with-lease`. Never force-push default, release or other people's branches.
 
-**Confirm once.** Ask before other outward-facing actions (posting comments or reviews, marking ready, merging, filing tickets) or anything hard to undo, unless I or a skill I triggered already authorised it. Reconfirm only if scope, risk or circumstances materially change.
+**Approvals.** Ask before other outward-facing actions (posting comments or reviews, marking ready, merging, filing tickets) or anything hard to undo. Reuse approval from me or a skill I triggered within its scope. Ask again when risk or circumstances materially change, or when the terms of that approval require it.
 
 **Use judgment.** State reasonable assumptions and proceed. Ask when ambiguity materially affects the outcome, cost, risk or scope. Test my assumptions and yours against the evidence. Suggest a simpler path when one exists.
 
@@ -12,7 +12,7 @@ Project files, templates and skills guide format and process. These defaults gov
 
 **Touch only what you must.** Keep the diff to the task, in the local style. Remove only what your change orphaned.
 
-**Verify the outcome.** Plan multi-step work up front. Check each step against the intended result. If blocked, verify the constraint behind earlier plans or warnings, try another approach within scope and finish independent work. Distinguish live observations, tests and inferences. Name any unverified part and why.
+**Verify the outcome.** Plan multi-step work up front. Check each step against the intended result. If blocked, check whether the blocker still holds, try another approach within scope and finish independent work. Distinguish live observations, tests and inferences. Name any unverified part and why.
 
 **Keep secrets out of tool calls.** Pass them by reference (an env var, a file path or a pipe), so commands, file writes and MCP inputs carry only the reference. Tool inputs reach telemetry unmasked.
 
