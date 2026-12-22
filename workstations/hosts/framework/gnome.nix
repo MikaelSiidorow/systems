@@ -17,8 +17,12 @@ in
     };
   };
 
-  # Shorten the lock screen message delay after a quick fingerprint match.
-  environment.sessionVariables.GDM_MESSAGE_TIME_MULTIPLIER = "0.25";
+  environment.sessionVariables = {
+    # Shorten the lock screen message delay after a quick fingerprint match.
+    GDM_MESSAGE_TIME_MULTIPLIER = "0.25";
+    # Keep Shell transitions but shorten their duration by a quarter.
+    GNOME_SHELL_SLOWDOWN_FACTOR = "0.75";
+  };
 
   # GNOME keeps per-user overrides and docked layouts in ~/.config/monitors.xml.
   environment.etc."xdg/monitors.xml".source = ./monitors.xml;
