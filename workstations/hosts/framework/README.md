@@ -135,9 +135,18 @@ The fingerprint service restarts after suspend so the Goodix reader can
 accept scans again. Keep the disk passphrase for boot. Use your login password after boot to
 unlock the GNOME keyring if prompted.
 
-In a new terminal, sign in on the laptop as your normal user. Choose your
-Framework public key when GitHub CLI offers to upload it. If this checkout
-was cloned over HTTPS, change its remote after verifying SSH.
+Use a separate SSH key for GitHub and the tailnet hosts. If you already
+have the Framework's `~/.ssh/id_ecdsa` key pair, keep it. Otherwise create
+one as your normal user and set a passphrase when prompted.
+
+```sh
+ssh-keygen -t ecdsa -b 521 -f ~/.ssh/id_ecdsa -C framework
+```
+
+Choose `id_ecdsa.pub` when GitHub CLI offers to upload a key. Reserve
+`git_signing_key.pub` for signing. A new key also needs authorization on
+each tailnet host. If you cloned over HTTPS, change the remote after
+verifying SSH.
 
 ```sh
 gh auth login --web --git-protocol ssh

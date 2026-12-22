@@ -140,7 +140,6 @@ in
       # Project-specific toolchains stay in dev shells.
       home.packages = [
         inputs.node-runtime.legacyPackages.${pkgs.stdenv.hostPlatform.system}.nodejs_26
-        pkgs.mergiraf # Merge driver configured in home/git.nix.
         pkgs.pnpm_12
         pkgs.python3
         pkgs.uv
