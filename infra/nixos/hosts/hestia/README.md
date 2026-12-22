@@ -20,6 +20,15 @@ requests. Caddy listens only on Hestia's tailnet address, and the proxy itself
 listens on loopback. The dashboard can manage provider logins, including Claude
 reauthentication.
 
+Every hour, `cli-proxy-api-catalog.service` checks Codex's direct login and
+asks the installed Claude Code CLI to resolve its model aliases without
+sending a prompt. New Claude versions inherit the latest capabilities in
+their family until upstream publishes the official entry. The CLI picker
+doesn't verify account access. If discovery fails, the job keeps the last
+known IDs, publishes upstream changes and reports failure in the journal.
+The proxy rereads the files every three hours, so a new model can take up
+to four hours to appear after the CLI updates.
+
 Saha, the agent-session console, is at <https://saha.miksu.app> over the
 tailnet. Its live updates come from Hirsi's syncer on port 4868 of the same
 name. The old `https://hestia.vpn.miksu.app:5183` redirects there: the syncer
