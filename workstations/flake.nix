@@ -62,7 +62,7 @@
       inputs.nixpkgs.follows = "nixpkgs";
     };
 
-    # Claude Code with automatic updates
+    # Installer and offline fallback for the native Claude Code launcher.
     claude-code-nix = {
       url = "github:sadjow/claude-code-nix";
       inputs.nixpkgs.follows = "nixpkgs";
