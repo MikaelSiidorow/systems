@@ -51,7 +51,7 @@ Optional: append `extra-substituters = https://cache.flakehub.com` to `/etc/nix/
 
 ### SOPS age key restore
 
-The age private key at `~/.config/sops/age/keys.txt` unlocks the repo's encrypted secrets. It is intentionally not managed by Nix; it is the recovery key, backed up in Bitwarden as `sops age keys`. rbw, pinentry, and rbw's config (email, base_url, pinentry) are all managed declaratively by `home/sops.nix`, so there is nothing to `rbw config set` by hand.
+The age private key at `~/.config/sops/age/keys.txt` unlocks the repo's encrypted secrets. It is intentionally not managed by Nix; it is the recovery key, backed up in Bitwarden as `sops age keys`. rbw, pinentry, and rbw's config (email, base_url, pinentry) are all managed declaratively by `home/rbw.nix`, so there is nothing to `rbw config set` by hand.
 
 `rbw register` asks for a Bitwarden personal API key: paste the `client_id`, then `client_secret`, from the web vault under **Settings > Security > Keys > "View API Key"**. That authorizes this CLI device past Bitwarden's new-client login challenge; you still enter the master password at `rbw login`.
 

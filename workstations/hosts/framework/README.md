@@ -1,7 +1,7 @@
 # Framework Laptop 13 Pro
 
 Intel Core Ultra Series 3, NixOS 26.11, GNOME on Wayland. The login is
-`mikaelsiidorow`. Home Manager loads the shared shell tools. No SSH key,
+`mikaelsiidorow`. Home Manager loads the shared shell and coding agents. No SSH key,
 SOPS recovery key or previous workstation profile is needed to boot.
 
 ## Check the build
@@ -77,3 +77,116 @@ Clone the repository as your normal user. Run `make -C workstations switch`
 for updates. If an update fails to boot, hold Space during startup and select
 a previous systemd-boot generation. Rolling back a generation leaves personal
 files and the disk layout unchanged.
+
+## Desktop and browser
+
+The built-in display defaults to 150% at 2880×1920 and 120 Hz when used
+alone. Settings → Displays can override this for your account.
+
+Press Super+1 for T3 Code, Super+2 for Firefox or Super+3 for Ghostty.
+These shortcuts focus the app or launch it if closed. Super+T opens a new
+Ghostty window. Apps using `xdg-terminal-exec` open Ghostty too. GNOME
+Console stays available for Files.
+
+Super+V opens Clipboard Indicator’s searchable text history. Super+M opens
+notifications. Copies from all apps, including passwords, can enter history.
+Only pinned items persist on disk. Press Ctrl+F8 to toggle Private Mode
+before copying secrets, then toggle it off after pasting.
+
+Print Screen opens Flameshot. Allow screen capture if GNOME prompts.
+GNOME uses a purple accent and the Blobs wallpaper. Ghostty uses
+Carbonfox. Both use their default fonts. Battery percentage and idle dimming stay
+enabled with manual brightness. Firefox is the system default for web links. If a
+previous browser choice overrides it, pick Firefox under Settings → Apps →
+Default Apps.
+
+Select **bitwarden.eu** when signing in to the Firefox extension. The
+terminal client `rbw` is configured for the same region and signs in
+separately. Run `rbw register` and `rbw login` only if you need CLI access.
+Switching the Framework does not require the SOPS recovery key.
+
+## Git signing
+
+Git signs commits and tags with the existing SSH signing key. GitHub
+authentication uses a separate key. On a fresh install, unlock rbw and
+restore only the original workstation identity from the Bitwarden entry
+`sops age keys` before committing. Skip this step if the file exists.
+
+```sh
+(
+  set -e
+  umask 077
+  mkdir -p ~/.config/sops/age
+  tmp=$(mktemp ~/.config/sops/age/keys.XXXXXX)
+  trap 'rm -f "$tmp"' EXIT
+  rbw get --full "sops age keys" |
+    awk '/^AGE-SECRET-KEY-1/ { key=$0; n++ } END { if (n != 1) exit 1; print key }' > "$tmp"
+  ln "$tmp" ~/.config/sops/age/keys.txt
+  systemctl --user restart sops-nix
+)
+```
+
+Check with `git verify-commit HEAD` after the first signed commit.
+
+## Local development
+
+Enroll a finger under Settings → System → Users and test with Super+L.
+The fingerprint service restarts after suspend so the Goodix reader can
+accept scans again. Keep the disk passphrase for boot. Use your login password after boot to
+unlock the GNOME keyring if prompted.
+
+Use a separate SSH key for GitHub and the tailnet hosts. If you already
+have the Framework's `~/.ssh/id_ecdsa` key pair, keep it. Otherwise create
+one as your normal user and set a passphrase when prompted.
+
+```sh
+ssh-keygen -t ecdsa -b 521 -f ~/.ssh/id_ecdsa -C framework
+```
+
+Choose `id_ecdsa.pub` when GitHub CLI offers to upload a key. Reserve
+`git_signing_key.pub` for signing. A new key also needs authorization on
+each tailnet host. If you cloned over HTTPS, change the remote after
+verifying SSH.
+
+```sh
+gh auth login --web --git-protocol ssh
+git ls-remote git@github.com:MikaelSiidorow/systems.git HEAD
+git remote set-url origin git@github.com:MikaelSiidorow/systems.git
+codex login
+```
+
+Open T3 Code from GNOME, add the local systems checkout and choose Codex.
+Ask it to run `hostname` and check for `framework`. Claude Code and OpenCode
+are also installed. Sign in to those separately if needed. Credentials stay
+in your home directory. No SSH server or remote agent service is required.
+
+Node, pnpm, Python and uv are on PATH. Use the project's dev shell for other
+toolchains. For projects with a trusted `.envrc`, run `direnv allow` after
+review and select `codex-direnv` or `claude-direnv` as the provider executable
+in T3 to load that environment.
+
+## SSH over the tailnet
+
+Use `ssh hestia`, `ssh olympus`, `ssh ares` or `ssh phobos` after the target
+has authorized the Framework public key. Olympus uses root and Ares uses
+the Windows account User. Phobos runs inside Ares and uses it as a jump host.
+The private key stays on the Framework.
+
+## Open Hestia's T3 sessions
+
+Join the private network once on the Framework. Open the registration URL
+and follow the Headscale instructions for your personal account.
+
+```sh
+sudo tailscale up --login-server=https://hs.miksu.app
+```
+
+After registration, check that the laptop can reach Hestia's T3 server.
+
+```sh
+curl -fsS -o /dev/null -w '%{http_code}\n' https://hestia.vpn.miksu.app:3773/
+```
+
+On HTTP 200, run `t3-hestia-pair --ttl 5m` in a terminal on Hestia.
+Paste the private URL into **Add environment** in T3 Desktop on the Framework.
+Keep the link out of chat and logs. Existing sessions still run on Hestia.

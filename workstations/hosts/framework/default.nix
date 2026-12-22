@@ -4,6 +4,12 @@
   pkgs,
   ...
 }:
+let
+  t3code = import ../../../modules/t3code {
+    inherit pkgs inputs;
+    codex = import ../../../modules/codex-native.nix { inherit pkgs; };
+  };
+in
 {
   imports = [
     (modulesPath + "/installer/scan/not-detected.nix")
@@ -13,7 +19,11 @@
 
   networking.hostName = "framework";
   networking.networkmanager.enable = true;
+  services.tailscale.enable = true;
   time.timeZone = "Europe/Helsinki";
+
+  # The shared Firefox profile gets its extensions from NUR.
+  nixpkgs.overlays = [ inputs.nur.overlays.default ];
 
   boot = {
     loader.systemd-boot = {
@@ -37,6 +47,17 @@
   hardware.bluetooth.enable = true;
   zramSwap.enable = true;
 
+  # The Goodix reader can stay busy across suspend and miss GNOME unlocks.
+  systemd.services.fprintd-resume = {
+    description = "Restart the fingerprint reader after suspend";
+    wantedBy = [ "suspend.target" ];
+    after = [ "systemd-suspend.service" ];
+    serviceConfig = {
+      Type = "oneshot";
+      ExecStart = "${pkgs.systemd}/bin/systemctl restart fprintd.service";
+    };
+  };
+
   services.xserver.xkb.layout = "fi";
   console = {
     keyMap = "fi"; # Match loadkeys on the installer at the LUKS prompt.
@@ -45,8 +66,38 @@
 
   # Resolve nixpkgs#... against the same revision as the installed system.
   nix.registry.nixpkgs.flake = inputs.nixpkgs;
-  environment.systemPackages = [ pkgs.gnumake ];
-  programs.git.enable = true;
+  # Numtide publishes prebuilt llm-agents dependencies, including T3's Rust helpers.
+  nix.settings = {
+    extra-substituters = [ "https://cache.numtide.com" ];
+    extra-trusted-public-keys = [ "niks3.numtide.com-1:DTx8wZduET09hRmMtKdQDxNNthLQETkc/yaX7M4qK0g=" ];
+  };
+  environment.systemPackages = [
+    pkgs.gnumake
+    t3code
+    t3code.desktop
+  ]
+  ++ t3code.direnvProviders;
+  programs.git = {
+    enable = true;
+    lfs.enable = true;
+  };
+  programs.ssh.extraConfig = ''
+    Host hestia olympus ares phobos
+      IdentityFile ~/.ssh/id_ecdsa
+      IdentitiesOnly yes
+
+    Host olympus
+      User root
+
+    Host ares
+      User User
+
+    Host phobos
+      HostName 127.0.0.1
+      Port 2222
+      ProxyJump ares
+      HostKeyAlias phobos
+  '';
   programs.zsh.enable = true;
   users.users.mikaelsiidorow = {
     isNormalUser = true;
@@ -62,10 +113,40 @@
     useUserPackages = true;
     extraSpecialArgs = {
       inherit inputs;
+      pkgs-unstable = inputs.nixpkgs-unstable.legacyPackages.${pkgs.stdenv.hostPlatform.system};
       isDarwin = false;
     };
-    users.mikaelsiidorow = {
-      imports = [ ../../../modules/home/core ];
+    users.mikaelsiidorow = { config, ... }: {
+      imports = [
+        ../../../modules/home/core
+        ../../../modules/home/agents
+        ../../home/firefox.nix
+        ../../home/git.nix
+        ../../home/rbw.nix
+        inputs.sops-nix.homeManagerModules.sops
+        ./github.nix
+      ];
+      # Only provision the signing key on this laptop.
+      sops = {
+        age.keyFile = "${config.xdg.configHome}/sops/age/keys.txt";
+        secrets."ssh/git_signing_key" = {
+          sopsFile = ../../secrets/secrets.yaml;
+          path = "${config.home.homeDirectory}/.ssh/git_signing_key";
+          mode = "0600";
+        };
+      };
+      systemd.user.services.sops-nix.Unit.ConditionPathExists = config.sops.age.keyFile;
+
+      # Project-specific toolchains stay in dev shells.
+      home.packages = [
+        inputs.node-runtime.legacyPackages.${pkgs.stdenv.hostPlatform.system}.nodejs_26
+        pkgs.pnpm_12
+        pkgs.python3
+        pkgs.uv
+        pkgs.nixfmt
+        pkgs.shellcheck
+        pkgs.shfmt
+      ];
       home.stateVersion = "26.11";
     };
   };
