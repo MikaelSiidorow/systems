@@ -7,7 +7,9 @@ description: 'Review someone else''s PR for me: is it safe to merge, does it do 
 
 Prepare the user's review; the decision stays theirs. Never submit, approve or request changes.
 
-Run one Codex and one Claude review as input and grade their findings yourself (**blocker** / **should** / **nit**). Grade what bots and other reviewers already said instead of repeating it. Skip style.
+Use only “Challenge the evidence” in `prove-it` to select and run reviewers and report missed reviews. Stop at findings. Leave fixes to the author.
+
+Verify and grade findings yourself (**blocker** / **should** / **nit**). Grade what bots and other reviewers already said instead of repeating it. Skip style.
 
 ## Judge, in this order
 

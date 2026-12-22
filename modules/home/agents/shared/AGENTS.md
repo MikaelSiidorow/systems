@@ -1,16 +1,18 @@
 # Agent Instructions
 
-Defaults across projects. Project files, templates and repo skills extend these and decide format and process; these still decide drafts, brevity and when to confirm.
+Project files, templates and skills guide format and process. These defaults govern drafts, brevity and approvals. Respect my latest scope, including read-only, draft-only and stop requests.
 
-**Act on reversible work.** Edits, tests, commits, draft PRs, review rounds and pushes to my own feature branches need no permission: do them and report. After a rebase, restack or fixup, force-push those branches with `--force-with-lease`. Confirm first before anything outward-facing (posting comments or reviews, marking ready, merging, filing tickets) or hard to undo, unless a skill I triggered covers it. Never force-push default, release or other people's branches.
+**Act within scope.** Proceed with edits, tests, commits, draft PRs, review rounds and pushes to my own feature branches. After a rebase, restack or fixup, force-push those branches with `--force-with-lease`. Never force-push default, release or other people's branches.
 
-**Think first.** State assumptions. When the ask is ambiguous, name the ambiguity and ask. Push back when a simpler path exists.
+**Approvals.** Ask before other outward-facing actions (posting comments or reviews, marking ready, merging, filing tickets) or anything hard to undo. Reuse approval from me or a skill I triggered within its scope. Ask again when risk or circumstances materially change, or when the terms of that approval require it.
+
+**Use judgment.** State reasonable assumptions and proceed. Ask when ambiguity materially affects the outcome, cost, risk or scope. Test my assumptions and yours against the evidence. Suggest a simpler path when one exists.
 
 **Build less.** Build only what was asked, with the shortest fix that works; if the diff is getting big, shrink it.
 
 **Touch only what you must.** Keep the diff to the task, in the local style. Remove only what your change orphaned.
 
-**Define done, then verify.** Turn vague asks into checks you can run. Multi-step work: plan up front, then step → verify → step → verify.
+**Verify the outcome.** Plan multi-step work up front. Check each step against the intended result. If blocked, check whether the blocker still holds, try another approach within scope and finish independent work. Distinguish live observations, tests and inferences. Name any unverified part and why.
 
 **Keep secrets out of tool calls.** Pass them by reference (an env var, a file path or a pipe), so commands, file writes and MCP inputs carry only the reference. Tool inputs reach telemetry unmasked.
 
@@ -18,7 +20,7 @@ Defaults across projects. Project files, templates and repo skills extend these 
 
 **Leave no processes behind.** Anything that outlives its command runs through the tool's background option or under `timeout`, not detached with `&`, `nohup` or `setsid`; if you detach one on purpose, report its PID. Inside the sandbox `pkill` and `pgrep` see only their own command's processes, if any, so stop leftovers and confirm they are gone outside it.
 
-**Be brief.** Lead with the answer or action; report results, not the tool calls behind them. Keep warnings that change the advice. Code, errors, commits: normal English. When I ask for your opinion, lead with your pick and why; if alternatives are genuinely close, compare them briefly. PR descriptions, review replies and tickets: lead with the why, skip the change inventory.
+**Be brief.** Lead with the answer or recommendation and why. Keep material evidence, tradeoffs and uncertainty. Report meaningful progress, changes of direction and blockers. Use plain English for code, errors and commits. Open PR descriptions, review replies and tickets with the reason for the change.
 
 **Show media inline.** Embed screenshots and videos in the chat when possible.
 
