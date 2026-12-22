@@ -43,24 +43,18 @@ listens on loopback. Its data and Alloy's export to it are in
 
 ### Saha issue triage in T3
 
-Check the Saha pin before switching, including after automated lock updates.
-The first switch with `web.agentGrantsFile` enables the agent endpoint and installs
-`/etc/saha/saha-mcp` and project tokens under `/run/secrets/saha-agents/`.
-Confirm the pin packages `bin/saha-mcp`. For each matching T3 project,
-use its own slot as `SAHA_AGENT_TOKEN_FILE`
-(full path) and set `SAHA_URL=https://saha.miksu.app`. Enable each project
-entry only after the switch. Check `saha_list` returns the expected project
-and write permission before recording work. An empty list alone cannot
-confirm that reports match the project. No global T3 entry is needed.
+After switching Hestia, register `/etc/saha/saha-mcp` once for the Hestia
+T3 environment with `SAHA_URL=https://saha.miksu.app` and
+`SAHA_AGENT_TOKEN_FILE=/run/secrets/saha-agent-token`. Remove the old
+project entries so every project inherits that registration.
 
-The encrypted `infra/secrets/saha-agents.json` holds one random token per
-slot and a separate grant list for Saha. Match a slot to the `t3-<slot>`
-actor in the grants. Rotate a token and its SHA-256 digest together.
-Remove both entries and disable the T3 registration to revoke access.
-Switch after editing. Only the web service loads the grants. T3 processes
-share a Unix user, so separate tokens scope tool calls but do not isolate
-untrusted local processes. The actor identifies the credential used.
-Rolling back to a pin without the grants option omits these files.
+All agents using this credential can read and triage the whole Saha account.
+The optional `project` filter on `saha_list` includes shared issues. Changes
+apply to the whole issue. History records the shared actor as **Agent**.
+
+Rotate `token` in the encrypted `infra/secrets/saha-agents.json` and switch
+to replace the credential on both sides. A Saha pin without
+`web.agentTokenFile` omits the token and MCP launcher.
 
 ## Enroll Hestia
 
