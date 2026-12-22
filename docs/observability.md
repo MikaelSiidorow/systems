@@ -46,17 +46,20 @@ There is no alert for an idle or powered-off Ares.
 
 The [Windows task](../windows/ares/metrics.dsc.yaml) runs as the limited
 Windows user and posts gauges every 15 seconds to the existing Alloy
-OTLP endpoint over Tailscale. It sends CPU usage, total and available RAM,
-total and available C: space, read and write rates, IOPS, average transfer
-latency and queue depth. Optional counters cover the WSL VM's working set
-and CPU cores, and an hourly NVMe wear reading for C: when supported.
+OTLP endpoint over Tailscale. It sends CPU usage, effective CPU frequency and
+performance ratio, total and available RAM, total and available C: space, read
+and write rates, IOPS, average transfer latency and queue depth. Optional
+counters cover the WSL VM's working set and CPU cores, NVMe wear and
+temperature for C: (polled every minute when supported), and discrete AMD GPU
+edge temperature, hotspot temperature, total board power and fan RPM via
+unprivileged ADLX (`amdadlx64.dll`).
 It opens no listener and sends no logs, process lists or agent activity. Samples missed
 during an outage are dropped. Tailnet viewers, including CI, can read the
 metrics for the Prometheus retention period.
 
 Check `count(last_over_time({job="windows-host",instance="ares",__name__=~"ares_.+"}[90s])) or vector(0)`
-in Grafana Explore while Ares is on. Expect ten base series after updating
-the task and up to three optional series. Saha on Hestia also reads these
+in Grafana Explore while Ares is on. Expect twelve base series after updating
+the task and up to eight optional series. Saha on Hestia also reads these
 counters through Grafana's Prometheus proxy. Its Resources page supports the
 previous seven series during rollout. It shows Windows and Hestia separately
 and includes Phobos in the Windows totals only once. Flux provisions

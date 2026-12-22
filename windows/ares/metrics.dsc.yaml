@@ -14,7 +14,7 @@ properties:
           $path = 'C:\Program Files\AresMetrics\metrics.ps1'
           if (!(Test-Path -LiteralPath $path)) { return $false }
           # SHA256 of the UTF-8 collector below with LF endings and no final newline.
-          if ((Get-FileHash -LiteralPath $path).Hash -ne '5e0f03c19fb0e0c23d242083843a80eb45aea6aaf9b35a96da91fe7f2e67e8e6') { return $false }
+          if ((Get-FileHash -LiteralPath $path).Hash -ne 'dc8f54db2081ecc62c2249b82549ba3bdc0393ebdb5e84cf811a842b04d41ba9') { return $false }
           $t = Get-ScheduledTask ares-metrics -ErrorAction SilentlyContinue
           [bool]($t -and $t.State -eq 'Running' -and $t.Actions.Count -eq 1 -and
             $t.Actions[0].Execute -eq "$env:SystemRoot\System32\WindowsPowerShell\v1.0\powershell.exe" -and
@@ -43,11 +43,173 @@ properties:
             '\LogicalDisk(C:)\Disk Transfers/sec'
             '\LogicalDisk(C:)\Avg. Disk sec/Transfer'
             '\LogicalDisk(C:)\Avg. Disk Queue Length'
+            '\Processor Information(_Total)\Processor Frequency'
+            '\Processor Information(_Total)\% Processor Performance'
           )
+          if (-not (Get-Command Get-DiscreteGpuMetrics -ErrorAction SilentlyContinue)) {
+            $script:adlxReady = $false
+            $script:adlxFailed = $false
+            function Get-DiscreteGpuMetrics {
+              if ($script:adlxFailed) { return $null }
+              if (-not $script:adlxReady) {
+                $dllPath = [IO.Path]::Combine($env:SystemRoot, 'System32', 'amdadlx64.dll')
+                if (-not [IO.File]::Exists($dllPath)) {
+                  $script:adlxFailed = $true
+                  return $null
+                }
+                try {
+                  if (-not ([Management.Automation.PSTypeName]'AresAdlx').Type) {
+                    $adlxSource = @"
+          using System;
+          using System.Collections;
+          using System.Runtime.InteropServices;
+
+          public static class AresAdlx {
+              [DllImport("amdadlx64.dll", CallingConvention = CallingConvention.Cdecl)]
+              static extern int ADLXQueryFullVersion(out ulong fullVersion);
+              [DllImport("amdadlx64.dll", CallingConvention = CallingConvention.Cdecl)]
+              static extern int ADLXInitialize(ulong version, out IntPtr ppSystem);
+              [DllImport("amdadlx64.dll", CallingConvention = CallingConvention.Cdecl)]
+              static extern int ADLXTerminate();
+
+              [UnmanagedFunctionPointer(CallingConvention.StdCall)] delegate int FnRelease(IntPtr self);
+              [UnmanagedFunctionPointer(CallingConvention.StdCall)] delegate uint FnSize(IntPtr self);
+              [UnmanagedFunctionPointer(CallingConvention.StdCall)] delegate int FnGetPtr(IntPtr self, out IntPtr p);
+              [UnmanagedFunctionPointer(CallingConvention.StdCall)] delegate int FnAt(IntPtr self, uint idx, out IntPtr p);
+              [UnmanagedFunctionPointer(CallingConvention.StdCall)] delegate int FnGetInt(IntPtr self, out int v);
+              [UnmanagedFunctionPointer(CallingConvention.StdCall)] delegate int FnGetDouble(IntPtr self, out double v);
+              [UnmanagedFunctionPointer(CallingConvention.StdCall)] delegate int FnGetBool(IntPtr self, out byte v);
+              [UnmanagedFunctionPointer(CallingConvention.StdCall)] delegate int FnGetForGpu(IntPtr self, IntPtr gpu, out IntPtr p);
+
+              static readonly object Sync = new object();
+              static bool Initialized;
+              static bool HookedExit;
+              static IntPtr Gpus;
+              static IntPtr Perf;
+              static IntPtr DiscreteGpu;
+              static bool HasTemp, HasHotspot, HasTbp, HasFan;
+
+              static T Slot<T>(IntPtr obj, int idx) where T : class {
+                  IntPtr vtbl = Marshal.ReadIntPtr(obj);
+                  return Marshal.GetDelegateForFunctionPointer(Marshal.ReadIntPtr(vtbl, idx * IntPtr.Size), typeof(T)) as T;
+              }
+
+              static void SafeRelease(ref IntPtr p) {
+                  if (p != IntPtr.Zero) {
+                      Slot<FnRelease>(p, 1)(p);
+                      p = IntPtr.Zero;
+                  }
+              }
+
+              public static void Close() {
+                  lock (Sync) {
+                      SafeRelease(ref DiscreteGpu);
+                      SafeRelease(ref Perf);
+                      SafeRelease(ref Gpus);
+                      HasTemp = HasHotspot = HasTbp = HasFan = false;
+                      if (Initialized) {
+                          try { ADLXTerminate(); } catch { }
+                          Initialized = false;
+                      }
+                  }
+              }
+
+              static bool EnsureInit() {
+                  if (Initialized && DiscreteGpu != IntPtr.Zero && Perf != IntPtr.Zero) return true;
+                  Close();
+                  ulong ver;
+                  if (ADLXQueryFullVersion(out ver) != 0) return false;
+                  IntPtr sys;
+                  if (ADLXInitialize(ver, out sys) != 0 || sys == IntPtr.Zero) return false;
+                  Initialized = true;
+                  if (!HookedExit) {
+                      AppDomain.CurrentDomain.ProcessExit += (s, e) => Close();
+                      HookedExit = true;
+                  }
+                  if (Slot<FnGetPtr>(sys, 1)(sys, out Gpus) != 0 || Gpus == IntPtr.Zero ||
+                      Slot<FnGetPtr>(sys, 9)(sys, out Perf) != 0 || Perf == IntPtr.Zero) {
+                      Close();
+                      return false;
+                  }
+                  uint count = Slot<FnSize>(Gpus, 3)(Gpus);
+                  for (uint i = 0; i < count; i++) {
+                      IntPtr gpu = IntPtr.Zero;
+                      if (Slot<FnAt>(Gpus, 11)(Gpus, i, out gpu) != 0 || gpu == IntPtr.Zero) continue;
+                      int gtype = 0;
+                      if (Slot<FnGetInt>(gpu, 5)(gpu, out gtype) == 0 && gtype == 2) {
+                          DiscreteGpu = gpu;
+                          break;
+                      }
+                      SafeRelease(ref gpu);
+                  }
+                  if (DiscreteGpu == IntPtr.Zero) {
+                      Close();
+                      return false;
+                  }
+                  IntPtr sup = IntPtr.Zero;
+                  if (Slot<FnGetForGpu>(Perf, 21)(Perf, DiscreteGpu, out sup) == 0 && sup != IntPtr.Zero) {
+                      byte b;
+                      if (Slot<FnGetBool>(sup, 6)(sup, out b) == 0) HasTemp = b != 0;
+                      if (Slot<FnGetBool>(sup, 7)(sup, out b) == 0) HasHotspot = b != 0;
+                      if (Slot<FnGetBool>(sup, 9)(sup, out b) == 0) HasTbp = b != 0;
+                      if (Slot<FnGetBool>(sup, 10)(sup, out b) == 0) HasFan = b != 0;
+                      SafeRelease(ref sup);
+                  }
+                  return true;
+              }
+
+              public static Hashtable Sample() {
+                  lock (Sync) {
+                      if (!EnsureInit()) return null;
+                      IntPtr met = IntPtr.Zero;
+                      if (Slot<FnGetForGpu>(Perf, 18)(Perf, DiscreteGpu, out met) != 0 || met == IntPtr.Zero) {
+                          Close();
+                          return null;
+                      }
+                      try {
+                          var result = new Hashtable();
+                          double dv;
+                          int iv;
+                          if (HasTemp && Slot<FnGetDouble>(met, 7)(met, out dv) == 0 && !double.IsNaN(dv) && !double.IsInfinity(dv) && dv >= 0) {
+                              result["gpu_temperature_celsius"] = dv;
+                          }
+                          if (HasHotspot && Slot<FnGetDouble>(met, 8)(met, out dv) == 0 && !double.IsNaN(dv) && !double.IsInfinity(dv) && dv >= 0) {
+                              result["gpu_hotspot_temperature_celsius"] = dv;
+                          }
+                          if (HasTbp && Slot<FnGetDouble>(met, 10)(met, out dv) == 0 && !double.IsNaN(dv) && !double.IsInfinity(dv) && dv >= 0) {
+                              result["gpu_power_watts"] = dv;
+                          }
+                          if (HasFan && Slot<FnGetInt>(met, 11)(met, out iv) == 0 && iv >= 0) {
+                              result["gpu_fan_rpm"] = (double)iv;
+                          }
+                          return result;
+                      } finally {
+                          SafeRelease(ref met);
+                      }
+                  }
+              }
+          }
+          "@
+                    Add-Type -TypeDefinition $adlxSource -ErrorAction Stop | Out-Null
+                  }
+                  $script:adlxReady = $true
+                } catch {
+                  $script:adlxFailed = $true
+                  return $null
+                }
+              }
+              try {
+                return [AresAdlx]::Sample()
+              } catch {
+                return $null
+              }
+            }
+          }
           $ram = $null
           $disk = $null
           $nextHealth = [DateTimeOffset]::MinValue
           $wear = $null
+          $diskTemp = $null
           $previous = $null
           while ($true) {
             $sawSample = $false
@@ -82,6 +244,13 @@ properties:
                     disk_queue_depth = $sample[$counters[6]]
                   }
                   if ($sample.ContainsKey($counters[0])) { $values.cpu_usage_ratio = $sample[$counters[0]] / 100 }
+                  if ($sample.ContainsKey($counters[8])) {
+                    $perfRatio = $sample[$counters[8]] / 100
+                    $values.cpu_performance_ratio = $perfRatio
+                    if ($sample.ContainsKey($counters[7]) -and $sample[$counters[7]] -gt 0) {
+                      $values.cpu_frequency_hertz = $sample[$counters[7]] * 1000000 * $perfRatio
+                    }
+                  }
                   # The WSL VM is already included in Windows totals. Never start a distro.
                   try {
                     $vm = Get-Process -Name vmmemWSL -ErrorAction SilentlyContinue | Select-Object -First 1
@@ -99,18 +268,35 @@ properties:
                   } catch { $previous = $null }
                   # Keep limited permissions. Many drivers deny reliability counters.
                   if ($at -ge $nextHealth) {
-                    $nextHealth = $at.AddHours(1)
+                    $nextHealth = $at.AddSeconds(60)
                     $wear = $null
+                    $diskTemp = $null
                     try {
                       $drive = Get-Partition -DriveLetter C | Get-Disk
                       if (@($drive).Count -eq 1 -and $drive.BusType -eq 'NVMe') {
-                        $wear = (Get-StorageReliabilityCounter -Disk $drive).Wear
+                        $rel = Get-StorageReliabilityCounter -Disk $drive
+                        $wear = $rel.Wear
+                        $diskTemp = $rel.Temperature
                       }
-                    } catch { $wear = $null }
+                    } catch {
+                      $wear = $null
+                      $diskTemp = $null
+                    }
                   }
                   if ($null -ne $wear -and $wear -ge 0 -and $wear -le 100) {
                     $values.disk_wear_percent = $wear
                   }
+                  if ($null -ne $diskTemp -and $diskTemp -gt 0 -and $diskTemp -lt 150) {
+                    $values.disk_temperature_celsius = $diskTemp
+                  }
+                  try {
+                    $gpu = Get-DiscreteGpuMetrics
+                    if ($gpu) {
+                      foreach ($gkey in $gpu.Keys) {
+                        $values[$gkey] = $gpu[$gkey]
+                      }
+                    }
+                  } catch { }
                   $metrics = foreach ($key in $values.Keys) {
                     if ($null -eq $values[$key] -or $values[$key] -lt 0 -or
                         [double]::IsNaN($values[$key]) -or [double]::IsInfinity($values[$key])) { continue }
