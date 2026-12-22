@@ -1,10 +1,6 @@
 # CLIProxyAPI only routes and lists models in its catalogs, which
-# router-for-me/models maintains by hand, so a new OpenAI model can stay
-# unusable through the proxy for days after Codex serves it. This adds the
-# Codex models OpenAI lists for our account (`codex debug models`, with the
-# direct login in ~/.codex) to the upstream catalogs, cloning each from the
-# upstream model of the same family (astra, sol). Once upstream lists a model,
-# its own entry wins and nothing is added.
+# router-for-me/models maintains by hand. Fill gaps from Codex's direct
+# login and the native Claude Code model picker until upstream catches up.
 {
   pkgs,
   username,
@@ -26,15 +22,46 @@ let
         | (first($up[] | select((.slug | family) == ($m.slug | family))) // $up[0]) * $m
       ]
   '';
+  # Claude Code resolves aliases like "opus" during SDK initialization.
+  # Keep only IDs and a capability flag. The rest can include account details.
+  claudeFilter = pkgs.writeText "claude-models.jq" ''
+    [ .[] | select(.type == "control_response" and .response.request_id == "catalog"
+                   and .response.subtype == "success")
+      | .response.response.models[]? | objects
+      | select(.resolvedModel | strings | test("^claude-[a-z]+-[0-9]{1,3}(-[0-9]{1,3})?$"))
+      | {id: .resolvedModel, requiresAdaptive: (.supportsAdaptiveThinking == true and .supportsThinkingOff == false)}
+    ] | unique_by(.id) | select(length > 0)
+  '';
   # The routing catalog: listed client models that no codex-* plan section
   # routes yet, cloned from the same-family entry in each section that has
   # one. Upstream updates its two catalogs separately, in either order, and
   # a model it routes anywhere keeps upstream's choice of plans.
   routingFilter = pkgs.writeText "routing-catalog.jq" ''
     def family: split("-") | last;
+    # Only bridge new versions of a known Claude family. Compare numbers
+    # (5.10 > 5.9), ignoring dated snapshots and deprecated picker entries.
+    def version: split("-")[2:] | map(tonumber);
+    def claudeAdditions:
+      .claude as $up
+      | [ $claude[0][] as $model
+          | $model.id as $id
+          | ($id | split("-")[1]) as $name
+          | $up | map(select(.id | test("^claude-\($name)-[0-9]{1,3}(-[0-9]{1,3})?$")))
+          | max_by(.id | version)
+          | select(. != null and (.id | version) < ($id | version))
+          | .id = $id
+          | .display_name = ("Claude " + ($name[:1] | ascii_upcase) + $name[1:]
+                             + " " + ($id | version | join(".")))
+          | del(.description, .created)
+          # Sonnet 5.6 dropped 5.5's between_tools mode.
+          | if $model.requiresAdaptive then
+              .thinking.zero_allowed = false | .thinking.dynamic_allowed = true | del(.thinking.disable_type)
+            else . end
+        ];
     [ to_entries[] | select(.key | startswith("codex-")) | .value[].id ] as $routed
     | [ $codex[0].models[]
         | select(.visibility == "list" and (.slug as $s | $routed | index($s) | not)) ] as $new
+    | if .claude then .claude += claudeAdditions else . end
     | with_entries(
         if (.key | startswith("codex-")) then
           .value as $section
@@ -82,16 +109,33 @@ let
         fi
       fi
 
+      if ! printf '%s\n' '{"type":"control_request","request_id":"catalog","request":{"subtype":"initialize"}}' |
+        CLAUDE_CONFIG_DIR="$tmp/claude" timeout 30 "$HOME/.local/bin/claude" --bare -p \
+          --input-format stream-json --output-format stream-json --verbose \
+          --no-session-persistence --strict-mcp-config --tools "" --setting-sources "" |
+        jq -se -f ${claudeFilter} > "$tmp/claude-models.json"; then
+        live_failed=1
+        echo "Claude Code discovery failed; keeping the last resolved IDs" >&2
+        if [ -s "${dir}/claude-models.json" ]; then
+          cp "${dir}/claude-models.json" "$tmp/claude-models.json"
+        else
+          echo '[]' > "$tmp/claude-models.json"
+        fi
+      fi
+
       jq --slurpfile live "$tmp/live.json" -f ${codexFilter} \
         "$tmp/up-codex.json" > "$tmp/codex_client_models.json"
-      jq --slurpfile codex "$tmp/codex_client_models.json" -f ${routingFilter} \
+      jq --slurpfile codex "$tmp/codex_client_models.json" \
+        --slurpfile claude "$tmp/claude-models.json" -f ${routingFilter} \
         "$tmp/up-models.json" > "$tmp/models.json"
 
       jq -r --slurpfile up "$tmp/up-codex.json" \
         '($up[0].models | map(.slug)) as $u | .models[].slug | select(. as $s | $u | index($s) | not) | "adding " + .' \
         "$tmp/codex_client_models.json"
+      jq -r --slurpfile up "$tmp/up-models.json" \
+        '([.claude[]?.id] - [$up[0].claude[]?.id])[] | "adding " + .' "$tmp/models.json"
       # Rename into place, so the proxy never reads a half-written file.
-      for f in models.json codex_client_models.json; do
+      for f in models.json codex_client_models.json claude-models.json; do
         install -m 0640 "$tmp/$f" "${dir}/.$f"
         mv -f "${dir}/.$f" "${dir}/$f"
       done
@@ -115,7 +159,7 @@ in
   systemd.tmpfiles.rules = [ "d ${dir} 2750 ${username} cli-proxy-api -" ];
 
   systemd.services.cli-proxy-api-catalog = {
-    description = "Add OpenAI's current Codex models to CLIProxyAPI's catalogs";
+    description = "Add current Claude Code and Codex models to CLIProxyAPI's catalogs";
     # The proxy reads the catalog setting only at start (cli-proxy-api.nix), so
     # run first on boot and deploys; it rereads the files every 3 hours.
     wantedBy = [ "multi-user.target" ];
