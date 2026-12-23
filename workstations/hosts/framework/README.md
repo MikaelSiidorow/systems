@@ -56,7 +56,8 @@ Disconnect other storage except the installer USB.
    ```
 
 5. Confirm the EFI partition at `/mnt/boot` and the encrypted Btrfs mounts
-   at `/mnt`, `/mnt/home` and `/mnt/nix`. Install, then set the local user's
+   at `/mnt`, `/mnt/home` and `/mnt/nix`. Restore the signing bundle to
+   `/mnt/var/lib/sbctl` as root (see Secure Boot). Install, then set the local user's
    password before rebooting. The disk passphrase and login are separate.
 
    ```sh
@@ -79,6 +80,24 @@ Clone the repository as your normal user. Run `make -C workstations switch`
 for updates. If an update fails to boot, hold Space during startup and select
 a previous systemd-boot generation. Rolling back a generation leaves personal
 files and the disk layout unchanged.
+
+## Secure Boot
+
+Lanzaboote signs boot files during installation. Before the first install or
+rebuild, provision the sbctl keys and GUID under `/var/lib/sbctl` as root.
+Keep an off-device backup of this directory. The Framework configuration
+does not generate keys, enroll them or change how you unlock the disk.
+
+Before enabling enforcement, test a UEFI rescue USB and confirm you can retrieve the
+disk passphrase and signing key backups off the laptop. Keep enforcement
+off until the signed generation boots and its signatures are verified.
+Follow the [Framework guidance in Lanzaboote](https://github.com/nix-community/lanzaboote/blob/v1.2.0/docs/getting-started/enable-secure-boot.md)
+to preserve vendor certificates and revocations. Never select **Erase all
+Secure Boot Settings**.
+
+If enforcement blocks recovery, disable Secure Boot in firmware without
+clearing keys. Hold Space to try an earlier generation or boot the rescue
+USB. Skip the blank-disk installation steps.
 
 ## Desktop and browser
 

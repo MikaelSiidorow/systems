@@ -16,6 +16,7 @@ in
     ./disk.nix
     ./gnome.nix
     ./plymouth.nix
+    ./secure-boot.nix
   ];
 
   networking.hostName = "framework";
@@ -35,7 +36,6 @@ in
     # Hold Space during startup to select a previous generation.
     loader.timeout = 0;
     loader.systemd-boot = {
-      enable = true;
       configurationLimit = 8;
     };
     loader.efi.canTouchEfiVariables = true;
