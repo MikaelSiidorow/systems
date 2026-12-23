@@ -64,8 +64,13 @@ in
       enable-hot-corners = false;
     };
     "org/gnome/desktop/notifications".show-in-lock-screen = false;
+    "org/gnome/desktop/peripherals/mouse" = {
+      speed = 0.25;
+      accel-profile = "flat";
+    };
     "org/gnome/desktop/peripherals/touchpad" = {
-      speed = 0.15;
+      speed = 0.25;
+      accel-profile = "adaptive";
       disable-while-typing-timeout = lib.gvariant.mkUint32 300;
     };
     "org/gnome/settings-daemon/plugins/power".ambient-enabled = false;
