@@ -131,6 +131,15 @@ in
           transferExVatEurPerKwh = null;
           retailMarginExVatEurPerKwh = null;
         }
+        {
+          # Flat transfer (2.77 c/kWh incl. 25.5% VAT) and retail margin (0.59 c/kWh incl.
+          # 25.5% VAT) alongside the Class I tax.
+          effectiveFrom = "2026-10-01T00:00:00+03:00";
+          vatRate = 0.255;
+          electricityTaxExVatEurPerKwh = 0.02325;
+          transferExVatEurPerKwh = 0.0277 / 1.255;
+          retailMarginExVatEurPerKwh = 0.0059 / 1.255;
+        }
       ];
       description = "Effective-dated Finnish electricity tariff schedule (ex-VAT EUR/kWh).";
     };

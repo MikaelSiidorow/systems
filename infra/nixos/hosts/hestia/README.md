@@ -188,6 +188,9 @@ and exposes Prometheus metrics on `127.0.0.1:9108` for Alloy to scrape every
   all variable fees **excluding VAT** (`EUR/kWh`) so VAT is applied once.
   `energy_price_all_in_eur_per_kwh` is omitted (`energy_price_tariff_configured == 0`)
   until both DSO transfer and retail margin are configured.
+- The same service publishes retained 15-minute prices to `hestia/energy/price`
+  (with LWT availability on `hestia/energy/status`) for Home Assistant's
+  `sensor.electricity_all_in_price` and `sensor.electricity_spot_price`.
 
 ## Ares port
 
