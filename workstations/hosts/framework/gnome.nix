@@ -79,6 +79,7 @@ in
       "t3code.desktop"
       "firefox.desktop"
       "com.mitchellh.ghostty.desktop"
+      "vesktop.desktop"
     ];
     "org/gnome/shell".enabled-extensions = [ clipboard.extensionUuid ];
     "org/gnome/shell/extensions/clipboard-indicator" = {

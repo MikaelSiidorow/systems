@@ -24,6 +24,11 @@ in
 
   # The shared Firefox profile gets its extensions from NUR.
   nixpkgs.overlays = [ inputs.nur.overlays.default ];
+  nixpkgs.config.allowUnfreePackages = [
+    "steam"
+    "steam-unwrapped"
+  ];
+  programs.steam.enable = true;
 
   boot = {
     loader.systemd-boot = {
@@ -118,7 +123,7 @@ in
       pkgs-unstable = inputs.nixpkgs-unstable.legacyPackages.${pkgs.stdenv.hostPlatform.system};
       isDarwin = false;
     };
-    users.mikaelsiidorow = { config, ... }: {
+    users.mikaelsiidorow = { config, pkgs-unstable, ... }: {
       imports = [
         ../../../modules/home/core
         ../../../modules/home/agents
@@ -139,8 +144,10 @@ in
       };
       systemd.user.services.sops-nix.Unit.ConditionPathExists = config.sops.age.keyFile;
 
-      # Project-specific toolchains stay in dev shells.
       home.packages = [
+        pkgs-unstable.vesktop
+
+        # Project-specific toolchains stay in dev shells.
         inputs.node-runtime.legacyPackages.${pkgs.stdenv.hostPlatform.system}.nodejs_26
         pkgs.pnpm_12
         pkgs.python3
