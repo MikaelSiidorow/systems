@@ -90,7 +90,7 @@ flowchart TD
     AUTH -->|Not approved| DENY([Registration denied])
 
     REGISTER --> PEERLIST[Distribute peer list<br/>+ WireGuard public keys]
-    PEERLIST --> DNSCONFIG[Push DNS config<br/>MagicDNS: *.vpn.miksu.app<br/>Extra: flux.miksu.app, grafana.miksu.app → 100.64.0.1]
+    PEERLIST --> DNSCONFIG[Push DNS config<br/>MagicDNS: *.vpn.miksu.app<br/>Extra: flux.miksu.app, game.miksu.app, grafana.miksu.app → 100.64.0.1]
     DNSCONFIG --> DERP_MAP[Push DERP map<br/>Region 999: hs.miksu.app]
     DERP_MAP --> CONNECTED([Client connected to control plane])
 
