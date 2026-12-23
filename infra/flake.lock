@@ -147,16 +147,16 @@
     "hirsi-client": {
       "flake": false,
       "locked": {
-        "lastModified": 1797974477,
-        "narHash": "sha256-mAENVWmuBFoFr9Tfbv/jGv4U23boZ0wvqDrEMpJWsns=",
+        "lastModified": 1798012967,
+        "narHash": "sha256-4DrI6+iSnQtM4WiXD+GBhTtcri08v/csmP0Pleyt9hc=",
         "ref": "refs/heads/main",
-        "rev": "946b00a81cad09a1c51b1ef51aecc020f17b8dbb",
-        "revCount": 1447,
+        "rev": "62cd3b8995e99594a9c089acb8a980c045b072ff",
+        "revCount": 1468,
         "type": "git",
         "url": "ssh://git@github.com/MikaelSiidorow/hirsi"
       },
       "original": {
-        "rev": "946b00a81cad09a1c51b1ef51aecc020f17b8dbb",
+        "rev": "62cd3b8995e99594a9c089acb8a980c045b072ff",
         "type": "git",
         "url": "ssh://git@github.com/MikaelSiidorow/hirsi"
       }
@@ -478,11 +478,11 @@
         "treefmt-nix": "treefmt-nix_2"
       },
       "locked": {
-        "lastModified": 1798006653,
-        "narHash": "sha256-BWQV5gVG/77kdjK2bp24RiXnf/OQZa31pgbCYunCOZs=",
+        "lastModified": 1798014974,
+        "narHash": "sha256-kw3UFO537upV26d2wZH76EYq47I/qnNtU77f2XCVYEE=",
         "ref": "refs/heads/main",
-        "rev": "c80b767ce75db0301e9562f574df3c6f9a720817",
-        "revCount": 230,
+        "rev": "36d293fed9c7dedfd50662d38e647985731ac6f2",
+        "revCount": 231,
         "type": "git",
         "url": "ssh://git@github.com/MikaelSiidorow/saha"
       },
