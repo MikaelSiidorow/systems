@@ -215,3 +215,12 @@ curl -fsS -o /dev/null -w '%{http_code}\n' https://hestia.vpn.miksu.app:3773/
 On HTTP 200, run `t3-hestia-pair --ttl 5m` in a terminal on Hestia.
 Paste the private URL into **Add environment** in T3 Desktop on the Framework.
 Keep the link out of chat and logs. Existing sessions still run on Hestia.
+
+## Backlog
+
+- Pair the iPhone with the Framework's T3 environment over Tailscale only.
+  Use a short-lived QR code displayed locally.
+- Add an optional way to keep agents running on AC power with the lid closed.
+  Keep the session locked and the display off. Restore normal suspend behavior
+  on unplug or timeout. Test unplugging with the lid already closed and
+  confirm that agents remain reachable from the phone while locked.
