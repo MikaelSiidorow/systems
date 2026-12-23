@@ -1,0 +1,39 @@
+{
+	admin off
+	persist_config off
+	auto_https off
+}
+
+# Traefik terminates TLS. Only the web client and current connection details
+# go through Olympus. The browser sends WebTransport directly to Ares.
+:8080 {
+	respond /healthz 204
+
+	@client {
+		method GET HEAD
+		path / /index.html /room-info /room.css /canvas.js /ground.js /present.js /fonts/* /pkg/* /pkg-gl/*
+	}
+	handle @client {
+		reverse_proxy 100.64.0.27:18080 {
+			header_up -Cookie
+			header_up -Authorization
+			transport http {
+				dial_timeout 3s
+				response_header_timeout 10s
+			}
+		}
+	}
+	respond 404
+
+	# Ares may be asleep during a cluster deploy. Keep the homepage useful
+	# and the ingress check independent of the PC. Never mask a failed API
+	# request or return HTML instead of a missing JS or Wasm module.
+	handle_errors {
+		@home path / /index.html
+		handle @home {
+			header Cache-Control no-store
+			respond "Practice is offline. Start the room server on Ares, then refresh this page." 200
+		}
+		respond "Practice server unavailable." 503
+	}
+}

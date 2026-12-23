@@ -1,0 +1,69 @@
+apiVersion: v1
+kind: Service
+metadata:
+  name: game
+spec:
+  selector:
+    app: game-proxy
+  ports:
+    - name: http
+      port: 80
+      targetPort: http
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: game-proxy
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: game-proxy
+  template:
+    metadata:
+      labels:
+        app: game-proxy
+    spec:
+      automountServiceAccountToken: false
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 10001
+        fsGroup: 10001
+        seccompProfile:
+          type: RuntimeDefault
+      containers:
+        - name: caddy
+          image: docker.io/caddy:2.11.9-alpine
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop: ["ALL"]
+          ports:
+            - name: http
+              containerPort: 8080
+          readinessProbe:
+            httpGet:
+              path: /healthz
+              port: http
+          resources:
+            requests:
+              cpu: 5m
+              memory: 16Mi
+            limits:
+              memory: 64Mi
+          volumeMounts:
+            # Caddy writes an instance ID and storage housekeeping locks.
+            - name: data
+              mountPath: /data
+            - name: config
+              mountPath: /etc/caddy
+              readOnly: true
+      volumes:
+        - name: data
+          emptyDir:
+            medium: Memory
+            sizeLimit: 1Mi
+        - name: config
+          configMap:
+            name: game-proxy

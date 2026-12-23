@@ -60,6 +60,14 @@ let
           ];
         }
         {
+          # Only Olympus needs the room web server. Personal devices already
+          # reach the gameplay port on Ares directly via the mikael@ rule.
+          action = "accept";
+          proto = "tcp";
+          src = [ "100.64.0.1" ];
+          dst = [ "100.64.0.27:18080" ];
+        }
+        {
           # olympus sends its nightly restic backups to Hestia's rest-server.
           action = "accept";
           src = [ "tag:infra" ];
@@ -101,6 +109,11 @@ in
         extra_records = [
           {
             name = "flux.miksu.app";
+            type = "A";
+            value = "100.64.0.1";
+          }
+          {
+            name = "game.miksu.app";
             type = "A";
             value = "100.64.0.1";
           }

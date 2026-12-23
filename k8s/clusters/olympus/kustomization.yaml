@@ -3,6 +3,7 @@ kind: Kustomization
 resources:
   - infrastructure.yaml
   - flux-ui.yaml
+  - game.yaml
   - gatus.yaml
   - headscale.yaml
   - katalyst.yaml
