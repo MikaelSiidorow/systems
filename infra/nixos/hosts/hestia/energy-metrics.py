@@ -606,24 +606,46 @@ def fetch_spot_prices(tariffs: list[dict[str, Any]]) -> tuple[str, dict[int, flo
     raise RuntimeError("; ".join(errors))
 
 
+def compute_price_publish(
+    state: EnergyState,
+    now: float,
+    connect_gen: int,
+    last_published: str | None,
+    last_gen: int,
+) -> tuple[str | None, int]:
+    """Return (payload_to_publish_or_none, next_slot_utc_epoch) using a single timestamp."""
+    payload = json.dumps(state.price_payload(now=now), separators=(",", ":"))
+    next_slot = slot_start_utc(now) + INTERVAL_SECONDS
+    if connect_gen != last_gen or payload != last_published:
+        return (payload, next_slot)
+    return (None, next_slot)
+
+
 def mqtt_worker(state: EnergyState, config: dict[str, Any], stop_event: threading.Event) -> None:
     import paho.mqtt.client as mqtt
 
     price_topic = str(config.get("priceTopic", "hestia/energy/price"))
     status_topic = str(config.get("statusTopic", "hestia/energy/status"))
-    connected = threading.Event()
+    conn_lock = threading.Lock()
+    connected = False
+    connect_gen = 0
     client = mqtt.Client(mqtt.CallbackAPIVersion.VERSION2)
     client.will_set(status_topic, "offline", qos=1, retain=True)
 
     def subscribe(client, userdata, flags, reason, properties):
+        nonlocal connected, connect_gen
         if not reason.is_failure:
             client.subscribe([(t, 0) for t in ["zigbee2mqtt/bridge/state", *state.topic_to_key]])
             client.publish(status_topic, "online", qos=1, retain=True)
-            connected.set()
+            with conn_lock:
+                connected = True
+                connect_gen += 1
             state.price_event.set()
 
     def on_disconnect(*_args):
-        connected.clear()
+        nonlocal connected
+        with conn_lock:
+            connected = False
         state.disconnect()
 
     def receive(client, userdata, message):
@@ -637,20 +659,28 @@ def mqtt_worker(state: EnergyState, config: dict[str, Any], stop_event: threadin
     client.loop_start()
 
     last_published: str | None = None
+    last_gen = 0
     try:
         while not stop_event.is_set():
             state.price_event.clear()
-            if connected.is_set():
-                payload = json.dumps(state.price_payload(), separators=(",", ":"))
-                if payload != last_published:
+            now = time.time()
+            with conn_lock:
+                is_connected = connected
+                gen = connect_gen
+            if is_connected:
+                payload, next_slot = compute_price_publish(
+                    state, now, gen, last_published, last_gen
+                )
+                if payload is not None:
                     info = client.publish(price_topic, payload, qos=1, retain=True)
                     if info.rc == mqtt.MQTT_ERR_SUCCESS:
                         last_published = payload
+                        last_gen = gen
             else:
+                next_slot = slot_start_utc(now) + INTERVAL_SECONDS
                 last_published = None
-            now = time.time()
-            next_slot = slot_start_utc(now) + INTERVAL_SECONDS
-            wait_seconds = max(0.5, min(next_slot - now + 0.25, float(INTERVAL_SECONDS)))
+                last_gen = 0
+            wait_seconds = max(0.0, min(next_slot - time.time() + 0.25, float(INTERVAL_SECONDS)))
             # Wake early on price fetch/reconnect or shutdown.
             deadline = time.monotonic() + wait_seconds
             while not stop_event.is_set() and not state.price_event.is_set():
@@ -659,7 +689,9 @@ def mqtt_worker(state: EnergyState, config: dict[str, Any], stop_event: threadin
                     break
                 stop_event.wait(min(remaining, 1.0))
     finally:
-        if connected.is_set():
+        with conn_lock:
+            is_connected = connected
+        if is_connected:
             client.publish(status_topic, "offline", qos=1, retain=True).wait_for_publish(timeout=2)
         client.disconnect()
         client.loop_stop()

@@ -410,6 +410,42 @@ class EnergyMetricsTest(unittest.TestCase):
         self.assertIsNone(partial["all_in_eur_per_kwh"])
         self.assertFalse(partial["tariff_configured"])
 
+    def test_price_publish_republishes_on_reconnect_and_never_skips_slot_boundary(self) -> None:
+        state = em.EnergyState({"zone": "FI", "plugs": [], "tariffs": DEFAULT_TARIFFS})
+        t0 = int(datetime(2026, 12, 23, 9, 0, tzinfo=timezone.utc).timestamp())
+        t1 = t0 + em.INTERVAL_SECONDS
+        state.update_spot_slots({t0: 0.05, t1: 0.12}, now=t0 + 1)
+
+        # First connection publishes current slot.
+        p1, next1 = em.compute_price_publish(state, t0 + 10, connect_gen=1, last_published=None, last_gen=0)
+        self.assertIsNotNone(p1)
+        self.assertEqual(next1, t1)
+
+        # Same connection and unchanged slot does not republish.
+        p_dup, _ = em.compute_price_publish(state, t0 + 20, connect_gen=1, last_published=p1, last_gen=1)
+        self.assertIsNone(p_dup)
+
+        # Fast reconnect (connect_gen increments without observing disconnect) MUST republish
+        # the unchanged slot so a restarted broker regains its retained price message.
+        p_reconn, _ = em.compute_price_publish(state, t0 + 30, connect_gen=2, last_published=p1, last_gen=1)
+        self.assertEqual(p_reconn, p1)
+
+        # Sampling 1 ms before the t1 boundary schedules next_slot == t1 (not t1 + 900),
+        # even if wall clock crosses t1 while publishing.
+        p_edge, next_edge = em.compute_price_publish(
+            state, t1 - 0.001, connect_gen=2, last_published=None, last_gen=1
+        )
+        self.assertIsNotNone(p_edge)
+        self.assertEqual(json.loads(p_edge)["interval_start"], "2026-12-23T09:00:00+00:00")
+        self.assertEqual(next_edge, t1)
+        # Immediately after crossing t1, the populated next slot is published.
+        p_next, next_after = em.compute_price_publish(
+            state, t1 + 0.001, connect_gen=2, last_published=p_edge, last_gen=2
+        )
+        self.assertIsNotNone(p_next)
+        self.assertEqual(json.loads(p_next)["interval_start"], "2026-12-23T09:15:00+00:00")
+        self.assertEqual(next_after, t1 + em.INTERVAL_SECONDS)
+
     def test_ignores_nan_and_negative_plug_readings(self) -> None:
         cfg = {
             "zone": "FI",
