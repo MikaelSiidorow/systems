@@ -4,10 +4,6 @@ ares is the Windows gaming PC. Hestia wakes it and shuts it down (see
 [Hestia's README](../../infra/nixos/hosts/hestia/README.md)), and it hosts
 [phobos](../../infra/nixos/hosts/phobos/README.md) in WSL2.
 
-To host a [private practice room](../../docs/game.md), run
-[`start-game.ps1`](start-game.ps1) from a local checkout on Ares.
-It runs on demand and leaves the T3 forwards alone.
-
 Its setup is declared for `winget configure`, one file per area:
 
 - [`apps.dsc.yaml`](apps.dsc.yaml): the apps, by presence only, since
