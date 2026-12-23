@@ -1,0 +1,15 @@
+# Apply by hand for the maintenance window only. Keep outside Kustomization
+# resources so the block survives switching the Flux path in either direction.
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: refinery-maintenance
+  namespace: refinery
+spec:
+  podSelector:
+    matchExpressions:
+      - key: app
+        operator: In
+        values: [refinery-app, refinery-zero, refinery-hirsi-syncer]
+  policyTypes: [Ingress]
+  ingress: []
