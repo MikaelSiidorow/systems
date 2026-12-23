@@ -89,10 +89,13 @@ These shortcuts focus the app or launch it if closed. Super+T opens a new
 Ghostty window. Apps using `xdg-terminal-exec` open Ghostty too. GNOME
 Console stays available for Files.
 
-Super+V opens Clipboard Indicator’s searchable text history. Super+M opens
-notifications. Copies from all apps, including passwords, can enter history.
-Only pinned items persist on disk. Press Ctrl+F8 to toggle Private Mode
-before copying secrets, then toggle it off after pasting.
+Super opens the GNOME overview. Super+Space toggles Vicinae, Super+S opens
+Quick Settings and Super+M opens notifications. After the first switch,
+log out and back in to load the Vicinae extension.
+
+Super+V opens Vicinae clipboard history. Vicinae stores copies on disk and
+expires untagged entries after one hour. It skips recognized passwords, but
+copies from browser extensions can still include secrets.
 
 Print Screen opens Flameshot. Allow screen capture if GNOME prompts.
 GNOME uses a purple accent and the Blobs wallpaper. Ghostty uses

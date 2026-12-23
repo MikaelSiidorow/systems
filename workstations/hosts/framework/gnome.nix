@@ -1,10 +1,12 @@
 { lib, pkgs, ... }:
 let
-  clipboard = pkgs.gnomeExtensions.clipboard-indicator;
+  vicinae = pkgs.gnomeExtensions.vicinae;
   noBindings = lib.gvariant.mkEmptyArray lib.gvariant.type.string;
   mediaKeys = "org/gnome/settings-daemon/plugins/media-keys";
   screenshotShortcut = "${mediaKeys}/custom-keybindings/flameshot";
   terminalShortcut = "${mediaKeys}/custom-keybindings/ghostty";
+  clipboardShortcut = "${mediaKeys}/custom-keybindings/clipboard";
+  launcherShortcut = "${mediaKeys}/custom-keybindings/vicinae";
 in
 {
   services = {
@@ -20,8 +22,8 @@ in
   environment.sessionVariables = {
     # Shorten the lock screen message delay after a quick fingerprint match.
     GDM_MESSAGE_TIME_MULTIPLIER = "0.25";
-    # Keep Shell transitions but shorten their duration by a quarter.
-    GNOME_SHELL_SLOWDOWN_FACTOR = "0.75";
+    # Keep Shell transitions at a quarter of their usual duration.
+    GNOME_SHELL_SLOWDOWN_FACTOR = "0.25";
   };
 
   # GNOME keeps per-user overrides and docked layouts in ~/.config/monitors.xml.
@@ -40,7 +42,7 @@ in
   environment.systemPackages = [
     pkgs.ghostty
     pkgs.flameshot
-    clipboard
+    vicinae
   ];
   xdg.terminal-exec = {
     enable = true;
@@ -50,6 +52,25 @@ in
   home-manager.users.mikaelsiidorow.xdg.configFile."ghostty/config.ghostty".text = ''
     theme = Carbonfox
   '';
+
+  home-manager.users.mikaelsiidorow.programs.vicinae = {
+    enable = true;
+    systemd.enable = true;
+    enableFirefoxIntegration = false;
+    mutableSettings = true;
+    settings = {
+      # Vicinae can detect light mode even when GNOME prefers dark.
+      theme.dark.name = "catppuccin-mocha";
+      theme.light.name = "catppuccin-mocha";
+      providers.clipboard.preferences = {
+        ignorePasswords = true;
+        evictionThreshold = "3600";
+      };
+      telemetry.system_info = false;
+      input_server.enabled = false;
+      tray.enabled = false;
+    };
+  };
 
   home-manager.users.mikaelsiidorow.dconf.settings = {
     "org/gnome/desktop/background" = {
@@ -81,16 +102,13 @@ in
       "com.mitchellh.ghostty.desktop"
       "vesktop.desktop"
     ];
-    "org/gnome/shell".enabled-extensions = [ clipboard.extensionUuid ];
-    "org/gnome/shell/extensions/clipboard-indicator" = {
-      toggle-menu = [ "<Super>v" ];
-      clear-history = noBindings;
-      prev-entry = noBindings;
-      next-entry = noBindings;
-      # Avoid writing ordinary copies or image files to disk.
-      cache-only-favorites = true;
-      cache-images = false;
+    "org/gnome/shell".enabled-extensions = [ vicinae.extensionUuid ];
+    "org/gnome/shell/extensions/vicinae" = {
+      enable-clipboard-monitoring = true;
+      show-status-indicator = false;
     };
+    # Free Super+Space for the launcher, keeping the keyboard layout key.
+    "org/gnome/desktop/wm/keybindings".switch-input-source = [ "XF86Keyboard" ];
     "org/gnome/shell/keybindings" = {
       show-screenshot-ui = noBindings;
       toggle-message-tray = [ "<Super>m" ];
@@ -98,7 +116,19 @@ in
     ${mediaKeys}.custom-keybindings = [
       "/${terminalShortcut}/"
       "/${screenshotShortcut}/"
+      "/${launcherShortcut}/"
+      "/${clipboardShortcut}/"
     ];
+    ${launcherShortcut} = {
+      name = "Vicinae";
+      command = "${pkgs.vicinae}/bin/vicinae toggle";
+      binding = "<Super>space";
+    };
+    ${clipboardShortcut} = {
+      name = "Vicinae clipboard history";
+      command = "${pkgs.vicinae}/bin/vicinae deeplink vicinae://launch/clipboard/history";
+      binding = "<Super>v";
+    };
     ${screenshotShortcut} = {
       name = "Flameshot";
       command = "flameshot gui";
