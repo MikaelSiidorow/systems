@@ -30,9 +30,17 @@ in
 
   systemd.user.services = lib.mkIf (!isDarwin) (
     lib.mapAttrs (_: command: {
+      # Missed daily timers can fire before Wi-Fi reconnects on resume.
+      Unit = {
+        StartLimitIntervalSec = "1h";
+        StartLimitBurst = 3;
+      };
       Service = {
         Type = "oneshot";
         ExecStart = lib.escapeShellArgs command;
+        TimeoutStartSec = "10min";
+        Restart = "on-failure";
+        RestartSec = "1min";
       };
     }) updates
   );
