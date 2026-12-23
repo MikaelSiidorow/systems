@@ -71,7 +71,9 @@ Disconnect other storage except the installer USB.
 Remove the USB. Check disk unlock, GNOME login, `sudo -v`, Wi-Fi, sound,
 brightness and lid suspend/resume. Run `systemctl --failed` and
 `fwupdmgr get-devices`. The temporary disk link disappears on reboot.
-Boot finds the partitions by GPT label.
+Boot finds the partitions by GPT label. The default generation starts
+immediately. Enter the disk passphrase at the Plymouth prompt, then sign
+in to GNOME. Press Esc during the splash to see boot messages.
 
 Clone the repository as your normal user. Run `make -C workstations switch`
 for updates. If an update fails to boot, hold Space during startup and select

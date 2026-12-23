@@ -15,6 +15,7 @@ in
     (modulesPath + "/installer/scan/not-detected.nix")
     ./disk.nix
     ./gnome.nix
+    ./plymouth.nix
   ];
 
   networking.hostName = "framework";
@@ -31,11 +32,21 @@ in
   programs.steam.enable = true;
 
   boot = {
+    # Hold Space during startup to select a previous generation.
+    loader.timeout = 0;
     loader.systemd-boot = {
       enable = true;
       configurationLimit = 8;
     };
     loader.efi.canTouchEfiVariables = true;
+    consoleLogLevel = 3;
+    kernelParams = [
+      "quiet"
+      # The Intel xe driver loads after disk unlock.
+      "plymouth.use-simpledrm"
+      "systemd.show_status=auto"
+      "udev.log_level=3"
+    ];
     kernelPackages = pkgs.linuxPackages_latest;
     # Storage and keyboards must work before the encrypted root is open.
     initrd.availableKernelModules = [
