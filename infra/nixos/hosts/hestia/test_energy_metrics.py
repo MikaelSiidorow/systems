@@ -373,6 +373,43 @@ class EnergyMetricsTest(unittest.TestCase):
             float(t0 + 500),
         )
 
+    def test_price_payload_for_home_assistant_mqtt(self) -> None:
+        configured_tariffs = [
+            {
+                "effectiveFrom": "2026-10-01T00:00:00+03:00",
+                "vatRate": 0.255,
+                "electricityTaxExVatEurPerKwh": 0.02325,
+                "transferExVatEurPerKwh": 0.0277 / 1.255,
+                "retailMarginExVatEurPerKwh": 0.0059 / 1.255,
+            }
+        ]
+        state = em.EnergyState({"zone": "FI", "plugs": [], "tariffs": configured_tariffs})
+        t0 = int(datetime(2026, 12, 23, 9, 15, tzinfo=timezone.utc).timestamp())
+
+        # Missing slot yields null prices so HA marks sensors unavailable.
+        missing = state.price_payload(now=t0 + 10)
+        self.assertIsNone(missing["interval_start"])
+        self.assertIsNone(missing["spot_incl_vat_eur_per_kwh"])
+        self.assertIsNone(missing["all_in_eur_per_kwh"])
+        self.assertTrue(missing["tariff_configured"])
+
+        # Populated slot exposes exact rounded EUR/kWh incl. VAT and all-in price.
+        state.update_spot_slots({t0: 0.10}, now=t0 + 10)
+        present = state.price_payload(now=t0 + 20)
+        self.assertEqual(present["interval_start"], "2026-12-23T09:15:00+00:00")
+        self.assertAlmostEqual(present["spot_ex_vat_eur_per_kwh"], 0.10, places=6)
+        self.assertAlmostEqual(present["spot_incl_vat_eur_per_kwh"], 0.1255, places=6)
+        self.assertAlmostEqual(present["all_in_eur_per_kwh"], 0.188279, places=6)
+        self.assertTrue(present["tariff_configured"])
+
+        # Unconfigured tariff leaves all_in null while keeping spot_incl_vat populated.
+        unconfigured = em.EnergyState({"zone": "FI", "plugs": [], "tariffs": DEFAULT_TARIFFS})
+        unconfigured.update_spot_slots({t0: -0.02}, now=t0 + 10)
+        partial = unconfigured.price_payload(now=t0 + 20)
+        self.assertAlmostEqual(partial["spot_incl_vat_eur_per_kwh"], -0.0251, places=6)
+        self.assertIsNone(partial["all_in_eur_per_kwh"])
+        self.assertFalse(partial["tariff_configured"])
+
     def test_ignores_nan_and_negative_plug_readings(self) -> None:
         cfg = {
             "zone": "FI",

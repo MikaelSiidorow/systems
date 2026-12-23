@@ -326,6 +326,59 @@ in
             }
           ];
 
+      # Active 15-minute Finnish electricity prices published by
+      # energy-metrics.service so Home Assistant graphs prices and computes
+      # Energy dashboard costs without a duplicate upstream fetcher.
+      mqtt.sensor =
+        map
+          (
+            sensor:
+            sensor
+            // {
+              state_topic = "hestia/energy/price";
+              unit_of_measurement = "EUR/kWh";
+              state_class = "measurement";
+              suggested_display_precision = 4;
+              availability_mode = "all";
+              device = {
+                identifiers = [ "hestia_energy" ];
+                name = "Electricity price";
+                model = "FI 15-min spot";
+              };
+            }
+          )
+          [
+            {
+              name = "All-in";
+              unique_id = "electricity_all_in_price";
+              default_entity_id = "sensor.electricity_all_in_price";
+              icon = "mdi:currency-eur";
+              value_template = "{{ value_json.all_in_eur_per_kwh if value_json is mapping and value_json.all_in_eur_per_kwh is number else none }}";
+              json_attributes_topic = "hestia/energy/price";
+              availability = [
+                { topic = "hestia/energy/status"; }
+                {
+                  topic = "hestia/energy/price";
+                  value_template = "{{ 'online' if value_json is mapping and value_json.all_in_eur_per_kwh is number else 'offline' }}";
+                }
+              ];
+            }
+            {
+              name = "Spot";
+              unique_id = "electricity_spot_price";
+              default_entity_id = "sensor.electricity_spot_price";
+              icon = "mdi:flash";
+              value_template = "{{ value_json.spot_incl_vat_eur_per_kwh if value_json is mapping and value_json.spot_incl_vat_eur_per_kwh is number else none }}";
+              availability = [
+                { topic = "hestia/energy/status"; }
+                {
+                  topic = "hestia/energy/price";
+                  value_template = "{{ 'online' if value_json is mapping and value_json.spot_incl_vat_eur_per_kwh is number else 'offline' }}";
+                }
+              ];
+            }
+          ];
+
       # Next bus distance changes every second while a bus is near.
       recorder.exclude.entities = [ "sensor.next_bus_distance" ];
 
