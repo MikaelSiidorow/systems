@@ -13,7 +13,8 @@ BEGIN
   END IF;
   IF (SELECT array_agg(schemaname || '.' || tablename ORDER BY schemaname, tablename)
       FROM pg_publication_tables WHERE pubname = '_refinery_metadata_0')
-      IS DISTINCT FROM ARRAY['refinery.permissions', 'refinery_0.clients',
+      IS DISTINCT FROM ARRAY['refinery.permissions', 'refinery.schemaVersions',
+                             'refinery_0.clients',
                              'refinery_0.mutations', 'refinery_0.replicas'] THEN
     RAISE EXCEPTION 'Unexpected Zero metadata publication. Check the upstream shard.';
   END IF;
@@ -25,7 +26,8 @@ CREATE ROLE refinery_hirsi LOGIN REPLICATION;
 GRANT CONNECT, CREATE ON DATABASE refinery TO refinery_hirsi;
 GRANT USAGE ON SCHEMA public, refinery, refinery_0 TO refinery_hirsi;
 GRANT SELECT ON public."user", public.content_idea, public.content_settings,
-  public.content_artifact, refinery.permissions, refinery_0.clients,
+  public.content_artifact, refinery.permissions, refinery."schemaVersions",
+  refinery_0.clients,
   refinery_0.mutations, refinery_0.replicas, refinery_0."publishedSchema" TO refinery_hirsi;
 GRANT EXECUTE ON FUNCTION pg_logical_emit_message(boolean, text, text, boolean),
   pg_logical_emit_message(boolean, text, bytea, boolean) TO refinery_hirsi;
