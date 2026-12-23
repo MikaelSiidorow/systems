@@ -32,6 +32,10 @@ in
   ];
   programs.steam.enable = true;
 
+  services.flatpak.enable = true;
+  # Let Vinegar resolve GPU names from the Nix store.
+  environment.sessionVariables.PCIDB_PATH = "${pkgs.hwdata}/share/hwdata/pci.ids";
+
   boot = {
     # Hold Space during startup to select a previous generation.
     loader.timeout = 0;
@@ -141,6 +145,7 @@ in
         ../../home/firefox.nix
         ../../home/git.nix
         ../../home/rbw.nix
+        inputs.nix-flatpak.homeManagerModules.nix-flatpak
         inputs.sops-nix.homeManagerModules.sops
         ./github.nix
       ];
@@ -155,8 +160,11 @@ in
       };
       systemd.user.services.sops-nix.Unit.ConditionPathExists = config.sops.age.keyFile;
 
+      services.flatpak.packages = [ "org.vinegarhq.Sober" ];
+
       home.packages = [
         pkgs-unstable.vesktop
+        pkgs.vinegar
 
         # Project-specific toolchains stay in dev shells.
         inputs.node-runtime.legacyPackages.${pkgs.stdenv.hostPlatform.system}.nodejs_26

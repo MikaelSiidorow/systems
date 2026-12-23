@@ -110,6 +110,10 @@ These shortcuts focus the app or launch it if closed. Super+T opens a new
 Ghostty window. Apps using `xdg-terminal-exec` open Ghostty too. GNOME
 Console stays available for Files.
 
+Home Manager installs Vinegar from stable Nixpkgs for Roblox Studio and
+Sober from Flathub via nix-flatpak for playing Roblox. Run
+`flatpak update --user org.vinegarhq.Sober` to update Sober.
+
 Super opens the GNOME overview. Super+Space toggles Vicinae, Super+S opens
 Quick Settings and Super+M opens notifications. After the first switch,
 log out and back in to load the Vicinae extension.
