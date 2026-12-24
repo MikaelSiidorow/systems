@@ -1,6 +1,6 @@
 # Framework Laptop 13 Pro
 
-Intel Core Ultra Series 3, NixOS 26.11, GNOME on Wayland. The login is
+Intel Core Ultra Series 3, NixOS 26.11, GNOME and Plasma 6 on Wayland. The login is
 `mikaelsiidorow`. Home Manager loads the shared shell and coding agents. No SSH key,
 SOPS recovery key or previous workstation profile is needed to boot.
 
@@ -99,7 +99,62 @@ If enforcement blocks recovery, disable Secure Boot in firmware without
 clearing keys. Hold Space to try an earlier generation or boot the rescue
 USB. Skip the blank-disk installation steps.
 
-## Desktop and browser
+## Try Plasma alongside GNOME
+
+On an installed Framework, run this from the repository root to prepare
+the next boot without interrupting the current desktop.
+
+```sh
+sudo nixos-rebuild boot --flake ./workstations#framework
+```
+
+Reboot once. At the GDM login screen, select your user, click the gear
+before authenticating and choose **Plasma (Wayland)**. Open KRunner with
+Alt+Space. Check display scaling, Wi-Fi, T3 Code, Firefox and suspend/resume.
+Log out and choose **GNOME** from the same menu to switch back. Locking
+the screen keeps the current session.
+
+Plasma starts with an empty session and enables Do Not Disturb during screen
+sharing. At login, the Framework applies Breeze Dark, a purple accent and the
+dark GNOME wallpaper. The internal display uses 150% scaling and automatic
+variable refresh rate. Both desktops
+use the order in `favorites.nix` for Super+1 through Super+4. Plasma uses
+a slim top panel with a clock and system tray. Super+Space opens Vicinae
+and either Super alone or Super+W opens the window overview. Super+T opens
+a new Ghostty window. Alt+§ cycles through windows of the current app.
+The touchpad uses natural scrolling and stays active while typing for games.
+Changing the panel layout in Nix and running `switch`
+replaces the live Plasma panel. Other switches leave it alone. When Plasma
+is closed, the layout applies at the next Plasma login.
+
+T3 uses GNOME Keyring in both sessions. After switching keyring settings,
+reboot and log in with your password. Start T3 from the app menu once
+to refresh the `t3code://` handler before opening links. If linked
+environments disappear, check that GNOME Keyring owns
+`org.freedesktop.secrets` before pairing again.
+
+Both sessions share your home directory. In Plasma, Super+V opens Klipper.
+It keeps up to 50 copied items, including images, for the current session.
+Selecting text alone skips history. Apps can clear the clipboard, but older
+copies may remain in history. Vicinae's one-hour limit does not apply.
+
+To remove Plasma, return to GNOME
+and repeat the boot command from the GNOME-only branch. Reboot to apply
+the change. Personal settings remain on disk.
+
+Plasma can write GTK appearance settings that carry over to GNOME.
+To restore GNOME defaults for the affected keys, run these commands
+in GNOME. Skip any key you customized.
+
+```sh
+gsettings reset org.gnome.desktop.interface icon-theme
+gsettings reset org.gnome.desktop.interface cursor-theme
+gsettings reset org.gnome.desktop.interface font-name
+gsettings reset org.gnome.desktop.interface monospace-font-name
+gsettings reset org.gnome.desktop.wm.preferences button-layout
+```
+
+## GNOME desktop and browser
 
 The built-in display defaults to 150% at 2880×1920 and 120 Hz when used
 alone. Settings → Displays can override this for your account.

@@ -211,7 +211,7 @@ Not managed by the flake (bring over manually):
 ├── flake.nix              # Hosts, overlays, system constructors
 ├── Makefile               # Build commands
 ├── hosts/mbp/             # Mac host modules
-├── hosts/framework/       # NixOS, GNOME and Disko
+├── hosts/framework/       # NixOS, GNOME, Plasma 6 and Disko
 ├── modules/darwin/
 ├── home/                  # Workstation home-manager: desktop apps, git, sops, dev toolchain
 ├── pkgs/                  # Custom packages and wrappers
