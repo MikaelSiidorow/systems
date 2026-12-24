@@ -32,7 +32,7 @@ try {
     $room = Start-Process -FilePath $server -WindowStyle Hidden -PassThru `
         -WorkingDirectory "$Checkout\multiplayer" -ArgumentList @(
             'server', '--bind', $ip, '--port', '5000', '--http', '18080',
-            '--site', 'https://game.miksu.app/', '--no-telemetry', '--no-game-art'
+            '--site', 'https://game.miksu.app/', '--no-telemetry', '--tailnet-game-art'
         )
     $deadline = [DateTime]::UtcNow.AddSeconds(90)
     while (!(Get-NetTCPConnection -State Listen -LocalAddress 127.0.0.1 -LocalPort 18080 `
