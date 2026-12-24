@@ -11,12 +11,15 @@
 
 	@client {
 		method GET HEAD
-		path / /index.html /room-info /room.css /canvas.js /ground.js /present.js /fonts/* /pkg/* /pkg-gl/*
+		path / /index.html /room-info /room.css /canvas.js /ground.js /present.js /fonts/* /pkg/* /pkg-gl/* /sprites/*
 	}
 	handle @client {
 		reverse_proxy 100.64.0.27:18080 {
 			header_up -Cookie
 			header_up -Authorization
+			# Traefik's view of the player. The room serves sprites only to
+			# tailnet addresses, and would otherwise see Traefik's own.
+			header_up X-Forwarded-For {header.X-Real-Ip}
 			transport http {
 				dial_timeout 3s
 				response_header_timeout 10s
