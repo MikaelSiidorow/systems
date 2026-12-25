@@ -25,6 +25,63 @@ in
   };
 
   patches = [
+    # Temporary workaround for systems#565 and pingdotgg/t3code#59725.
+    # Only tag a live Codex rejection with no reported allowance windows.
+    # reconcileQuota replaces the object when a window confirms the hold.
+    {
+      why = "Remember which model hit an unconfirmed Codex limit.";
+      find = ''(`DelegateLaunches\.observe`\)\(function\*\((?<instance>${id}),(?<item>${id}),(?<context>${id})\)\{.{0,800}?(?<source>${id})=${id}\.get\(\k<instance>\)\?\?\(yield\*(?<lookup>${id})\(\k<instance>\)\),.{0,200}?,(?<account>${id})=accountFor\(${id}\);.{0,1000}?)(?<hold>${id})=(?<reports>${id})\?reconcileQuota\((?<raw>${id}),\k<reports>,(?<now>${id})\):\k<raw>;'';
+      replace = ''
+        $&
+        // T3 keeps the longer reset. Require fresh evidence for every model
+        // that contributed to this account hold, even on equal deadlines.
+        const previous = $<account>.quota;
+        const active = previous?.reset > $<now>;
+        const model = $<context>?.model;
+        if ($<hold>?.reset && $<instance> === "codex" && model &&
+            $<item>.failure?.class === "usage_limit" && !$<context>?.modelCooldown &&
+            $<hold> === $<raw> && !$<reports>?.some(report => report.usageLimits?.windows.length) &&
+            (!active || previous.t3pRecovery?.key === $<source>.key)) {
+          const recovery = active ? previous.t3pRecovery :
+            { key: $<source>.key, lookup: $<lookup>, refusals: new Map() };
+          recovery.refusals.set(model, Math.max(recovery.refusals.get(model) ?? 0, $<hold>.at));
+          $<hold>.t3pRecovery = recovery;
+        } else if (active && $<hold>?.reset) {
+          delete previous.t3pRecovery;
+        }
+      '';
+    }
+    {
+      why = "Pass the completed run and its session login check to the delegate scheduler.";
+      find = ''\.finish\((?<input>${id})\.attempt\.id,(?<event>${id})\.status===`completed`\)'';
+      replace = ''.finish($<input>.attempt.id, $<event>.status === "completed", $<input>.run, $<input>.session.isUsageLoginCurrent)'';
+    }
+    {
+      why = "Wake parked Codex delegates when a newer turn succeeds on that model.";
+      find = ''(`DelegateLaunches\.finish`\)\(function\*\(${id},(?<success>${id}))\)(\{for\(let ${id} of (?<accounts>${id})\.values\(\)\)\{[^;]{1,400};[^;]{1,400}yield\*(?<signal>${id});return\}\})'';
+      replace = ''
+        $1, t3pRun, t3pLoginCurrent)$3
+        if ($<success> && t3pRun?.providerInstanceId === "codex") {
+          for (const account of $<accounts>.values()) {
+            const hold = account.quota;
+            const recovery = hold?.t3pRecovery;
+            const model = t3pRun.modelSelection.model;
+            if (!recovery?.refusals.has(model)) continue;
+            const { key } = yield* recovery.lookup("codex");
+            if (t3pLoginCurrent?.(hold.auth) === false ||
+                key !== recovery.key || $<accounts>.get(key) !== account ||
+                account.quota?.t3pRecovery !== recovery ||
+                !(t3pRun.requestedAt.epochMilliseconds > recovery.refusals.get(model))) continue;
+            recovery.refusals.delete(model);
+            if (!recovery.refusals.size) {
+              delete account.quota;
+              yield* $<signal>;
+            }
+          }
+        }
+      '';
+    }
+
     {
       why = "Swap the PostHog-backed AnalyticsService for a no-op, like the layerTest 0.1.6 removed.";
       find = ''(?<![\w$])${id}\(AnalyticsService,${id}\)'';
