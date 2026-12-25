@@ -52,15 +52,15 @@ in
       '';
     }
     {
-      why = "Pass the completed run to the delegate scheduler.";
+      why = "Pass the completed run and its session login check to the delegate scheduler.";
       find = ''\.finish\((?<input>${id})\.attempt\.id,(?<event>${id})\.status===`completed`\)'';
-      replace = ''.finish($<input>.attempt.id, $<event>.status === "completed", $<input>.run)'';
+      replace = ''.finish($<input>.attempt.id, $<event>.status === "completed", $<input>.run, $<input>.session.isUsageLoginCurrent)'';
     }
     {
       why = "Wake parked Codex delegates when a newer turn succeeds on that model.";
       find = ''(`DelegateLaunches\.finish`\)\(function\*\(${id},(?<success>${id}))\)(\{for\(let ${id} of (?<accounts>${id})\.values\(\)\)\{[^;]{1,400};[^;]{1,400}yield\*(?<signal>${id});return\}\})'';
       replace = ''
-        $1, t3pRun)$3
+        $1, t3pRun, t3pLoginCurrent)$3
         if ($<success> && t3pRun?.providerInstanceId === "codex") {
           for (const account of $<accounts>.values()) {
             const hold = account.quota;
@@ -68,7 +68,8 @@ in
             const model = t3pRun.modelSelection.model;
             if (!recovery?.refusals.has(model)) continue;
             const { key } = yield* recovery.lookup("codex");
-            if (key !== recovery.key || $<accounts>.get(key) !== account ||
+            if (t3pLoginCurrent?.(hold.auth) === false ||
+                key !== recovery.key || $<accounts>.get(key) !== account ||
                 account.quota?.t3pRecovery !== recovery ||
                 !(t3pRun.requestedAt.epochMilliseconds > recovery.refusals.get(model))) continue;
             recovery.refusals.delete(model);
