@@ -30,22 +30,24 @@ in
     # reconcileQuota replaces the object when a window confirms the hold.
     {
       why = "Remember which model hit an unconfirmed Codex limit.";
-      find = ''(`DelegateLaunches\.observe`\)\(function\*\((?<instance>${id}),(?<item>${id}),(?<context>${id})\)\{.{0,900}?,(?<account>${id})=accountFor\(${id}\);.{0,1000}?)(?<hold>${id})=(?<reports>${id})\?reconcileQuota\((?<raw>${id}),\k<reports>,${id}\):\k<raw>;'';
+      find = ''(`DelegateLaunches\.observe`\)\(function\*\((?<instance>${id}),(?<item>${id}),(?<context>${id})\)\{.{0,800}?(?<source>${id})=${id}\.get\(\k<instance>\)\?\?\(yield\*(?<lookup>${id})\(\k<instance>\)\),.{0,200}?,(?<account>${id})=accountFor\(${id}\);.{0,1000}?)(?<hold>${id})=(?<reports>${id})\?reconcileQuota\((?<raw>${id}),\k<reports>,(?<now>${id})\):\k<raw>;'';
       replace = ''
         $&
-        if ($<instance> === "codex" && $<item>.failure?.class === "usage_limit" &&
-            !$<context>?.modelCooldown && $<hold> === $<raw> &&
-            !$<reports>?.some(report => report.usageLimits?.windows.length)) {
-          $<hold>.t3pCodexModel = $<context>?.model;
-        }
-        // T3 retains the longer deadline across repeated refusals.
+        // T3 keeps the longer reset. Require fresh evidence for every model
+        // that contributed to this account hold, even on equal deadlines.
         const previous = $<account>.quota;
-        if (previous?.t3pCodexModel && $<hold>?.reset && $<hold>.reset <= previous.reset) {
-          if (previous.t3pCodexModel === $<hold>.t3pCodexModel) {
-            previous.t3pLastRefusal = Math.max(previous.t3pLastRefusal ?? previous.at, $<hold>.at);
-          } else {
-            delete previous.t3pCodexModel;
-          }
+        const active = previous?.reset > $<now>;
+        const model = $<context>?.model;
+        if ($<hold>?.reset && $<instance> === "codex" && model &&
+            $<item>.failure?.class === "usage_limit" && !$<context>?.modelCooldown &&
+            $<hold> === $<raw> && !$<reports>?.some(report => report.usageLimits?.windows.length) &&
+            (!active || previous.t3pRecovery?.key === $<source>.key)) {
+          const recovery = active ? previous.t3pRecovery :
+            { key: $<source>.key, lookup: $<lookup>, refusals: new Map() };
+          recovery.refusals.set(model, Math.max(recovery.refusals.get(model) ?? 0, $<hold>.at));
+          $<hold>.t3pRecovery = recovery;
+        } else if (active && $<hold>?.reset) {
+          delete previous.t3pRecovery;
         }
       '';
     }
@@ -62,8 +64,15 @@ in
         if ($<success> && t3pRun?.providerInstanceId === "codex") {
           for (const account of $<accounts>.values()) {
             const hold = account.quota;
-            if (hold?.t3pCodexModel && hold.t3pCodexModel === t3pRun.modelSelection.model &&
-                t3pRun.requestedAt.epochMilliseconds > (hold.t3pLastRefusal ?? hold.at)) {
+            const recovery = hold?.t3pRecovery;
+            const model = t3pRun.modelSelection.model;
+            if (!recovery?.refusals.has(model)) continue;
+            const { key } = yield* recovery.lookup("codex");
+            if (key !== recovery.key || $<accounts>.get(key) !== account ||
+                account.quota?.t3pRecovery !== recovery ||
+                !(t3pRun.requestedAt.epochMilliseconds > recovery.refusals.get(model))) continue;
+            recovery.refusals.delete(model);
+            if (!recovery.refusals.size) {
               delete account.quota;
               yield* $<signal>;
             }
