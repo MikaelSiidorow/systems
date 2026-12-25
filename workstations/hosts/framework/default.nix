@@ -15,6 +15,7 @@ in
     (modulesPath + "/installer/scan/not-detected.nix")
     ./disk.nix
     ./gnome.nix
+    ./plasma.nix
     ./plymouth.nix
     ./secure-boot.nix
   ];
@@ -94,7 +95,18 @@ in
   environment.systemPackages = [
     pkgs.gnumake
     t3code
-    t3code.desktop
+    # Keep Electron on the same encrypted catalog across GNOME and Plasma.
+    (pkgs.symlinkJoin {
+      name = "framework-t3code-desktop";
+      paths = [ t3code.desktop ];
+      nativeBuildInputs = [ pkgs.makeWrapper ];
+      postBuild = ''
+        # T3 registers this launcher for t3code:// links on startup.
+        wrapProgram "$out/bin/t3code-desktop" \
+          --set T3CODE_DESKTOP_LAUNCHER_PATH "$out/bin/t3code-desktop" \
+          --add-flags "--password-store=gnome-libsecret"
+      '';
+    })
   ]
   ++ t3code.direnvProviders;
   # The upstream Claude binary needs the standard Linux ELF loader.

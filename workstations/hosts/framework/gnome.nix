@@ -96,12 +96,7 @@ in
     };
     "org/gnome/settings-daemon/plugins/power".ambient-enabled = false;
     # GNOME binds Super+number to favorites in order.
-    "org/gnome/shell".favorite-apps = [
-      "t3code.desktop"
-      "firefox.desktop"
-      "com.mitchellh.ghostty.desktop"
-      "vesktop.desktop"
-    ];
+    "org/gnome/shell".favorite-apps = import ./favorites.nix;
     "org/gnome/shell".enabled-extensions = [ vicinae.extensionUuid ];
     "org/gnome/shell/extensions/vicinae" = {
       enable-clipboard-monitoring = true;
