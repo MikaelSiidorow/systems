@@ -1,0 +1,142 @@
+# yaml-language-server: $schema=https://aka.ms/configuration-dsc-schema/0.2
+#
+# The disconnected console falls back to 640x480 and Studio captures blank
+# viewports. Keep one 1080p monitor even when the physical screens are off.
+properties:
+  configurationVersion: 0.2.0
+  resources:
+    # WinGet's app package includes a control panel. For the driver alone,
+    # pnputil stages the signed package but cannot create a root device.
+    - resource: PSDscResources/Script
+      id: virtualDisplay
+      directives:
+        description: One 1080p virtual display for the headless console
+        securityContext: elevated
+      settings:
+        GetScript: |
+          @{ Result = [string](Get-CimInstance Win32_VideoController -Filter "Name='Virtual Display Driver'" | Select-Object -ExpandProperty DriverVersion) }
+        TestScript: |
+          $device = @(Get-CimInstance Win32_PnPEntity -Filter "PNPClass='Display'" |
+            Where-Object { $_.HardwareID -contains 'Root\MttVDD' })
+          if ($device.Count -ne 1 -or $device[0].ConfigManagerErrorCode -ne 0) { return $false }
+          $driver = Get-CimInstance Win32_VideoController -Filter "Name='Virtual Display Driver'" |
+            Where-Object PNPDeviceID -eq $device[0].DeviceID
+          $path = 'C:\VirtualDisplayDriver\vdd_settings.xml'
+          if (!$driver -or $driver.DriverVersion -ne '26.12.3.103' -or !(Test-Path $path)) { return $false }
+          $vdd = ([xml](Get-Content $path -Raw)).vdd_settings
+          $mode = $vdd.resolutions.resolution
+          $vdd.monitors.count -eq '1' -and @($mode).Count -eq 1 -and
+            $mode.width -eq '1920' -and $mode.height -eq '1080' -and $mode.refresh_rate -eq '60' -and
+            @($vdd.global.g_refresh_rate).Count -eq 1 -and $vdd.global.g_refresh_rate -eq '60'
+        SetScript: |
+          $ErrorActionPreference = 'Stop'
+          $id = 'Root\MttVDD'
+          $devices = @(Get-CimInstance Win32_PnPEntity | Where-Object { $_.HardwareID -contains $id })
+          if ($devices.Count -gt 1) { throw 'Multiple VDD devices. Check Device Manager before applying.' }
+          $tmp = Join-Path $env:TEMP ([guid]::NewGuid().ToString())
+          $null = New-Item $tmp -ItemType Directory
+          try {
+            $uri = 'https://github.com/VirtualDrivers/Virtual-Display-Driver/releases/download/26.12.3/VirtualDisplayDriver-x64.Driver.Only.zip'
+            $zip = Join-Path $tmp 'driver.zip'
+            Invoke-WebRequest $uri -OutFile $zip -TimeoutSec 60
+            if ((Get-FileHash $zip).Hash -ne '9238068c6288e05445381e7bfb111d71e1a554d44f5f9293d5156d181c83c066') {
+              throw 'Unexpected virtual display driver archive'
+            }
+            Expand-Archive $zip -DestinationPath $tmp
+            $sig = Get-AuthenticodeSignature "$tmp\MttVDD.cat"
+            if ($sig.Status -ne 'Valid' -or $sig.SignerCertificate.Subject -notlike 'CN=SignPath Foundation,*') {
+              throw 'Expected a valid SignPath Foundation driver catalog'
+            }
+            $inf = "$tmp\MttVDD.inf"
+            # Windows may add this signer to TrustedPublisher on first install.
+            # Keep pre-existing trust. Grant no ongoing trust for other packages.
+            $publisher = "Cert:\LocalMachine\TrustedPublisher\$($sig.SignerCertificate.Thumbprint)"
+            $trusted = Test-Path -LiteralPath $publisher
+            pnputil /add-driver $inf /install | Out-Host
+            $result = $LASTEXITCODE
+            # ERROR_AUTHENTICODE_TRUST_NOT_ESTABLISHED. Let Windows ask the
+            # signed-in administrator about this package once on first install.
+            if ($result -eq -536870334) {
+              $task = 'AresDisplay-' + [guid]::NewGuid()
+              $action = New-ScheduledTaskAction -Execute "$env:SystemRoot\System32\pnputil.exe" -Argument "/add-driver `"$inf`" /install"
+              $user = [Security.Principal.WindowsIdentity]::GetCurrent().Name
+              $principal = New-ScheduledTaskPrincipal -UserId $user -LogonType Interactive -RunLevel Highest
+              $null = Register-ScheduledTask -TaskName $task -Principal $principal -Action $action
+              try {
+                Start-ScheduledTask -TaskName $task
+                $limit = (Get-Date).AddSeconds(120)
+                do {
+                  Start-Sleep 1
+                  if ((Get-Date) -gt $limit) {
+                    Stop-ScheduledTask -TaskName $task
+                    throw 'Timed out waiting for Windows driver approval'
+                  }
+                } while ((Get-ScheduledTask -TaskName $task).State -eq 'Running')
+                $result = (Get-ScheduledTaskInfo -TaskName $task).LastTaskResult
+              } finally {
+                Unregister-ScheduledTask -TaskName $task -Confirm:$false
+                if (!$trusted -and (Test-Path -LiteralPath $publisher)) {
+                  Remove-Item -LiteralPath $publisher
+                }
+              }
+            }
+            if ($result -ne 0) { throw "Could not stage MttVDD ($result)" }
+
+            # Preserve the vendor defaults apart from the advertised modes.
+            $xml = [xml](Get-Content "$tmp\vdd_settings.xml" -Raw)
+            $xml.vdd_settings.monitors.count = '1'
+            $xml.vdd_settings.global.InnerXml = '<g_refresh_rate>60</g_refresh_rate>'
+            $xml.vdd_settings.resolutions.InnerXml = '<resolution><width>1920</width><height>1080</height><refresh_rate>60</refresh_rate></resolution>'
+            $null = New-Item C:\VirtualDisplayDriver -ItemType Directory -Force
+            $xml.Save('C:\VirtualDisplayDriver\vdd_settings.xml')
+            if ($devices.Count -eq 1) {
+              pnputil /restart-device $devices[0].DeviceID | Out-Host
+              if ($LASTEXITCODE -ne 0) { throw "Could not restart MttVDD ($LASTEXITCODE)" }
+              return
+            }
+
+            # Same root-device registration as DevCon install, without the WDK.
+            if (-not ('AresDisplay' -as [type])) {
+              Add-Type -TypeDefinition @'
+          using System;
+          using System.ComponentModel;
+          using System.Runtime.InteropServices;
+          using System.Text;
+          public static class AresDisplay {
+              [StructLayout(LayoutKind.Sequential)]
+              struct Device { public int size; public Guid cls; public int devInst; public IntPtr reserved; }
+              [DllImport("setupapi.dll", SetLastError=true)]
+              static extern IntPtr SetupDiCreateDeviceInfoList(ref Guid cls, IntPtr parent);
+              [DllImport("setupapi.dll", SetLastError=true, CharSet=CharSet.Unicode)]
+              static extern bool SetupDiCreateDeviceInfo(IntPtr list, string name, ref Guid cls,
+                  string description, IntPtr parent, uint flags, ref Device device);
+              [DllImport("setupapi.dll", SetLastError=true, CharSet=CharSet.Unicode)]
+              static extern bool SetupDiSetDeviceRegistryProperty(IntPtr list, ref Device device,
+                  uint property, byte[] value, int length);
+              [DllImport("setupapi.dll", SetLastError=true)]
+              static extern bool SetupDiCallClassInstaller(uint action, IntPtr list, ref Device device);
+              [DllImport("setupapi.dll")]
+              static extern bool SetupDiDestroyDeviceInfoList(IntPtr list);
+              public static void Register(string id) {
+                  var cls = new Guid("4d36e968-e325-11ce-bfc1-08002be10318");
+                  var list = SetupDiCreateDeviceInfoList(ref cls, IntPtr.Zero);
+                  if (list == new IntPtr(-1)) throw new Win32Exception();
+                  try {
+                      var dev = new Device { size = Marshal.SizeOf(typeof(Device)) };
+                      var ids = Encoding.Unicode.GetBytes(id + "\0\0");
+                      const uint GenerateId = 1, HardwareId = 1, RegisterDevice = 0x19;
+                      if (!SetupDiCreateDeviceInfo(list, "Display", ref cls, null, IntPtr.Zero, GenerateId, ref dev)
+                          || !SetupDiSetDeviceRegistryProperty(list, ref dev, HardwareId, ids, ids.Length)
+                          || !SetupDiCallClassInstaller(RegisterDevice, list, ref dev))
+                          throw new Win32Exception();
+                  } finally { SetupDiDestroyDeviceInfoList(list); }
+              }
+          }
+          '@
+            }
+            [AresDisplay]::Register($id)
+            pnputil /add-driver $inf /install | Out-Host
+            if ($LASTEXITCODE -ne 0) { throw "Could not bind MttVDD ($LASTEXITCODE)" }
+          } finally {
+            Remove-Item -LiteralPath $tmp -Recurse -Force
+          }

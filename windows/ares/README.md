@@ -12,6 +12,22 @@ Its setup is declared for `winget configure`, one file per area:
   with Remote-SSH, and a `hestia` SSH alias, which Zed's remote projects use
   too. It owns all of `~/.ssh/config`: add other hosts in `dev.dsc.yaml`, or
   an apply replaces them. Other extensions come from Settings Sync.
+- [`display.dsc.yaml`](display.dsc.yaml) keeps one 1920×1080, 60 Hz
+  [virtual monitor](https://github.com/VirtualDrivers/Virtual-Display-Driver/releases/tag/26.12.3)
+  available when the physical screens are disconnected. The Windows console
+  otherwise falls back to 640×480 with blank Studio captures. From Hestia,
+  run `windows/ares/configure.sh apply display` and then
+  `windows/ares/configure.sh test display`. The first install may show a
+  Windows Security prompt on the signed-in desktop for up to two minutes.
+  Check for MikeTheTech display adapters signed by SignPath Foundation and
+  leave **Always trust** off. The configuration checks the archive hash and
+  catalog signature and removes any new publisher trust from that prompt.
+  It installs the driver alone and leaves existing physical adapters alone.
+  Windows may move windows when physical monitors return. To undo, remove
+  **Virtual Display Driver** under Display adapters in Device Manager,
+  select the option to remove its driver, and retire this configuration
+  before the next full apply. The mode file lives in
+  `C:\VirtualDisplayDriver\vdd_settings.xml`.
 - [`metrics.dsc.yaml`](metrics.dsc.yaml) runs the `ares-metrics` task at boot
   for the [Home Compute dashboard](https://grafana.miksu.app/d/home-compute/home-compute).
   It uses built-in Windows PowerShell. From Hestia, run
