@@ -96,13 +96,25 @@ def live_tickets(runtime):
     # Under the short queue guard only. Death (even SIGKILL) releases the
     # private flock. Never remove the shared guard or slot lock.
     tickets = []
-    for path in sorted(runtime.glob("heavy.ticket.*")):
+    for path in sorted(runtime.glob("heavy.ticket.*"), key=lambda p: p.suffix):
         with path.open() as file:
             if try_lock(file):
                 path.unlink()
             else:
                 tickets.append(path)
     return tickets
+
+
+SHORT = "heavy.ticket.short."
+
+
+def turn_order(tickets, previous):
+    # Alternate while both classes wait. The slot record survives handoff,
+    # including a denied admission or a killed supervisor. Labels are opaque.
+    short = [t for t in tickets if t.name.startswith(SHORT)]
+    regular = [t for t in tickets if not t.name.startswith(SHORT)]
+    groups = (regular, short) if previous.startswith(SHORT) else (short, regular)
+    return [t for pair in itertools.zip_longest(*groups) for t in pair if t]
 
 
 def take_turn(runtime, stack, ticket, lock, args):
@@ -116,12 +128,20 @@ def take_turn(runtime, stack, ticket, lock, args):
             number = time.monotonic_ns()
             if tickets:
                 number = max(number, int(tickets[-1].suffix[1:]) + 1)
-            ticket = runtime / f"heavy.ticket.{number:020d}"
+            prefix = SHORT if args.short else "heavy.ticket."
+            ticket = runtime / f"{prefix}{number:020d}"
             file = stack.enter_context(ticket.open("x"))
             fcntl.flock(file, fcntl.LOCK_EX)
             print(args.description, file=file, flush=True)
             tickets.append(ticket)
-        return ticket, tickets[0] == ticket and try_lock(lock)
+        if not try_lock(lock):
+            return ticket, False
+        lock.seek(0)
+        if turn_order(tickets, lock.readline().strip())[0] != ticket:
+            fcntl.flock(lock, fcntl.LOCK_UN)
+            return ticket, False
+        publish(lock, ticket, "waiting for prior scope to drain")
+        return ticket, True
 
 
 def queue_status(runtime):
@@ -134,10 +154,9 @@ def queue_status(runtime):
             busy = not try_lock(lock)
             lock.seek(0)
             token, _, reason = lock.read().partition("\n")
-        # Only the live head can publish a reason. Old launchers and a new
-        # owner between flock and publication have no matching ticket.
-        if busy and tickets and token == tickets[0].name:
-            head = tickets.pop(0)
+        head = next((t for t in tickets if t.name == token), None)
+        if busy and head:
+            tickets.remove(head)
             with head.open() as file:
                 if try_lock(file):
                     print("Slot transitioning")
@@ -148,7 +167,7 @@ def queue_status(runtime):
             print("Slot transitioning or held by an older launcher")
         else:
             print("No slot owner")
-        for position, ticket in enumerate(tickets, 1):
+        for position, ticket in enumerate(turn_order(tickets, token), 1):
             reason = "waiting for slot" if position == 1 else "waiting for earlier jobs"
             print(f"Queue {position}: {ticket.read_text().strip()} ({reason})")
 
@@ -178,7 +197,7 @@ def admit(lock, ticket, args, start):
             return time.monotonic() < deadline
         print(f"heavy: {reason}", file=sys.stderr)
         publish(lock, ticket, reason)
-        if args.wait == 0:
+        if args.wait == 0 or args.short:
             return False
         retry = min(deadline, time.monotonic() + 10)
         while not cancelled and time.monotonic() < retry:
@@ -299,7 +318,7 @@ def main():
     wait = parser.add_mutually_exclusive_group()
     wait.add_argument("--try", dest="wait", action="store_const", const=0)
     wait.add_argument("--wait", type=int, metavar="SECONDS")
-    parser.add_argument("--runtime", type=int, default=7200, metavar="SECONDS")
+    parser.add_argument("--runtime", type=int, metavar="SECONDS")
     workload = parser.add_mutually_exclusive_group()
     workload.add_argument(
         "--focused",
@@ -320,10 +339,16 @@ def main():
         metavar="GIB",
         help="additional concurrent memory outside the scope, admission only",
     )
-    parser.add_argument(
+    kind = parser.add_mutually_exclusive_group()
+    kind.add_argument(
         "--exclusive",
         action="store_true",
-        help="mark a timed batch in the single FIFO queue",
+        help="mark a timed batch in the ordinary queue",
+    )
+    kind.add_argument(
+        "--short",
+        action="store_true",
+        help="alternate with ordinary jobs, one memory probe, 120s maximum runtime",
     )
     parser.add_argument("--label", default="Phobos heavy job")
     parser.add_argument("command", nargs=argparse.REMAINDER)
@@ -331,6 +356,12 @@ def main():
     args.description = f"{args.label} (supervisor {os.getpid()})".strip()
     if args.exclusive:
         args.description = "[exclusive] " + args.description
+    if args.runtime is None:
+        args.runtime = 120 if args.short else 7200
+    if args.short:
+        if args.runtime > 120:
+            parser.error("--short limits --runtime to 120 seconds")
+        args.description = "[short] " + args.description
     command = args.command
     if command[:1] == ["--"]:
         command = command[1:]
@@ -383,8 +414,9 @@ def main():
         signal.signal(sig, cancel)
 
     start = time.monotonic()
-    with (runtime / "heavy.lock").open("a") as lock, ExitStack() as stack:
+    with (runtime / "heavy.lock").open("a+") as lock, ExitStack() as stack:
         ticket = None
+        owner = False
         # Python closes the descriptor on exec. Only the supervisor owns it.
         queued = False
         while not cancelled:
@@ -395,11 +427,10 @@ def main():
             ):
                 print("heavy: busy", file=sys.stderr)
                 return 75
-            ticket, owner = take_turn(runtime, stack, ticket, lock, args)
-            if owner:
-                publish(lock, ticket, "waiting for prior scope to drain")
-                if not loaded():
-                    break
+            if not owner:
+                ticket, owner = take_turn(runtime, stack, ticket, lock, args)
+            if owner and not loaded():
+                break
             if args.wait == 0:
                 print("heavy: busy", file=sys.stderr)
                 return 75

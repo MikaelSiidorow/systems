@@ -200,8 +200,8 @@ class Admission(unittest.TestCase):
         with ExitStack() as first, ExitStack() as second:
 
             def register(stack, name):
-                lock = stack.enter_context(path.open("a"))
-                args = SimpleNamespace(wait=None, description=name)
+                lock = stack.enter_context(path.open("a+"))
+                args = SimpleNamespace(wait=None, description=name, short=False)
                 ticket, owner = heavy.take_turn(self.runtime, stack, None, lock, args)
                 self.assertFalse(owner)
                 return self.runtime, stack, ticket, lock, args
@@ -221,7 +221,7 @@ class Admission(unittest.TestCase):
             self.assertEqual(self.launch("--try"), 75)
             self.assertFalse(heavy.take_turn(*later)[1])
             self.assertTrue(heavy.take_turn(*benchmark)[1])
-            self.assertIn("transitioning", self.status())
+            self.assertIn("waiting for prior scope to drain", self.status())
             heavy.publish(benchmark[3], benchmark[2], "Windows paging")
             self.assertIn("Queue 1: build", self.status())
             first.close()  # abrupt death leaves both files behind
@@ -229,6 +229,67 @@ class Admission(unittest.TestCase):
             self.assertNotIn("bench", self.status())
             self.assertNotIn("paging", self.status())
             self.ssh.assert_not_called()
+
+    def test_short_turns_alternate_without_preempting_the_owner(self):
+        path = self.runtime / "heavy.lock"
+
+        def register(name, short=False):
+            stack = self.enterContext(ExitStack())
+            lock = stack.enter_context(path.open("a+"))
+            args = SimpleNamespace(wait=None, description=name, short=short)
+            ticket, owner = heavy.take_turn(self.runtime, stack, None, lock, args)
+            self.assertFalse(owner)
+            return self.runtime, stack, ticket, lock, args
+
+        with path.open("w") as old:
+            fcntl.flock(old, fcntl.LOCK_EX)
+            bench = register("[exclusive] bench")
+            build = register("[short] ordinary label")
+            cancelled = register("cancelled", True)
+            first = register("first", True)
+            second = register("second", True)
+            cancelled[1].close()
+            status = self.status()
+            self.assertNotIn("cancelled", status)
+            self.assertIn("Queue 1: first", status)
+            self.assertIn("Queue 2: [exclusive] bench", status)
+            self.assertIn("Queue 3: second", status)
+            self.assertIn("Queue 4: [short] ordinary label", status)
+
+        self.assertEqual(self.launch("--short", "--try"), 75)
+        self.assertFalse(heavy.take_turn(*bench)[1])
+        self.assertTrue(heavy.take_turn(*first)[1])
+        self.assertIn("Slot owner: first", self.status())
+        self.assertIn("Queue 1: [exclusive] bench", self.status())
+        self.assertFalse(heavy.take_turn(*bench)[1])
+        first[1].close()  # Even abrupt death consumes the short turn.
+        self.assertFalse(heavy.take_turn(*second)[1])
+        self.assertTrue(heavy.take_turn(*bench)[1])
+        third = register("third", True)
+        self.assertIn("Slot owner: [exclusive] bench", self.status())
+        bench[1].close()
+        for job in (second, build, third):
+            self.assertTrue(heavy.take_turn(*job)[1])
+            job[1].close()
+        self.ssh.assert_not_called()
+
+    def test_short_limits_runtime_and_probes_without_discounting_memory(self):
+        for flags in [("--runtime", "121"), ("--exclusive",), ("--runtime", "0")]:
+            with self.assertRaises(SystemExit) as error:
+                self.launch("--short", *flags)
+            self.assertEqual(error.exception.code, 2)
+        self.assertEqual(self.launch("--short"), 42)
+        args = self.run_job.call_args.args[0]
+        self.assertEqual((args.runtime, args.memory_gib, args.reserve_gib), (120, 4, 4))
+        self.assertIn("[short]", args.description)
+        with patch.object(heavy, "probe", side_effect=["low", None]) as probe:
+            self.assertEqual(self.launch("--short", "--wait", "600"), 75)
+            probe.assert_called_once()
+        self.run_job.assert_called_once()
+        self.assertEqual(self.launch("--short", "--runtime", "30", "--focused"), 42)
+        self.assertEqual(self.run_job.call_args.args[0].runtime, 30)
+        self.assertEqual(self.launch("--exclusive"), 42)
+        self.assertEqual(self.run_job.call_args.args[0].runtime, 7200)
 
     def test_cancel_and_timeout_release_ticket(self):
         with (self.runtime / "heavy.lock").open("a") as owner:
@@ -354,6 +415,7 @@ class ScopeMemory(unittest.TestCase):
             sample.assert_called_with(child.pid)
             flags = start.call_args.args[0]
             self.assertIn("--property=MemoryHigh=5120M", flags)
+            self.assertIn("--property=RuntimeMaxSec=60", flags)
             self.assertNotIn("MemoryMax", " ".join(flags))
             self.assertNotIn("MemorySwapMax", " ".join(flags))
             self.assertIn("high_events=3", stderr.getvalue())
