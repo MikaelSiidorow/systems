@@ -25,6 +25,53 @@ in
   };
 
   patches = [
+    # Temporary workaround for systems#565 and pingdotgg/t3code#59725.
+    # Only tag a live Codex rejection with no reported allowance windows.
+    # reconcileQuota replaces the object when a window confirms the hold.
+    {
+      why = "Remember which model hit an unconfirmed Codex limit.";
+      find = ''(`DelegateLaunches\.observe`\)\(function\*\((?<instance>${id}),(?<item>${id}),(?<context>${id})\)\{.{0,900}?,(?<account>${id})=accountFor\(${id}\);.{0,1000}?)(?<hold>${id})=(?<reports>${id})\?reconcileQuota\((?<raw>${id}),\k<reports>,${id}\):\k<raw>;'';
+      replace = ''
+        $&
+        if ($<instance> === "codex" && $<item>.failure?.class === "usage_limit" &&
+            !$<context>?.modelCooldown && $<hold> === $<raw> &&
+            !$<reports>?.some(report => report.usageLimits?.windows.length)) {
+          $<hold>.t3pCodexModel = $<context>?.model;
+        }
+        // T3 retains the longer deadline across repeated refusals.
+        const previous = $<account>.quota;
+        if (previous?.t3pCodexModel && $<hold>?.reset && $<hold>.reset <= previous.reset) {
+          if (previous.t3pCodexModel === $<hold>.t3pCodexModel) {
+            previous.t3pLastRefusal = Math.max(previous.t3pLastRefusal ?? previous.at, $<hold>.at);
+          } else {
+            delete previous.t3pCodexModel;
+          }
+        }
+      '';
+    }
+    {
+      why = "Pass the completed run to the delegate scheduler.";
+      find = ''\.finish\((?<input>${id})\.attempt\.id,(?<event>${id})\.status===`completed`\)'';
+      replace = ''.finish($<input>.attempt.id, $<event>.status === "completed", $<input>.run)'';
+    }
+    {
+      why = "Wake parked Codex delegates when a newer turn succeeds on that model.";
+      find = ''(`DelegateLaunches\.finish`\)\(function\*\(${id},(?<success>${id}))\)(\{for\(let ${id} of (?<accounts>${id})\.values\(\)\)\{[^;]{1,400};[^;]{1,400}yield\*(?<signal>${id});return\}\})'';
+      replace = ''
+        $1, t3pRun)$3
+        if ($<success> && t3pRun?.providerInstanceId === "codex") {
+          for (const account of $<accounts>.values()) {
+            const hold = account.quota;
+            if (hold?.t3pCodexModel && hold.t3pCodexModel === t3pRun.modelSelection.model &&
+                t3pRun.requestedAt.epochMilliseconds > (hold.t3pLastRefusal ?? hold.at)) {
+              delete account.quota;
+              yield* $<signal>;
+            }
+          }
+        }
+      '';
+    }
+
     {
       why = "Swap the PostHog-backed AnalyticsService for a no-op, like the layerTest 0.1.6 removed.";
       find = ''(?<![\w$])${id}\(AnalyticsService,${id}\)'';
