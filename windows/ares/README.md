@@ -157,7 +157,16 @@ This restarts the server if it predates the policy file or didn't load it. Verif
 T3's Antigravity sign-in) and the native coding agent CLIs via their official
 self-updating installers (outside WinGet): Antigravity (`agy` in
 `%LOCALAPPDATA%\agy\bin`), Claude Code (`claude` in `%USERPROFILE%\.local\bin`),
-and Codex (`codex` in `%LOCALAPPDATA%\Programs\OpenAI\Codex\bin`). Sign in to
+and Codex (`codex` in `%LOCALAPPDATA%\Programs\OpenAI\Codex\bin`). It also
+registers the `t3-agent-updates` task (`Limited` S4U, at startup after a
+1-minute delay plus every 6 hours with `StartWhenAvailable` catch-up and 3
+retries on failure) running
+`C:\Program Files\T3Code\update-agents.ps1`. Each CLI updates at most once per
+20 hours and is skipped whenever its process is currently running so active
+sessions aren't interrupted; logs live in
+`%LOCALAPPDATA%\T3Code\agent-updates\update.log`. Run
+`pwsh -NoProfile -File windows/ares/test-agent-updates.ps1` for a simulated
+check without invoking the real updaters. Sign in to
 each in a Windows terminal (`agy login`, `claude`, `codex`) or through T3 as
 needed. When applying on a host whose `t3-ares` task was already running before
 these `PATH` entries existed, restart `t3-ares` when idle (or reboot) so the
