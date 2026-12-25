@@ -574,3 +574,149 @@ properties:
         SetScript: |
           tailscale.exe serve --bg --yes --tcp=3776 tcp://127.0.0.1:3776
           if ($LASTEXITCODE -ne 0) { throw 'Tailscale Serve failed' }
+    # T3 runs agent CLIs headlessly and Ares is often off overnight, so schedule
+    # a Limited S4U catch-up task (StartWhenAvailable, every 6h) that updates
+    # each CLI at most once per 20h and skips any binary that is currently running.
+    - resource: PSDscResources/Script
+      id: agentUpdates
+      dependsOn:
+        - agyCli
+        - claudeCli
+        - codexCli
+      directives:
+        description: Keep agent CLIs updated daily when idle
+        securityContext: elevated
+      settings:
+        GetScript: |
+          @{ Result = [string](Get-ScheduledTask t3-agent-updates -ErrorAction SilentlyContinue | Select-Object -ExpandProperty State) }
+        TestScript: |
+          $path = 'C:\Program Files\T3Code\update-agents.ps1'
+          if (!(Test-Path -LiteralPath $path -PathType Leaf)) { return $false }
+          # SHA256 of the UTF-8 updater script below with LF endings and no final newline.
+          if ((Get-FileHash -LiteralPath $path).Hash -ne 'ec3a8afb041f78eb4f4e86a0f69322e3f4207e2388734c2aaeb77c80ee6f3735') { return $false }
+          $t = Get-ScheduledTask t3-agent-updates -ErrorAction SilentlyContinue
+          [bool]($t -and $t.State -ne 'Disabled' -and $t.Actions.Count -eq 1 -and
+            $t.Actions[0].Execute -eq "$env:SystemRoot\System32\WindowsPowerShell\v1.0\powershell.exe" -and
+            $t.Actions[0].WorkingDirectory -eq $env:USERPROFILE -and
+            $t.Actions[0].Arguments -eq ('-NoLogo -NoProfile -NonInteractive -ExecutionPolicy RemoteSigned -File "' + $path + '"') -and
+            $t.Triggers.Count -eq 1 -and $t.Triggers[0].CimClass.CimClassName -eq 'MSFT_TaskTimeTrigger' -and
+            $t.Triggers[0].Enabled -and $t.Triggers[0].Repetition.Interval -eq 'PT6H' -and
+            $t.Principal.UserId -eq $env:USERNAME -and $t.Principal.LogonType -eq 'S4U' -and $t.Principal.RunLevel -eq 'Limited' -and
+            $t.Settings.StartWhenAvailable -and $t.Settings.ExecutionTimeLimit -eq 'PT20M' -and
+            $t.Settings.RestartCount -eq 3 -and $t.Settings.RestartInterval -eq 'PT2M' -and
+            $t.Settings.MultipleInstances -eq 'IgnoreNew' -and
+            -not $t.Settings.DisallowStartIfOnBatteries -and -not $t.Settings.StopIfGoingOnBatteries)
+        SetScript: |
+          $ErrorActionPreference = 'Stop'
+          $pwsh = "$env:SystemRoot\System32\WindowsPowerShell\v1.0\powershell.exe"
+          $path = 'C:\Program Files\T3Code\update-agents.ps1'
+          $updater = @'
+          $ErrorActionPreference = 'Stop'
+          $env:CODEX_NON_INTERACTIVE = '1'
+          $stateDir = if ($env:T3_AGENT_UPDATE_STATE_DIR) {
+            $env:T3_AGENT_UPDATE_STATE_DIR
+          } else {
+            [IO.Path]::Combine($env:LOCALAPPDATA, 'T3Code', 'agent-updates')
+          }
+          New-Item -ItemType Directory -Force $stateDir | Out-Null
+          $logPath = [IO.Path]::Combine($stateDir, 'update.log')
+          $logLines = New-Object System.Collections.Generic.List[string]
+          if (Test-Path -LiteralPath $logPath -PathType Leaf) {
+            foreach ($line in @(Get-Content -LiteralPath $logPath -ErrorAction SilentlyContinue)) {
+              $logLines.Add([string]$line)
+            }
+          }
+          function Write-UpdateLog([string]$message) {
+            $logLines.Add(('{0} {1}' -f [DateTime]::UtcNow.ToString('o'), $message))
+          }
+          if (-not (Get-Command Invoke-AgentUpdater -ErrorAction SilentlyContinue)) {
+            function Invoke-AgentUpdater {
+              param(
+                [string]$FilePath,
+                [string]$Arguments,
+                [int]$TimeoutSeconds = 300
+              )
+              $psi = New-Object System.Diagnostics.ProcessStartInfo
+              $psi.FileName = $FilePath
+              $psi.Arguments = $Arguments
+              $psi.WorkingDirectory = $env:USERPROFILE
+              $psi.UseShellExecute = $false
+              $psi.CreateNoWindow = $true
+              $psi.RedirectStandardInput = $true
+              $psi.RedirectStandardOutput = $true
+              $psi.RedirectStandardError = $true
+              $proc = New-Object System.Diagnostics.Process
+              $proc.StartInfo = $psi
+              if (-not $proc.Start()) { return @{ ExitCode = 1; Output = 'Failed to start process' } }
+              try {
+                $proc.StandardInput.Close()
+                $outTask = $proc.StandardOutput.ReadToEndAsync()
+                $errTask = $proc.StandardError.ReadToEndAsync()
+                if (-not $proc.WaitForExit($TimeoutSeconds * 1000)) {
+                  try { $proc.Kill() } catch {}
+                  return @{ ExitCode = 124; Output = 'Timed out' }
+                }
+                $proc.WaitForExit()
+                $outText = $outTask.GetAwaiter().GetResult()
+                $errText = $errTask.GetAwaiter().GetResult()
+                $combined = (($outText + "`n" + $errText).Trim())
+                return @{ ExitCode = $proc.ExitCode; Output = $combined }
+              } finally {
+                $proc.Dispose()
+              }
+            }
+          }
+          $now = if ($script:testNowUtc) { $script:testNowUtc } else { [DateTime]::UtcNow }
+          $targets = @(
+            @{ Name = 'agy'; Proc = 'agy'; Exe = [IO.Path]::Combine($env:LOCALAPPDATA, 'agy', 'bin', 'agy.exe'); Args = 'update' }
+            @{ Name = 'claude'; Proc = 'claude'; Exe = [IO.Path]::Combine($env:USERPROFILE, '.local', 'bin', 'claude.exe'); Args = 'update' }
+            @{ Name = 'codex'; Proc = 'codex'; Exe = [IO.Path]::Combine($env:LOCALAPPDATA, 'Programs', 'OpenAI', 'Codex', 'bin', 'codex.exe'); Args = 'update' }
+          )
+          $failed = $false
+          foreach ($target in $targets) {
+            $name = $target.Name
+            if (!(Test-Path -LiteralPath $target.Exe -PathType Leaf)) {
+              Write-UpdateLog "${name}: skipped (missing)"
+              continue
+            }
+            $stampPath = [IO.Path]::Combine($stateDir, "$name.stamp")
+            if (Test-Path -LiteralPath $stampPath -PathType Leaf) {
+              try {
+                $last = [DateTimeOffset]::Parse((Get-Content -LiteralPath $stampPath -Raw).Trim()).UtcDateTime
+                if (($now - $last).TotalHours -lt 20) {
+                  Write-UpdateLog "${name}: skipped (fresh)"
+                  continue
+                }
+              } catch {}
+            }
+            $running = @(Get-Process -Name $target.Proc -ErrorAction SilentlyContinue)
+            if ($running.Count -gt 0) {
+              Write-UpdateLog "${name}: skipped (busy: $($running.Count) running)"
+              continue
+            }
+            try {
+              $res = Invoke-AgentUpdater -FilePath $target.Exe -Arguments $target.Args -TimeoutSeconds 300
+              if ($res.ExitCode -eq 0) {
+                [IO.File]::WriteAllText($stampPath, $now.ToString('o'))
+                Write-UpdateLog "${name}: ok"
+              } else {
+                $summary = if ($res.Output) { ($res.Output -replace '\s+', ' ').Substring(0, [Math]::Min(160, ($res.Output -replace '\s+', ' ').Length)) } else { 'no output' }
+                Write-UpdateLog "${name}: failed (exit $($res.ExitCode)): $summary"
+                $failed = $true
+              }
+            } catch {
+              Write-UpdateLog "${name}: failed ($($_.Exception.Message))"
+              $failed = $true
+            }
+          }
+          $keep = if ($logLines.Count -gt 200) { @($logLines)[($logLines.Count - 200)..($logLines.Count - 1)] } else { @($logLines) }
+          [IO.File]::WriteAllText($logPath, ($keep -join "`n") + "`n")
+          if ($failed) { exit 1 }
+          '@
+          New-Item -ItemType Directory -Force (Split-Path $path) | Out-Null
+          [IO.File]::WriteAllText($path, $updater.Replace([string][char]13, ''))
+          $action = New-ScheduledTaskAction -Execute $pwsh -WorkingDirectory $env:USERPROFILE -Argument ('-NoLogo -NoProfile -NonInteractive -ExecutionPolicy RemoteSigned -File "' + $path + '"')
+          $trigger = New-ScheduledTaskTrigger -Once -At ([DateTime]::Today.AddHours(4)) -RepetitionInterval (New-TimeSpan -Hours 6)
+          $principal = New-ScheduledTaskPrincipal -UserId $env:USERNAME -LogonType S4U -RunLevel Limited
+          $settings = New-ScheduledTaskSettingsSet -StartWhenAvailable -ExecutionTimeLimit (New-TimeSpan -Minutes 20) -RestartCount 3 -RestartInterval (New-TimeSpan -Minutes 2) -MultipleInstances IgnoreNew -AllowStartIfOnBatteries -DontStopIfGoingOnBatteries
+          Register-ScheduledTask -TaskName t3-agent-updates -Action $action -Trigger $trigger -Principal $principal -Settings $settings -Force | Out-Null
