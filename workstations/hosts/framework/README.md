@@ -160,10 +160,14 @@ The built-in display defaults to 150% at 2880×1920 and 120 Hz when used
 alone. Settings → Displays can override this for your account.
 
 Press Super+1 for T3 Code, Super+2 for Firefox, Super+3 for Ghostty or
-Super+4 for Vesktop. Steam is available from the overview without a dock pin.
+Super+4 for Vesktop. Launch Steam and itch.io from the app launcher.
 These shortcuts focus the app or launch it if closed. Super+T opens a new
 Ghostty window. Apps using `xdg-terminal-exec` open Ghostty too. GNOME
 Console stays available for Files.
+
+For Madlands sign-in, keep the game open while the browser redirects to
+`madlands://`. The handler expects a single Madlands AppImage in itch's
+default `~/.config/itch/apps/madlands` directory.
 
 Home Manager installs Vinegar from stable Nixpkgs for Roblox Studio and
 Sober from Flathub via nix-flatpak for playing Roblox. Run

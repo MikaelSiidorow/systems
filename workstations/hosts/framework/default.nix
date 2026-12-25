@@ -5,6 +5,27 @@
   ...
 }:
 let
+  # Madlands needs GTK and NSS. Its Electron socket must be reachable from
+  # the browser's second launch, outside steam-run's private /tmp.
+  itchRuntime =
+    (pkgs.steam.override {
+      extraEnv.APPIMAGE_EXTRACT_AND_RUN = "1";
+      extraPkgs = p: [
+        p.gtk3
+        p.nss
+      ];
+      extraProfile = ''
+        export TMPDIR="$XDG_RUNTIME_DIR/itch"
+        mkdir -p -m 700 "$TMPDIR"
+      '';
+    }).run;
+  madlandsLink = pkgs.writeShellScript "madlands-link" ''
+    [[ "$1" == madlands://* && -S "$HOME/.config/Madlands/SingletonSocket" ]] || exit 1
+    game=("$HOME"/.config/itch/apps/madlands/Madlands-*.AppImage)
+    [[ ''${#game[@]} == 1 && -x "''${game[0]}" ]] || exit 1
+    # Extract the helper separately so it cannot clean up the running game.
+    exec ${itchRuntime}/bin/steam-run env TMPDIR=/tmp "''${game[0]}" "$1"
+  '';
   t3code = import ../../../modules/t3code {
     inherit pkgs inputs;
     codex = import ../../../modules/codex-native.nix { inherit pkgs; };
@@ -174,8 +195,16 @@ in
 
       services.flatpak.packages = [ "org.vinegarhq.Sober" ];
 
+      xdg.desktopEntries.madlands = {
+        name = "Madlands";
+        noDisplay = true;
+        exec = "${madlandsLink} %u";
+        mimeType = [ "x-scheme-handler/madlands" ];
+      };
+
       home.packages = [
         pkgs-unstable.vesktop
+        (pkgs.itch.override { steam-run = itchRuntime; })
         pkgs.vinegar
 
         # Project-specific toolchains stay in dev shells.
