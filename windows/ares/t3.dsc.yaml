@@ -575,8 +575,9 @@ properties:
           tailscale.exe serve --bg --yes --tcp=3776 tcp://127.0.0.1:3776
           if ($LASTEXITCODE -ne 0) { throw 'Tailscale Serve failed' }
     # T3 runs agent CLIs headlessly and Ares is often off overnight, so schedule
-    # a Limited S4U catch-up task (StartWhenAvailable, every 6h) that updates
-    # each CLI at most once per 20h and skips any binary that is currently running.
+    # a Limited S4U task at startup (1m delay, best idle window) and every 6h
+    # (StartWhenAvailable) that updates each CLI at most once per 20h and skips
+    # any binary that is currently running.
     - resource: PSDscResources/Script
       id: agentUpdates
       dependsOn:
@@ -595,12 +596,15 @@ properties:
           # SHA256 of the UTF-8 updater script below with LF endings and no final newline.
           if ((Get-FileHash -LiteralPath $path).Hash -ne 'ec3a8afb041f78eb4f4e86a0f69322e3f4207e2388734c2aaeb77c80ee6f3735') { return $false }
           $t = Get-ScheduledTask t3-agent-updates -ErrorAction SilentlyContinue
+          $bootTrigger = if ($t) { @($t.Triggers | Where-Object { $_.CimClass.CimClassName -eq 'MSFT_TaskBootTrigger' }) } else { @() }
+          $timeTrigger = if ($t) { @($t.Triggers | Where-Object { $_.CimClass.CimClassName -eq 'MSFT_TaskTimeTrigger' }) } else { @() }
           [bool]($t -and $t.State -ne 'Disabled' -and $t.Actions.Count -eq 1 -and
             $t.Actions[0].Execute -eq "$env:SystemRoot\System32\WindowsPowerShell\v1.0\powershell.exe" -and
             $t.Actions[0].WorkingDirectory -eq $env:USERPROFILE -and
             $t.Actions[0].Arguments -eq ('-NoLogo -NoProfile -NonInteractive -ExecutionPolicy RemoteSigned -File "' + $path + '"') -and
-            $t.Triggers.Count -eq 1 -and $t.Triggers[0].CimClass.CimClassName -eq 'MSFT_TaskTimeTrigger' -and
-            $t.Triggers[0].Enabled -and $t.Triggers[0].Repetition.Interval -eq 'PT6H' -and
+            $t.Triggers.Count -eq 2 -and
+            $bootTrigger.Count -eq 1 -and $bootTrigger[0].Enabled -and $bootTrigger[0].Delay -eq 'PT1M' -and
+            $timeTrigger.Count -eq 1 -and $timeTrigger[0].Enabled -and $timeTrigger[0].Repetition.Interval -eq 'PT6H' -and
             $t.Principal.UserId -eq $env:USERNAME -and $t.Principal.LogonType -eq 'S4U' -and $t.Principal.RunLevel -eq 'Limited' -and
             $t.Settings.StartWhenAvailable -and $t.Settings.ExecutionTimeLimit -eq 'PT20M' -and
             $t.Settings.RestartCount -eq 3 -and $t.Settings.RestartInterval -eq 'PT2M' -and
@@ -716,7 +720,9 @@ properties:
           New-Item -ItemType Directory -Force (Split-Path $path) | Out-Null
           [IO.File]::WriteAllText($path, $updater.Replace([string][char]13, ''))
           $action = New-ScheduledTaskAction -Execute $pwsh -WorkingDirectory $env:USERPROFILE -Argument ('-NoLogo -NoProfile -NonInteractive -ExecutionPolicy RemoteSigned -File "' + $path + '"')
-          $trigger = New-ScheduledTaskTrigger -Once -At ([DateTime]::Today.AddHours(4)) -RepetitionInterval (New-TimeSpan -Hours 6)
+          $bootTrigger = New-ScheduledTaskTrigger -AtStartup
+          $bootTrigger.Delay = 'PT1M'
+          $timeTrigger = New-ScheduledTaskTrigger -Once -At ([DateTime]::Today.AddHours(4)) -RepetitionInterval (New-TimeSpan -Hours 6)
           $principal = New-ScheduledTaskPrincipal -UserId $env:USERNAME -LogonType S4U -RunLevel Limited
           $settings = New-ScheduledTaskSettingsSet -StartWhenAvailable -ExecutionTimeLimit (New-TimeSpan -Minutes 20) -RestartCount 3 -RestartInterval (New-TimeSpan -Minutes 2) -MultipleInstances IgnoreNew -AllowStartIfOnBatteries -DontStopIfGoingOnBatteries
-          Register-ScheduledTask -TaskName t3-agent-updates -Action $action -Trigger $trigger -Principal $principal -Settings $settings -Force | Out-Null
+          Register-ScheduledTask -TaskName t3-agent-updates -Action $action -Trigger @($bootTrigger, $timeTrigger) -Principal $principal -Settings $settings -Force | Out-Null
