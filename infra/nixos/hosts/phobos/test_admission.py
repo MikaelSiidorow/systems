@@ -61,6 +61,52 @@ class Admission(unittest.TestCase):
         with patch.object(sys, "argv", ["heavy", *args, "--", "true"]):
             return heavy.main()
 
+    def test_scratch_project(self):
+        for folder, description, expected in (
+            (".", "Demo development environment", "demo"),
+            ("source", "Example-App development shell", "example-app"),
+            ("repo", "sample dev shell", "sample"),
+        ):
+            with self.subTest(folder=folder):
+                root = self.runtime / expected / folder
+                root.mkdir(parents=True)
+                (root / "flake.nix").write_text(
+                    '{\n  description = "' + description + '";\n}'
+                )
+                heavy.Path.cwd.return_value = self.runtime / expected
+                self.assertEqual(self.launch(), 42)
+        self.assertEqual(self.launch("--project", "override"), 42)
+        db = heavy.sqlite3.connect(self.runtime / ".local/state/saha-heavy/jobs.db")
+        try:
+            self.assertEqual(
+                db.execute("SELECT project FROM jobs ORDER BY rowid").fetchall(),
+                [("demo",), ("example-app",), ("sample",), ("override",)],
+            )
+        finally:
+            db.close()
+
+    def test_unidentified_scratch_project(self):
+        root = self.runtime / "private-job"
+        root.mkdir()
+        heavy.Path.cwd.return_value = root
+        self.assertEqual(heavy.project_name(), "")
+        flake = root / "flake.nix"
+        flake.write_text('{ description = "private/path development shell"; }')
+        self.assertEqual(heavy.project_name(), "")
+        flake.unlink()
+        for sub in ("source", "repo"):
+            (root / sub).mkdir()
+            (root / sub / "flake.nix").write_text(
+                '{ description = "' + sub + ' development shell"; }'
+            )
+        self.assertEqual(heavy.project_name(), "")
+        (root / "source/flake.nix").unlink()
+        (root / "source/flake.nix").symlink_to(root / "repo/flake.nix")
+        (root / "repo").rename(self.runtime / "external")
+        (root / "repo").symlink_to(self.runtime / "external")
+        os.mkfifo(flake)
+        self.assertEqual(heavy.project_name(), "")
+
     def test_history(self):
         with patch.object(heavy, "probe", return_value="low"):
             self.assertEqual(self.launch("--try", "--label", "private"), 75)

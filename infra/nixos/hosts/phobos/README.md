@@ -146,11 +146,17 @@ threads unless already configured.
 
 ### Project timings in Saha
 
-From a scratch directory or a checkout with a different name, use `heavy --project saha -- cargo test`.
-Otherwise the launcher takes the first directory under `~/git`,
-`~/.t3/projects` or `~/.t3/worktrees`. Other locations are unattributed.
-Use a repository name without an owner. Saha matches it to a full name
-only when the owner is unambiguous.
+For a scratch build, pass the bare repository name on the outer launcher,
+for example `heavy --project saha -- cargo test`. This overrides detection.
+Saha matches a bare name to a full name only when the owner is unambiguous.
+
+Without an override, the launcher uses the first directory under `~/git`,
+`~/.t3/projects` or `~/.t3/worktrees`. Elsewhere under home or `/tmp` it
+checks the start of `flake.nix` for a declaration such as
+`description = "Saha development shell";` and uses the lowercase name.
+It also recognizes a checkout staged in `source/` or `repo/`. It never
+evaluates the flake. Missing or conflicting names stay unattributed.
+Use `--project` when the shell name differs from the repository.
 
 After releasing the slot, the outer supervisor records up to 10,000 attempts
 in `~/.local/state/saha-heavy/jobs.db`. Each has a completion time, project,
