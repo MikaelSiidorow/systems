@@ -263,8 +263,13 @@ private address and do not need Tailscale.
 ## Generated files
 
 The user timer `artifact-cleanup.timer` runs daily between 05:15 and 05:30 local
-time and catches up after downtime. It checks Graverun, Stitchback Replay and
-T3 worktrees. It skips checkouts with visible processes using them, symlinks
+time and catches up after downtime. The Hestia NixOS configuration owns the
+timer and script. It leaves checkout creation and layout to Git and T3.
+It checks `~/git/graverun`, `~/git/stitchback-replay` and
+`~/.t3/worktrees/*/*`. Game test outputs require a Stitchback
+`project.godot`. Import and Next.js caches require `project.godot` and
+`package.json` respectively. The job skips missing checkouts, checkouts in use by visible
+processes, symlinks
 and files Git tracks or doesn't ignore.
 
 - After seven days, remove boss-test seed traces, Godot imports and Next.js

@@ -8,6 +8,8 @@ Its setup is declared for `winget configure`, one file per area:
 
 - [`apps.dsc.yaml`](apps.dsc.yaml): the apps, by presence only, since
   UniGetUI keeps them updated.
+- [`cleanup.dsc.yaml`](cleanup.dsc.yaml) manages the [Realm compiler cache
+  task](#realm-compiler-caches) even when the checkout is absent.
 - [`dev.dsc.yaml`](dev.dsc.yaml): remote development on Hestia: VS Code
   with Remote-SSH, and a `hestia` SSH alias, which Zed's remote projects use
   too. It owns all of `~/.ssh/config`: add other hosts in `dev.dsc.yaml`, or
@@ -228,14 +230,23 @@ preserving the restrictions, and apply the SSH configuration from Hestia.
 
 ## Realm compiler caches
 
-Run `powershell.exe -NoProfile -File .\realm-cache-cleanup.ps1 -Install` on
-Ares to install or update the daily 05:30 task. It runs as the limited user,
-catches up after downtime and skips overlapping runs. The installed copy
-and last successful run summary live under `%LOCALAPPDATA%\RealmCacheCleanup`.
-Omit `-Install` to preview candidates. Run `test-realm-cache-cleanup.ps1`
-to check retention and lock handling in a temporary directory.
+From Hestia, run `windows/ares/configure.sh apply cleanup` to install or
+update the script and its daily 05:30 task. Run `windows/ares/configure.sh test cleanup`
+to check for drift. The task runs as the limited user and catches up after
+downtime. It writes the last successful run summary to
+`%LOCALAPPDATA%\RealmCacheCleanup\last-run.log`.
 
-The task checks known Cargo profiles under `Documents\git\realm-sidecar\target`.
+Run this command on Ares to preview cleanup candidates without deleting files.
+
+```powershell
+powershell.exe -NoProfile -ExecutionPolicy RemoteSigned -File "C:\Program Files\RealmCacheCleanup\realm-cache-cleanup.ps1"
+```
+
+Run `test-realm-cache-cleanup.ps1` alongside the YAML to test the embedded
+script on fixtures. The task doesn't clone or manage a repository. It looks
+for the `realm-sidecar` Cargo manifest under `Documents\git\realm-sidecar`
+and skips missing or unfamiliar layouts. Only known Cargo profiles under
+that checkout's `target` directory are eligible.
 It skips active Rust tools, running profile executables, locked builds and
 the multiplayer server release directory. After three idle days it removes
 incremental compiler state. After seven it also removes compiler intermediates

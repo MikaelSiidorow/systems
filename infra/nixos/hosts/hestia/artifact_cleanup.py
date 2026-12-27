@@ -34,11 +34,23 @@ def busy_paths():
 
 
 def candidates(repo, now, busy):
-    for base, pattern in [
-        ("artifacts/boss-check", "run-*/seed-*.trace"),
-        (".godot/imported", "*"),
-        (".next/cache", "*"),
-    ]:
+    project = repo / "project.godot"
+    stitchback = (
+        project.is_file()
+        and not project.is_symlink()
+        and (
+            'config/name="Stitchback"'
+            in project.read_text(errors="replace").splitlines()
+        )
+    )
+    caches = []
+    if stitchback:
+        caches.append(("artifacts/boss-check", "run-*/seed-*.trace"))
+    if project.is_file() and not project.is_symlink():
+        caches.append((".godot/imported", "*"))
+    if (repo / "package.json").is_file():
+        caches.append((".next/cache", "*"))
+    for base, pattern in caches:
         root = repo / base
         if not root.is_dir() or root in busy or root.resolve() != root:
             continue
@@ -49,6 +61,9 @@ def candidates(repo, now, busy):
                 and path.stat().st_mtime < now - 7 * DAY
             ):
                 yield path
+
+    if not stitchback:
+        return
 
     # Keep two recent runs for each kind of export. Never remove whole runs:
     # these also contain screenshots, manifests, notes and logs.

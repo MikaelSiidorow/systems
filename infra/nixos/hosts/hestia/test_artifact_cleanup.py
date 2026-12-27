@@ -37,6 +37,10 @@ class CleanupTest(unittest.TestCase):
                 make(f"artifacts/demo-check/test-{n}/Stitchback-DEMO.exe", n)
                 for n in (9, 6, 5)
             ]
+            clean(repo, now, set(), True)
+            self.assertTrue(all(p.exists() for p in [trace, cache, *demos]))
+            (repo / "project.godot").write_text('config/name="Stitchback"')
+            (repo / "package.json").write_text("{}")
             clean(repo, now, set(), False)
             clean(repo, now, {repo}, True)
             self.assertTrue(all(p.exists() for p in [trace, cache, *demos]))

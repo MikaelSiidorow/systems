@@ -1,0 +1,135 @@
+# yaml-language-server: $schema=https://aka.ms/configuration-dsc-schema/0.2
+properties:
+  configurationVersion: 0.2.0
+  resources:
+    - resource: PSDscResources/Script
+      id: realmCacheCleanup
+      directives:
+        description: Prune idle Realm Sidecar compiler caches as the Ares user
+        securityContext: elevated
+      settings:
+        GetScript: |
+          @{ Result = [string](Get-ScheduledTask realm-cache-cleanup -ErrorAction SilentlyContinue | Select-Object -ExpandProperty State) }
+        TestScript: |
+          $path = 'C:\Program Files\RealmCacheCleanup\realm-cache-cleanup.ps1'
+          if (!(Test-Path -LiteralPath $path -PathType Leaf)) { return $false }
+          # SHA256 of the UTF-8 script below with LF endings and no final newline.
+          if ((Get-FileHash -LiteralPath $path).Hash -ne '9912bb8896a6fda1e2f5bf0660249ff94a8dad9b406240fdde731a67a5b932f3') { return $false }
+          $t = Get-ScheduledTask realm-cache-cleanup -ErrorAction SilentlyContinue
+          [bool]($t -and $t.Settings.Enabled -and $t.Actions.Count -eq 1 -and
+            $t.Actions[0].Execute -eq "$env:SystemRoot\System32\WindowsPowerShell\v1.0\powershell.exe" -and
+            $t.Actions[0].Arguments -eq ('-NoProfile -NonInteractive -ExecutionPolicy RemoteSigned -File "' + $path + '" -Apply') -and
+            $t.Triggers.Count -eq 1 -and $t.Triggers[0].CimClass.CimClassName -eq 'MSFT_TaskDailyTrigger' -and
+            $t.Triggers[0].Enabled -and $t.Triggers[0].DaysInterval -eq 1 -and $t.Triggers[0].StartBoundary -match 'T05:30:00' -and
+            $t.Principal.UserId -eq $env:USERNAME -and $t.Principal.LogonType -eq 'S4U' -and $t.Principal.RunLevel -eq 'Limited' -and
+            $t.Settings.StartWhenAvailable -and $t.Settings.MultipleInstances -eq 'IgnoreNew' -and $t.Settings.ExecutionTimeLimit -eq 'PT30M')
+        SetScript: |
+          $ErrorActionPreference = 'Stop'
+          $path = 'C:\Program Files\RealmCacheCleanup\realm-cache-cleanup.ps1'
+          $cleanup = @'
+          [CmdletBinding()]
+          param([switch]$Apply)
+
+          $ErrorActionPreference = 'Stop'
+          $base = Join-Path $env:LOCALAPPDATA 'RealmCacheCleanup'
+          function Test-PlainDirectory($Path) {
+              if (!(Test-Path -LiteralPath $Path -PathType Container)) { return $false }
+              return !((Get-Item -LiteralPath $Path -Force).Attributes -band [IO.FileAttributes]::ReparsePoint)
+          }
+
+          function Clear-Profile($Path, $Now) {
+              if (!(Test-PlainDirectory "$Path\.fingerprint")) { return }
+              $locks = @()
+              try {
+                  # Open existing lock files only. A sharing violation means Cargo is busy.
+                  foreach ($file in '.cargo-lock', '.cargo-build-lock', '.cargo-artifact-lock') {
+                      try {
+                          $locks += [IO.File]::Open("$Path\$file", 'Open', 'ReadWrite', 'None')
+                      } catch [IO.IOException] {
+                          return
+                      }
+                  }
+                  $items = @(Get-ChildItem -LiteralPath $Path -Force)
+                  foreach ($sub in 'deps', 'incremental', 'examples') {
+                      $dir = "$Path\$sub"
+                      if (!(Test-PlainDirectory $dir)) { continue }
+                      $items += @(Get-ChildItem -LiteralPath $dir -Force)
+                  }
+                  $latest = ($items | Measure-Object LastWriteTimeUtc -Maximum).Maximum
+                  if ($latest -gt $Now.AddDays(-3)) { return }
+
+                  $incremental = "$Path\incremental"
+                  if (Test-PlainDirectory $incremental) {
+                      foreach ($crate in (Get-ChildItem -LiteralPath $incremental -Directory -Force)) {
+                          if ($crate.Name -notmatch '^[a-z0-9_]+-[a-z0-9]{10,}$' -or !(Test-PlainDirectory $crate.FullName)) { continue }
+                          # Rust stores sessions one level below each crate. Never follow junctions.
+                          $children = @(Get-ChildItem -LiteralPath $crate.FullName -Force)
+                          if ($children | Where-Object { $_.Attributes -band [IO.FileAttributes]::ReparsePoint }) { continue }
+                          $files = foreach ($child in $children) {
+                              if ($child.PSIsContainer) { Get-ChildItem -LiteralPath $child.FullName -Force } else { $child }
+                          }
+                          if ($files | Where-Object { $_.PSIsContainer -or ($_.Attributes -band [IO.FileAttributes]::ReparsePoint) -or $_.LastWriteTimeUtc -gt $Now.AddDays(-3) }) { continue }
+                          if ($Apply) { [IO.Directory]::Delete($crate.FullName, $true) }
+                          $crate.FullName
+                      }
+                  }
+                  if ($latest -gt $Now.AddDays(-7)) { return }
+                  foreach ($file in $items) {
+                      if ($file.PSIsContainer -or ($file.Attributes -band [IO.FileAttributes]::ReparsePoint)) { continue }
+                      if ($file.DirectoryName -notin "$Path\deps", "$Path\examples") { continue }
+                      if ($file.Name -notmatch '[-_][0-9a-f]{16}\.(d|o|rlib|rmeta|pdb|lib|exp|exe|dll|wasm)$|\.rcgu\.o$') { continue }
+                      if ($Apply) { [IO.File]::Delete($file.FullName) }
+                      $file.FullName
+                  }
+              } finally {
+                  foreach ($lock in $locks) { $lock.Dispose() }
+              }
+          }
+
+          function Invoke-Cleanup($Root) {
+              $now = [datetime]::UtcNow
+              $repo = Split-Path $Root
+              if (!(Test-PlainDirectory $repo) -or !(Test-PlainDirectory $Root)) { return }
+              $manifest = Join-Path $repo 'Cargo.toml'
+              if (!(Test-Path -LiteralPath $manifest -PathType Leaf)) { return }
+              if (!(Select-String -LiteralPath $manifest -Pattern '^name\s*=\s*"realm-sidecar"\s*$' -Quiet)) { return }
+              if (Get-Process cargo,rustc,rust-analyzer -ErrorAction SilentlyContinue) { return }
+              $running = @(Get-Process | ForEach-Object { $_.Path } | Where-Object { $_ })
+              # The target tree also contains recordings, source checkouts and packaged games.
+              foreach ($rel in '.', 'practice', 'work', 'work2', 'dbg-sh', 'mp-dbg', 'mp-web', 'partner-room', 'mp', 'shadows\target\practice', 'shadows\multiplayer\target') {
+                  $basePath = $Root
+                  foreach ($part in ($rel -split '\\')) {
+                      if ($part -ne '.') { $basePath = Join-Path $basePath $part }
+                      if (!(Test-PlainDirectory $basePath)) { $basePath = $null; break }
+                  }
+                  if (!$basePath) { continue }
+                  foreach ($target in $basePath, "$basePath\wasm32-unknown-unknown") {
+                      if (!(Test-PlainDirectory $target)) { continue }
+                      foreach ($kind in 'debug', 'release') {
+                          $profile = "$target\$kind"
+                          if ($rel -eq 'mp' -and $kind -eq 'release') { continue }
+                          if (!(Test-PlainDirectory $profile) -or ($running | Where-Object { $_.StartsWith("$profile\", 'OrdinalIgnoreCase') })) { continue }
+                          Clear-Profile $profile $now
+                      }
+                  }
+              }
+          }
+
+          if ($MyInvocation.InvocationName -ne '.') {
+              $root = "$HOME\Documents\git\realm-sidecar\target"
+              if ($Apply) {
+                  $null = New-Item -ItemType Directory -Force -Path $base
+                  $count = (Invoke-Cleanup $root | Measure-Object).Count
+                  "$(Get-Date -Format o) removed $count compiler files or incremental directories" | Set-Content "$base\last-run.log"
+              } else {
+                  Invoke-Cleanup $root
+              }
+          }
+          '@
+          $null = New-Item -ItemType Directory -Force -Path (Split-Path $path)
+          [IO.File]::WriteAllText($path, $cleanup.Replace([string][char]13, ''))
+          $action = New-ScheduledTaskAction -Execute "$env:SystemRoot\System32\WindowsPowerShell\v1.0\powershell.exe" -Argument ('-NoProfile -NonInteractive -ExecutionPolicy RemoteSigned -File "' + $path + '" -Apply')
+          $principal = New-ScheduledTaskPrincipal -UserId $env:USERNAME -LogonType S4U -RunLevel Limited
+          $settings = New-ScheduledTaskSettingsSet -StartWhenAvailable -MultipleInstances IgnoreNew -ExecutionTimeLimit (New-TimeSpan -Minutes 30)
+          $trigger = New-ScheduledTaskTrigger -Daily -At '05:30'
+          Register-ScheduledTask -TaskName realm-cache-cleanup -Action $action -Trigger $trigger -Principal $principal -Settings $settings -Force | Out-Null

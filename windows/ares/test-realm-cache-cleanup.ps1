@@ -1,5 +1,12 @@
 $ErrorActionPreference = 'Stop'
-. "$PSScriptRoot\realm-cache-cleanup.ps1"
+$config = (Get-Content -Raw -LiteralPath "$PSScriptRoot/cleanup.dsc.yaml").Replace([string][char]13, '')
+$script = ($config.Split([string[]]@('$cleanup = @'''), 2, 'None')[1] -split "\n          '@")[0].TrimStart([char]10) -replace '(?m)^          ', ''
+$hash = [Security.Cryptography.SHA256]::Create().ComputeHash([Text.Encoding]::UTF8.GetBytes($script))
+if (!$config.Contains([BitConverter]::ToString($hash).Replace('-', '').ToLowerInvariant())) {
+  throw 'Task drift check does not match the installed cleanup script'
+}
+
+. ([scriptblock]::Create($script))
 $root = Join-Path $env:TEMP ([guid]::NewGuid().ToString())
 $profileDir = "$root\work\debug"
 $dep = "$profileDir\deps\libtest-0123456789abcdef.rlib"
