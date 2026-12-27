@@ -16,7 +16,7 @@ try {
     foreach ($dir in "$profileDir\.fingerprint", "$profileDir\deps", "$crate\s-123") {
         $null = New-Item -ItemType Directory -Force -Path $dir
     }
-    foreach ($file in '.cargo-lock', '.cargo-build-lock', '.cargo-artifact-lock', 'deps\notes.txt', 'test.exe') {
+    foreach ($file in 'deps\notes.txt', 'test.exe') {
         Set-Content "$profileDir\$file" 'fixture'
     }
     Set-Content "$crate\s-123\cache.bin" 'fixture'
@@ -25,11 +25,19 @@ try {
         $found = @(Clear-Profile $profileDir $now.AddDays($days))
         if ($found.Count -ne $expected) { throw "At $days days expected $expected items, got $found" }
     }
+    Assert-Count 8 0
+    Set-Content "$profileDir\.cargo-lock" 'fixture'
     Assert-Count 1 0
     Assert-Count 4 1
     Assert-Count 8 2
     $lock = [IO.File]::Open("$profileDir\.cargo-lock", 'Open','ReadWrite','None')
     try { Assert-Count 8 0 } finally { $lock.Dispose() }
+    foreach ($file in '.cargo-build-lock', '.cargo-artifact-lock') {
+        Set-Content "$profileDir\$file" 'fixture'
+        $lock = [IO.File]::Open("$profileDir\$file", 'Open','ReadWrite','None')
+        try { Assert-Count 8 0 } finally { $lock.Dispose() }
+        Assert-Count 8 2
+    }
     if (!(Test-Path $dep) -or !(Test-Path $crate)) { throw 'Dry run modified files' }
     $Apply = $true
     Assert-Count 8 2
