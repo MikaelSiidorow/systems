@@ -247,6 +247,31 @@ in
     };
   };
 
+  systemd.user.services.saha-heavy = {
+    description = "Publish Phobos job timings to Saha on Hestia";
+    unitConfig = {
+      ConditionUser = username;
+      ConditionPathExists = "%h/.local/state/saha-heavy/jobs.db";
+    };
+    serviceConfig = {
+      Type = "oneshot";
+      TimeoutStartSec = "45s";
+    };
+    path = with pkgs; [
+      coreutils
+      diffutils
+      openssh
+      rsync
+      sqlite
+    ];
+    script = builtins.readFile ./publish-heavy.sh;
+  };
+  systemd.user.timers.saha-heavy = {
+    wantedBy = [ "timers.target" ];
+    unitConfig.ConditionUser = username;
+    timerConfig.OnCalendar = "*:0/5";
+  };
+
   systemd.user.slices.heavy.sliceConfig = {
     CPUWeight = 25;
     IOWeight = 25;

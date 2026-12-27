@@ -47,6 +47,8 @@ class Admission(unittest.TestCase):
                 ),
             )
         )
+        heavy.Path.home.return_value = runtime
+        heavy.Path.cwd.return_value = runtime / ".t3/worktrees/example/feature"
         self.enterContext(patch.object(heavy, "loaded", return_value=False))
         self.run_job = self.enterContext(patch.object(heavy, "run", return_value=42))
         self.ssh = self.enterContext(patch.object(heavy.subprocess, "Popen"))
@@ -58,6 +60,26 @@ class Admission(unittest.TestCase):
         self.child.communicate.return_value = (data, None)
         with patch.object(sys, "argv", ["heavy", *args, "--", "true"]):
             return heavy.main()
+
+    def test_history(self):
+        with patch.object(heavy, "probe", return_value="low"):
+            self.assertEqual(self.launch("--try", "--label", "private"), 75)
+        with patch.object(heavy, "probe", return_value=None):
+            self.run_job.return_value = 75
+            self.assertEqual(self.launch("--project", "other"), 75)
+        path = self.runtime / ".local/state/saha-heavy/jobs.db"
+        db = heavy.sqlite3.connect(path)
+        try:
+            rows = db.execute("SELECT project, run, result FROM jobs ORDER BY rowid")
+            self.assertEqual(rows.fetchone(), ("example", None, 75))
+            project, run, result = rows.fetchone()
+            self.assertEqual((project, result), ("other", 75))
+            self.assertIsNotNone(run)
+        finally:
+            db.close()
+        self.assertNotIn(b"private", path.read_bytes())
+        with patch.object(heavy, "record", side_effect=OSError):
+            self.assertEqual(self.launch(), 75)
 
     def test_both_entry_points(self):
         for ssh in (True, False):
