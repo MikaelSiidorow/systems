@@ -5,11 +5,13 @@ import fcntl
 import itertools
 import json
 import os
+import re
 import signal
+import sqlite3
 import subprocess
 import sys
 import time
-from contextlib import ExitStack
+from contextlib import ExitStack, suppress
 from pathlib import Path
 
 UNIT = "heavy-job.scope"
@@ -231,6 +233,13 @@ def memory_sample(pid=None):
         return None
 
 
+def report(message):
+    # A disconnected reader must not turn a finished job into exit 120
+    # when Python flushes buffered stderr at shutdown.
+    with suppress(OSError):
+        os.write(2, (message + "\n").encode())
+
+
 def run(args, command):
     for name, value in (
         ("CARGO_BUILD_JOBS", "4"),
@@ -284,14 +293,59 @@ def run(args, command):
                 sys.exit(stop.stderr.strip() or "heavy: scope teardown failed")
         child.wait()
     if sample or child.returncode:
-        print(
+        report(
             f"heavy: MemoryHigh={args.memory_gib} GiB, last sample: "
-            f"{sample or 'unavailable'}",
-            file=sys.stderr,
+            f"{sample or 'unavailable'}"
         )
     return cancelled or (
         child.returncode if child.returncode >= 0 else 128 - child.returncode
     )
+
+
+PROJECT = re.compile(r"[A-Za-z0-9_][A-Za-z0-9_.-]{0,99}")
+
+
+def project_name():
+    # Only use known checkout layouts. Scratch paths and labels are private.
+    cwd = Path.cwd()
+    home = Path.home()
+    for root in (home / ".t3/projects", home / ".t3/worktrees", home / "git"):
+        if cwd != root and cwd.is_relative_to(root):
+            name = cwd.relative_to(root).parts[0]
+            if PROJECT.fullmatch(name):
+                return name
+    return ""
+
+
+def record(args, start, result):
+    end = time.monotonic()
+    stop = args.admitted if args.admitted is not None else end
+    queue = round((stop - start) * 1000)
+    ran = None if args.admitted is None else round((end - stop) * 1000)
+    state = Path.home() / ".local/state/saha-heavy"
+    state.mkdir(mode=0o700, parents=True, exist_ok=True)
+    db = sqlite3.connect(state / "jobs.db", timeout=0.1)
+    try:
+        with db:
+            db.execute(
+                "CREATE TABLE IF NOT EXISTS jobs "
+                "(at INTEGER, project TEXT, queue INTEGER, admission INTEGER, "
+                "run INTEGER, result INTEGER)"
+            )
+            db.execute(
+                "INSERT INTO jobs VALUES (?,?,?,?,?,?)",
+                (
+                    int(time.time() * 1000),
+                    args.project or "",
+                    queue,
+                    None if args.admission is None else round(args.admission * 1000),
+                    ran,
+                    result,
+                ),
+            )
+            db.execute("DELETE FROM jobs WHERE rowid <= last_insert_rowid() - 10000")
+    finally:
+        db.close()
 
 
 def main():
@@ -325,9 +379,12 @@ def main():
         action="store_true",
         help="mark a timed batch in the single FIFO queue",
     )
+    parser.add_argument("--project", help="Saha project name for scratch builds")
     parser.add_argument("--label", default="Phobos heavy job")
     parser.add_argument("command", nargs=argparse.REMAINDER)
     args = parser.parse_args()
+    if args.project is not None and not PROJECT.fullmatch(args.project):
+        parser.error("--project needs a repository name without a path")
     args.description = f"{args.label} (supervisor {os.getpid()})".strip()
     if args.exclusive:
         args.description = "[exclusive] " + args.description
@@ -382,7 +439,24 @@ def main():
     for sig in (signal.SIGINT, signal.SIGHUP, signal.SIGTERM):
         signal.signal(sig, cancel)
 
+    with suppress(OSError, RuntimeError):
+        args.project = args.project or project_name()
     start = time.monotonic()
+    args.admission = None
+    args.admitted = None
+    result = None
+    try:
+        result = supervise(runtime, args, command, start)
+        return result
+    finally:
+        # After ticket and slot release. Telemetry must never change the exit.
+        try:
+            record(args, start, result)
+        except (OSError, sqlite3.Error, RuntimeError):
+            report("heavy: timing unavailable")
+
+
+def supervise(runtime, args, command, start):
     with (runtime / "heavy.lock").open("a") as lock, ExitStack() as stack:
         ticket = None
         # Python closes the descriptor on exec. Only the supervisor owns it.
@@ -412,20 +486,18 @@ def main():
         checking = time.monotonic()
         print(f"heavy: slot wait {checking - start:.2f}s", file=sys.stderr)
         allowed = admit(lock, ticket, args, start)
-        print(f"heavy: admission {time.monotonic() - checking:.2f}s", file=sys.stderr)
+        args.admission = time.monotonic() - checking
+        print(f"heavy: admission {args.admission:.2f}s", file=sys.stderr)
         if cancelled:
             return cancelled
         if not allowed:
             print("heavy: admission denied", file=sys.stderr)
             return 75
-        admitted = time.monotonic()
+        admitted = args.admitted = time.monotonic()
         print(f"heavy: queued {admitted - start:.2f}s", file=sys.stderr)
         publish(lock, ticket, "admitted (starting, running or draining scope)")
         result = run(args, command)
-        print(
-            f"heavy: ran {time.monotonic() - admitted:.2f}s, exit {result}",
-            file=sys.stderr,
-        )
+        report(f"heavy: ran {time.monotonic() - admitted:.2f}s, exit {result}")
         return result
 
 

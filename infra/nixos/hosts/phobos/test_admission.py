@@ -47,6 +47,8 @@ class Admission(unittest.TestCase):
                 ),
             )
         )
+        heavy.Path.home.return_value = runtime
+        heavy.Path.cwd.return_value = runtime / ".t3/worktrees/example/feature"
         self.enterContext(patch.object(heavy, "loaded", return_value=False))
         self.run_job = self.enterContext(patch.object(heavy, "run", return_value=42))
         self.ssh = self.enterContext(patch.object(heavy.subprocess, "Popen"))
@@ -58,6 +60,51 @@ class Admission(unittest.TestCase):
         self.child.communicate.return_value = (data, None)
         with patch.object(sys, "argv", ["heavy", *args, "--", "true"]):
             return heavy.main()
+
+    def test_history(self):
+        with patch.object(heavy, "probe", return_value="low"):
+            self.assertEqual(self.launch("--try", "--label", "private"), 75)
+        with patch.object(heavy, "probe", return_value=None):
+            self.run_job.return_value = 75
+            self.assertEqual(self.launch("--project", "other"), 75)
+        path = self.runtime / ".local/state/saha-heavy/jobs.db"
+        db = heavy.sqlite3.connect(path)
+        try:
+            rows = db.execute("SELECT project, run, result FROM jobs ORDER BY rowid")
+            self.assertEqual(rows.fetchone(), ("example", None, 75))
+            project, run, result = rows.fetchone()
+            self.assertEqual((project, result), ("other", 75))
+            self.assertIsNotNone(run)
+        finally:
+            db.close()
+        self.assertNotIn(b"private", path.read_bytes())
+        with patch.object(heavy, "record", side_effect=OSError):
+            self.assertEqual(self.launch(), 75)
+
+    def test_skipped_admission_and_lost_output(self):
+        with (self.runtime / "heavy.lock").open("a") as owner:
+            fcntl.flock(owner, fcntl.LOCK_EX)
+            self.assertEqual(self.launch("--try"), 75)
+
+        with patch.object(os, "write", side_effect=BrokenPipeError):
+
+            def finish(*_):
+                heavy.Path.cwd.side_effect = FileNotFoundError
+                return 42
+
+            self.run_job.side_effect = finish
+            self.assertEqual(self.launch(), 42)
+        db = heavy.sqlite3.connect(self.runtime / ".local/state/saha-heavy/jobs.db")
+        try:
+            rows = db.execute(
+                "SELECT project, admission, result FROM jobs ORDER BY rowid"
+            )
+            self.assertEqual(rows.fetchone(), ("example", None, 75))
+            project, admission, result = rows.fetchone()
+            self.assertEqual((project, result), ("example", 42))
+            self.assertIsNotNone(admission)
+        finally:
+            db.close()
 
     def test_both_entry_points(self):
         for ssh in (True, False):
@@ -336,7 +383,7 @@ class ScopeMemory(unittest.TestCase):
             patch.object(
                 heavy, "memory_sample", return_value="high_events=3"
             ) as sample,
-            patch.object(sys, "stderr", new_callable=io.StringIO) as stderr,
+            patch.object(os, "write") as stderr,
         ):
             child = start.return_value
             child.pid = 123
@@ -356,7 +403,7 @@ class ScopeMemory(unittest.TestCase):
             self.assertIn("--property=MemoryHigh=5120M", flags)
             self.assertNotIn("MemoryMax", " ".join(flags))
             self.assertNotIn("MemorySwapMax", " ".join(flags))
-            self.assertIn("high_events=3", stderr.getvalue())
+            self.assertIn(b"high_events=3", stderr.call_args.args[1])
 
     def test_descendant_counters_and_scope_disappearance(self):
         with tempfile.TemporaryDirectory() as tmp:

@@ -144,6 +144,30 @@ wrapper stops leftover processes. Set total fan-out explicitly for parallel
 runners. Cargo and Rayon default to four workers each and Rust tests to two
 threads unless already configured.
 
+### Project timings in Saha
+
+From a scratch directory or a checkout with a different name, use `heavy --project saha -- cargo test`.
+Otherwise the launcher takes the first directory under `~/git`,
+`~/.t3/projects` or `~/.t3/worktrees`. Other locations are unattributed.
+Use a repository name without an owner. Saha matches it to a full name
+only when the owner is unambiguous.
+
+After releasing the slot, the outer supervisor records up to 10,000 attempts
+in `~/.local/state/saha-heavy/jobs.db`. Each has a completion time, project,
+queue time (including Windows admission), admission time, run time and exit
+code. A missing run means the job never started. A killed supervisor or a
+failed local write can leave a gap. Commands, output, labels and paths stay
+out of the snapshot.
+
+Every five minutes the Phobos user timer `saha-heavy.timer` sends changed
+snapshots over SSH to Hestia's `/var/lib/saha-resources/phobos-heavy.json`.
+A failed transfer retries on the next tick. Check
+`journalctl --user -u saha-heavy` on Phobos and the latest attempt on the
+Saha project page. The page uses captured output when it has no launcher
+records for the period. Queue and run times can overlap other agent work.
+
+### Scope limits
+
 The supervisor holds a per-user flock through teardown. A fixed systemd
 scope keeps the slot busy if the supervisor dies. Ctrl-C or a delivered
 hangup cancels the job. A lost connection can leave it running until the
