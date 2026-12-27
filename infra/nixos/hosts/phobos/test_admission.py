@@ -86,10 +86,9 @@ class Admission(unittest.TestCase):
             fcntl.flock(owner, fcntl.LOCK_EX)
             self.assertEqual(self.launch("--try"), 75)
 
-        with patch.object(sys, "stderr") as stream:
+        with patch.object(os, "write", side_effect=BrokenPipeError):
 
             def finish(*_):
-                stream.write.side_effect = BrokenPipeError
                 heavy.Path.cwd.side_effect = FileNotFoundError
                 return 42
 
@@ -384,7 +383,7 @@ class ScopeMemory(unittest.TestCase):
             patch.object(
                 heavy, "memory_sample", return_value="high_events=3"
             ) as sample,
-            patch.object(sys, "stderr", new_callable=io.StringIO) as stderr,
+            patch.object(os, "write") as stderr,
         ):
             child = start.return_value
             child.pid = 123
@@ -404,7 +403,7 @@ class ScopeMemory(unittest.TestCase):
             self.assertIn("--property=MemoryHigh=5120M", flags)
             self.assertNotIn("MemoryMax", " ".join(flags))
             self.assertNotIn("MemorySwapMax", " ".join(flags))
-            self.assertIn("high_events=3", stderr.getvalue())
+            self.assertIn(b"high_events=3", stderr.call_args.args[1])
 
     def test_descendant_counters_and_scope_disappearance(self):
         with tempfile.TemporaryDirectory() as tmp:

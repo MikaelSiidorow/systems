@@ -233,6 +233,13 @@ def memory_sample(pid=None):
         return None
 
 
+def report(message):
+    # A disconnected reader must not turn a finished job into exit 120
+    # when Python flushes buffered stderr at shutdown.
+    with suppress(OSError):
+        os.write(2, (message + "\n").encode())
+
+
 def run(args, command):
     for name, value in (
         ("CARGO_BUILD_JOBS", "4"),
@@ -286,12 +293,10 @@ def run(args, command):
                 sys.exit(stop.stderr.strip() or "heavy: scope teardown failed")
         child.wait()
     if sample or child.returncode:
-        with suppress(OSError, ValueError):
-            print(
-                f"heavy: MemoryHigh={args.memory_gib} GiB, last sample: "
-                f"{sample or 'unavailable'}",
-                file=sys.stderr,
-            )
+        report(
+            f"heavy: MemoryHigh={args.memory_gib} GiB, last sample: "
+            f"{sample or 'unavailable'}"
+        )
     return cancelled or (
         child.returncode if child.returncode >= 0 else 128 - child.returncode
     )
@@ -448,8 +453,7 @@ def main():
         try:
             record(args, start, result)
         except (OSError, sqlite3.Error, RuntimeError):
-            with suppress(OSError, ValueError):
-                print("heavy: timing unavailable", file=sys.stderr)
+            report("heavy: timing unavailable")
 
 
 def supervise(runtime, args, command, start):
@@ -493,11 +497,7 @@ def supervise(runtime, args, command, start):
         print(f"heavy: queued {admitted - start:.2f}s", file=sys.stderr)
         publish(lock, ticket, "admitted (starting, running or draining scope)")
         result = run(args, command)
-        with suppress(OSError, ValueError):
-            print(
-                f"heavy: ran {time.monotonic() - admitted:.2f}s, exit {result}",
-                file=sys.stderr,
-            )
+        report(f"heavy: ran {time.monotonic() - admitted:.2f}s, exit {result}")
         return result
 
 
