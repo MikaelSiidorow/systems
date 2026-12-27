@@ -68,12 +68,13 @@ class Admission(unittest.TestCase):
             ("repo", "sample dev shell", "sample"),
         ):
             with self.subTest(folder=folder):
-                root = self.runtime / expected / folder
+                scratch = self.runtime / ("build-" + folder)
+                root = scratch / folder
                 root.mkdir(parents=True)
                 (root / "flake.nix").write_text(
                     '{\n  description = "' + description + '";\n}'
                 )
-                heavy.Path.cwd.return_value = self.runtime / expected
+                heavy.Path.cwd.return_value = scratch
                 self.assertEqual(self.launch(), 42)
         self.assertEqual(self.launch("--project", "override"), 42)
         db = heavy.sqlite3.connect(self.runtime / ".local/state/saha-heavy/jobs.db")
@@ -100,14 +101,22 @@ class Admission(unittest.TestCase):
                 '{ description = "' + sub + ' development shell"; }'
             )
         self.assertEqual(heavy.project_name(), "")
-        (root / "source/flake.nix").unlink()
-        (root / "source/flake.nix").symlink_to(root / "repo/flake.nix")
+        flake.write_text('{ description = "Harness development shell"; }')
         (root / "repo").rename(self.runtime / "external")
+        self.assertEqual(heavy.project_name(), "")
+        flake.write_text('{ description = "Unrelated project"; }')
+        self.assertEqual(heavy.project_name(), "")
+        flake.unlink()
+        (root / "source/flake.nix").unlink()
+        (root / "source/flake.nix").symlink_to(self.runtime / "external/flake.nix")
         (root / "repo").symlink_to(self.runtime / "external")
         os.mkfifo(flake)
         self.assertEqual(heavy.project_name(), "")
 
     def test_history(self):
+        checkout = heavy.Path.cwd.return_value
+        checkout.mkdir(parents=True)
+        (checkout / "flake.nix").write_text('{ description = "Other dev shell"; }')
         with patch.object(heavy, "probe", return_value="low"):
             self.assertEqual(self.launch("--try", "--label", "private"), 75)
         with patch.object(heavy, "probe", return_value=None):

@@ -259,7 +259,7 @@ in the admission estimate even when Nix runs it outside the scope. Compare
 scope events, elapsed time, Windows paging and disk writes before tightening
 limits. Extra file cache reclaim can increase disk traffic.
 
-Run `python3 infra/nixos/hosts/phobos/test_admission.py` for offline tests.
+Run `timeout 15 python3 infra/nixos/hosts/phobos/test_admission.py` for offline tests.
 With an idle slot and enough Windows headroom, exercise the installed wrapper
 with `timeout 180 bash infra/nixos/hosts/phobos/test-heavy.sh` from the repo root.
 The test deliberately kills one supervisor to check orphan handling.

@@ -316,12 +316,19 @@ SHELL_NAME = re.compile(
 
 def shell_project(root):
     # A FIFO or symlink in a staged checkout must not stall or redirect a read.
-    with suppress(OSError), ExitStack() as stack:
-        directory = os.open(root, os.O_DIRECTORY | os.O_NOFOLLOW)
-        stack.callback(os.close, directory)
-        fd = os.open(
-            "flake.nix", os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK, dir_fd=directory
-        )
+    with ExitStack() as stack:
+        try:
+            directory = os.open(root, os.O_DIRECTORY | os.O_NOFOLLOW)
+            stack.callback(os.close, directory)
+            fd = os.open(
+                "flake.nix",
+                os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK,
+                dir_fd=directory,
+            )
+        except FileNotFoundError:
+            return None
+        except OSError:
+            return ""
         stack.callback(os.close, fd)
         info = os.fstat(fd)
         if info.st_uid == os.getuid() and stat.S_ISREG(info.st_mode):
@@ -344,11 +351,11 @@ def project_name():
                 return name
     if home not in cwd.parents and Path("/tmp") not in cwd.parents:
         return ""
-    name = shell_project(cwd)
-    if name:
-        return name
-    # Some launchers stage a single checkout below the job directory.
-    names = {shell_project(cwd / sub) for sub in ("source", "repo")} - {""}
+    # A wrapper and its staged checkout may describe different projects.
+    # Ignore missing files only. An unreadable or unfamiliar flake vetoes a match.
+    names = {shell_project(root) for root in (cwd, cwd / "source", cwd / "repo")} - {
+        None
+    }
     return names.pop() if len(names) == 1 else ""
 
 
