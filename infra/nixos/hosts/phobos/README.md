@@ -113,14 +113,27 @@ heavy --exclusive --label timing -- tools/host-lock exclusive ./benchmark
 heavy status
 ```
 
-By default the queue waits indefinitely for the slot, then up to 120 seconds
-for Windows headroom. A positive `--wait` bounds both phases together.
-`--try` (or `--wait 0`) returns immediately if busy or makes one measurement
-if free. Allow about eight seconds for a measurement, capped at 18 seconds.
-A refusal returns 75. Within each class tickets run in registration order. Even `--try`
-cannot pass a queued job. A head job waiting for Windows memory blocks
-smaller jobs too. Use a finite `--wait` for unattended sessions. A dropped
-connection that delivers no signal can leave a live waiter in line.
+By default the queue waits indefinitely for the slot and allows 120 seconds
+of Windows memory checks and retries in total. A positive `--wait` bounds
+both phases together. `--try` (or `--wait 0`) returns immediately if busy
+or makes one measurement if free. Allow about eight seconds for a
+measurement, capped at 18 seconds. A refusal returns 75. Use a finite
+`--wait` for unattended sessions. A dropped connection that delivers no
+signal can leave a live waiter in line.
+
+Tickets normally run in registration order within each class. If a valid
+Windows sample shows too little RAM or commit headroom without excessive
+paging, the waiting owner can let a smaller job go first. It offers the
+slot to the first queued job in turn order whose entire budget fits both
+minima. With a finite wait, the declared runtime, two probes and teardown
+must also fit the remaining wait. The smaller job takes a fresh measurement.
+If refused, it immediately returns the slot and keeps its place unless
+it is a one-shot check or its deadline expired.
+
+The original owner gets the next turn after each offer, including a
+cancelled or failed one. After two offers it holds the slot until admitted
+or done waiting. There is no chain of offers. Missing data, stale samples
+and paging never trigger one. A new `--try` cannot pass a queued job.
 
 Use `--short` for checks that fit in 120 seconds, including project lock
 wait. It takes one Windows measurement and gives up the turn on refusal.
@@ -131,7 +144,7 @@ While both classes wait, short and ordinary jobs alternate at handoff.
 After an ordinary job the oldest short check goes first, then the oldest
 ordinary job gets the next turn. A granted turn counts even if admission
 fails. Either class can use consecutive turns while the other is empty.
-The current owner keeps the single slot through admission and teardown.
+Once admitted, the owner keeps the single slot through teardown.
 A short check can still wait for a long benchmark already in progress.
 
 For timings, put `--exclusive` on the **outer** launcher before the project
@@ -148,7 +161,7 @@ supervisor, which may have exited. Only use the live slot owner for cancellation
 A cancelled or dead waiter loses its ticket when the descriptor closes,
 and the next queue
 scan removes the file. Older launchers still share the slot lock but can
-bypass ticket order. Let them drain before relying on alternation after upgrade.
+bypass ticket order. Let them drain before relying on handoffs after upgrade.
 
 Slot wait, Windows admission and total queue time go to stderr. Run time
 includes any project lock wait. Measure that delay inside the project.

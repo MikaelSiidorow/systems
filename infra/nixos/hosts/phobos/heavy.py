@@ -13,6 +13,7 @@ import subprocess
 import sys
 import time
 from contextlib import ExitStack, suppress
+from dataclasses import dataclass
 from pathlib import Path
 
 UNIT = "heavy-job.scope"
@@ -24,6 +25,15 @@ cancelled = 0
 PROBE = """git --no-replace-objects -C "$HOME/.t3/projects/saha" cat-file blob 9290932671b9bbacbe5ec61f2058aa103a1679a7 |
 timeout 14 ssh -T -o BatchMode=yes ares 'powershell.exe -NoProfile -NonInteractive -Command "& ([scriptblock]::Create([Console]::In.ReadToEnd())) -Samples 7"'"""
 GIB = 1024**3
+MAX_PASSES = 2
+PROBE_TIMEOUT = 18
+STOP_TIMEOUT = 5
+
+
+@dataclass(frozen=True)
+class Shortfall:
+    reason: str
+    available: int
 
 
 def pressure(data, required):
@@ -58,16 +68,16 @@ def pressure(data, required):
     pages_in = rows[-1]["pagesIn"] - rows[0]["pagesIn"]
     pages_out = rows[-1]["pagesOut"] - rows[0]["pagesOut"]
     amounts = f"Windows RAM {ram / GIB:.2f} GiB, commit free {commit / GIB:.2f} GiB, need {required} GiB each"
-    if min(ram, commit) < required * GIB:
-        return amounts
     if pages_in > 16384 or pages_out > 1024:
         return f"{amounts}, paging ({pages_in} pages in, {pages_out} out)"
+    if min(ram, commit) < required * GIB:
+        return Shortfall(amounts, min(ram, commit))
     print(f"heavy: {amounts}", file=sys.stderr)
     return None
 
 
 def probe(deadline, required):
-    end = min(deadline, time.monotonic() + 18)
+    end = min(deadline, time.monotonic() + PROBE_TIMEOUT)
     try:
         with subprocess.Popen(
             ["ssh", "-nT", "-o", "BatchMode=yes", "hestia", PROBE],
@@ -111,13 +121,51 @@ def live_tickets(runtime):
 SHORT = "heavy.ticket.short."
 
 
-def turn_order(tickets, previous):
+def turn_order(tickets, previous, priority=()):
     # Alternate while both classes wait. The slot record survives handoff,
     # including a denied admission or a killed supervisor. Labels are opaque.
-    short = [t for t in tickets if t.name.startswith(SHORT)]
-    regular = [t for t in tickets if not t.name.startswith(SHORT)]
+    rest = [t for t in tickets if t not in priority]
+    short = [t for t in rest if t.name.startswith(SHORT)]
+    regular = [t for t in rest if not t.name.startswith(SHORT)]
+    if priority:
+        previous = priority[-1].name
     groups = (regular, short) if previous.startswith(SHORT) else (short, regular)
-    return [t for pair in itertools.zip_longest(*groups) for t in pair if t]
+    return list(priority) + [
+        t for pair in itertools.zip_longest(*groups) for t in pair if t
+    ]
+
+
+def handoff(runtime, tickets):
+    # Under heavy.guard. Only live ticket names count, even after SIGKILL.
+    path = runtime / "heavy.handoff"
+    if not path.exists():
+        return []
+    live = {t.name: t for t in tickets}
+    return [live[name] for name in path.read_text().split() if name in live]
+
+
+def offer_turn(ticket, available, remaining):
+    runtime = ticket.parent
+    with (runtime / "heavy.guard").open("a") as guard:
+        if not try_lock(guard):
+            return False
+        waiting = [t for t in live_tickets(runtime) if t != ticket]
+        for other in turn_order(waiting, ticket.name):
+            # Older tickets carry no budget. Never infer one from a label.
+            budget, _, seconds = other.stem.rsplit(".", 1)[-1].partition("-")
+            if not budget.isdecimal() or not seconds.isdecimal():
+                continue
+            if int(budget) > available:
+                continue
+            # Leave time for both fresh probes and scope teardown.
+            if (
+                remaining is not None
+                and int(seconds) + 2 * PROBE_TIMEOUT + STOP_TIMEOUT > remaining
+            ):
+                continue
+            (runtime / "heavy.handoff").write_text(f"{other.name}\n{ticket.name}\n")
+            return True
+    return False
 
 
 def take_turn(runtime, stack, ticket, lock, args):
@@ -132,7 +180,10 @@ def take_turn(runtime, stack, ticket, lock, args):
             if tickets:
                 number = max(number, int(tickets[-1].suffix[1:]) + 1)
             prefix = SHORT if args.short else "heavy.ticket."
-            ticket = runtime / f"{prefix}{number:020d}"
+            ticket = (
+                runtime
+                / f"{prefix}{int(args.required * GIB)}-{args.runtime}.{number:020d}"
+            )
             file = stack.enter_context(ticket.open("x"))
             fcntl.flock(file, fcntl.LOCK_EX)
             print(args.description, file=file, flush=True)
@@ -140,9 +191,16 @@ def take_turn(runtime, stack, ticket, lock, args):
         if not try_lock(lock):
             return ticket, False
         lock.seek(0)
-        if turn_order(tickets, lock.readline().strip())[0] != ticket:
+        priority = handoff(runtime, tickets)
+        if turn_order(tickets, lock.readline().strip(), priority)[0] != ticket:
             fcntl.flock(lock, fcntl.LOCK_UN)
             return ticket, False
+        args.borrowed = len(priority) == 2
+        path = runtime / "heavy.handoff"
+        if args.borrowed:
+            path.write_text(priority[1].name)
+        else:
+            path.unlink(missing_ok=True)
         publish(lock, ticket, "waiting for prior scope to drain")
         return ticket, True
 
@@ -170,7 +228,8 @@ def queue_status(runtime):
             print("Slot transitioning or held by an older launcher")
         else:
             print("No slot owner")
-        for position, ticket in enumerate(turn_order(tickets, token), 1):
+        order = turn_order(tickets, token, handoff(runtime, tickets))
+        for position, ticket in enumerate(order, 1):
             reason = "waiting for slot" if position == 1 else "waiting for earlier jobs"
             print(f"Queue {position}: {ticket.read_text().strip()} ({reason})")
 
@@ -182,10 +241,10 @@ def publish(lock, ticket, reason):
 
 def admit(lock, ticket, args, start):
     # Only the slot owner samples. Bound the memory wait even without --wait.
-    deadline = start + args.wait if args.wait else time.monotonic() + 120
+    deadline = start + args.wait if args.wait else time.monotonic() + args.remaining
 
     reserve = args.reserve_gib
-    required = reserve + args.memory_gib + args.external_gib
+    required = args.required
     budget = (
         f"need {required} GiB each (Windows {reserve}, "
         f"scope {args.memory_gib}, external {args.external_gib})"
@@ -198,10 +257,31 @@ def admit(lock, ticket, args, start):
             return False
         if reason is None:
             return time.monotonic() < deadline
-        print(f"heavy: {reason}", file=sys.stderr)
-        publish(lock, ticket, reason)
+        low = isinstance(reason, Shortfall)
+        message = reason.reason if low else reason
+        print(f"heavy: {message}", file=sys.stderr)
+        publish(lock, ticket, message)
         if args.wait == 0 or args.short:
             return False
+        if args.borrowed:
+            # The offer is a scheduling hint. A failed fresh probe returns
+            # the slot immediately, keeping this ordinary ticket queued.
+            return None
+        if (
+            low
+            and args.passes < MAX_PASSES
+            and offer_turn(
+                ticket,
+                reason.available,
+                deadline - time.monotonic() if args.wait else None,
+            )
+        ):
+            args.passes += 1
+            print(
+                f"heavy: yielding for a smaller job ({args.passes}/{MAX_PASSES})",
+                file=sys.stderr,
+            )
+            return None
         retry = min(deadline, time.monotonic() + 10)
         while not cancelled and time.monotonic() < retry:
             time.sleep(0.25)
@@ -282,7 +362,7 @@ def run(args, command):
             "--description=" + description,
             f"--property=MemoryHigh={int(args.memory_gib * 1024)}M",
             f"--property=RuntimeMaxSec={args.runtime}",
-            "--property=TimeoutStopSec=5",
+            f"--property=TimeoutStopSec={STOP_TIMEOUT}",
             "--",
             *command,
         ]
@@ -483,6 +563,9 @@ def main():
         args.memory_gib = 4
         args.reserve_gib = 4
 
+    args.required = args.reserve_gib + args.memory_gib + args.external_gib
+    args.passes = 0
+    args.remaining = 120
     runtime = Path(f"/run/user/{os.getuid()}")
     os.environ.setdefault("XDG_RUNTIME_DIR", str(runtime))
     if command == ["status"]:
@@ -548,7 +631,23 @@ def supervise(runtime, args, command, start):
             if not owner:
                 ticket, owner = take_turn(runtime, stack, ticket, lock, args)
             if owner and not loaded():
-                break
+                checking = time.monotonic()
+                prior = args.admission or 0
+                print(
+                    f"heavy: slot wait {checking - start - prior:.2f}s", file=sys.stderr
+                )
+                allowed = admit(lock, ticket, args, start)
+                elapsed = time.monotonic() - checking
+                args.admission = prior + elapsed
+                print(f"heavy: admission {args.admission:.2f}s", file=sys.stderr)
+                if allowed is True:
+                    break
+                args.remaining -= elapsed
+                if allowed is False or (not args.wait and args.remaining <= 0):
+                    print("heavy: admission denied", file=sys.stderr)
+                    return cancelled or 75
+                fcntl.flock(lock, fcntl.LOCK_UN)
+                owner = False
             if args.wait == 0:
                 print("heavy: busy", file=sys.stderr)
                 return 75
@@ -558,16 +657,6 @@ def supervise(runtime, args, command, start):
             time.sleep(0.25)
         if cancelled:
             return cancelled
-        checking = time.monotonic()
-        print(f"heavy: slot wait {checking - start:.2f}s", file=sys.stderr)
-        allowed = admit(lock, ticket, args, start)
-        args.admission = time.monotonic() - checking
-        print(f"heavy: admission {args.admission:.2f}s", file=sys.stderr)
-        if cancelled:
-            return cancelled
-        if not allowed:
-            print("heavy: admission denied", file=sys.stderr)
-            return 75
         admitted = args.admitted = time.monotonic()
         print(f"heavy: queued {admitted - start:.2f}s", file=sys.stderr)
         publish(lock, ticket, "admitted (starting, running or draining scope)")

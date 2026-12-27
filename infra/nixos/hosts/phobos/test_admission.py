@@ -309,7 +309,9 @@ class Admission(unittest.TestCase):
 
             def register(stack, name):
                 lock = stack.enter_context(path.open("a+"))
-                args = SimpleNamespace(wait=None, description=name, short=False)
+                args = SimpleNamespace(
+                    wait=None, description=name, short=False, required=8, runtime=120
+                )
                 ticket, owner = heavy.take_turn(self.runtime, stack, None, lock, args)
                 self.assertFalse(owner)
                 return self.runtime, stack, ticket, lock, args
@@ -338,17 +340,28 @@ class Admission(unittest.TestCase):
             self.assertNotIn("paging", self.status())
             self.ssh.assert_not_called()
 
+    def register(self, name, short=False, required=8):
+        stack = self.enterContext(ExitStack())
+        lock = stack.enter_context((self.runtime / "heavy.lock").open("a+"))
+        args = SimpleNamespace(
+            wait=None,
+            description=name,
+            short=short,
+            required=required,
+            runtime=120,
+            remaining=120,
+            passes=0,
+            reserve_gib=2,
+            memory_gib=required - 2,
+            external_gib=0,
+        )
+        ticket, owner = heavy.take_turn(self.runtime, stack, None, lock, args)
+        self.assertFalse(owner)
+        return self.runtime, stack, ticket, lock, args
+
     def test_short_turns_alternate_without_preempting_the_owner(self):
         path = self.runtime / "heavy.lock"
-
-        def register(name, short=False):
-            stack = self.enterContext(ExitStack())
-            lock = stack.enter_context(path.open("a+"))
-            args = SimpleNamespace(wait=None, description=name, short=short)
-            ticket, owner = heavy.take_turn(self.runtime, stack, None, lock, args)
-            self.assertFalse(owner)
-            return self.runtime, stack, ticket, lock, args
-
+        register = self.register
         with path.open("w") as old:
             fcntl.flock(old, fcntl.LOCK_EX)
             bench = register("[exclusive] bench")
@@ -380,6 +393,108 @@ class Admission(unittest.TestCase):
             self.assertTrue(heavy.take_turn(*job)[1])
             job[1].close()
         self.ssh.assert_not_called()
+
+    def test_only_two_fitting_jobs_can_pass_and_head_rechecks_each_time(self):
+        waiting = []
+        requests = []
+        low = heavy.Shortfall("low commit", 8 * heavy.GIB - 1)
+
+        def probe(deadline, required):
+            requests.append(required)
+            clock.return_value += 1
+            if not waiting:
+                # The oldest job misses by one byte.
+                self.register("too big")
+                waiting.extend(self.register(f"small{i}", required=6) for i in range(3))
+            if required == 6:
+                # The first offer went stale. It cannot run on the old reading.
+                return "paging" if requests.count(6) == 1 else None
+            return low if requests.count(14) <= 3 else None
+
+        def poll(seconds):
+            clock.return_value += seconds
+            if "Slot owner: large" in self.status():
+                return
+            self.assertLess(requests.count(6), 2)
+            small = waiting[0]
+            self.assertIn("Queue 1: small0", self.status())
+            self.assertFalse(heavy.take_turn(*waiting[1])[1])
+            self.assertTrue(heavy.take_turn(*small)[1])
+            self.assertIn("Queue 1: large", self.status())
+            _, stack, ticket, lock, args = small
+            allowed = heavy.admit(lock, ticket, args, 0)
+            if allowed:
+                stack.close()
+            else:
+                self.assertIsNone(allowed)
+                fcntl.flock(lock, fcntl.LOCK_UN)
+            self.assertIn("Queue 1: large", self.status())
+
+        clock = Mock(return_value=0)
+        with (
+            patch.object(heavy, "probe", side_effect=probe),
+            patch.object(heavy.time, "monotonic", clock),
+            patch.object(heavy.time, "sleep", poll),
+        ):
+            self.assertEqual(
+                self.launch(
+                    "--wait",
+                    "600",
+                    "--memory-gib",
+                    "5",
+                    "--external-gib",
+                    "7",
+                    "--label",
+                    "large",
+                ),
+                42,
+            )
+        self.assertEqual(requests, [14, 6, 14, 6, 14, 14])
+        # Four probes plus one retry delay. The two borrowed probes and
+        # polling time contribute to the queue only.
+        db = heavy.sqlite3.connect(self.runtime / ".local/state/saha-heavy/jobs.db")
+        try:
+            self.assertEqual(
+                db.execute(
+                    "SELECT project, queue, admission, run, result FROM jobs"
+                ).fetchall(),
+                [("example", 16500, 14000, 0, 42)],
+            )
+        finally:
+            db.close()
+        self.run_job.assert_called_once()
+
+    def test_cancelled_offer_returns_to_head_and_invalid_readings_never_yield(self):
+        with (self.runtime / "heavy.lock").open("a") as owner:
+            fcntl.flock(owner, fcntl.LOCK_EX)
+            head = self.register("large", required=10)
+        self.assertTrue(heavy.take_turn(*head)[1])
+        _, _, ticket, lock, args = head
+        small = self.register("small", short=True, required=6)
+        other = self.register("other", short=True, required=6)
+        with patch.dict(self.rows[-1], {"pagesOut": 1025}):
+            self.assertIn(
+                "paging", heavy.pressure("\n".join(map(json.dumps, self.rows)), 10)
+            )
+        with (
+            patch.object(heavy, "probe", side_effect=["invalid", None]),
+            patch.object(
+                heavy.time,
+                "sleep",
+                side_effect=lambda _: heavy.cancel(signal.SIGHUP, None),
+            ),
+        ):
+            self.assertFalse(heavy.admit(lock, ticket, args, 0))
+        self.assertEqual(args.passes, 0)
+        heavy.cancelled = 0
+        # A 120 s job plus two probes and teardown cannot fit in 160 s.
+        self.assertFalse(heavy.offer_turn(ticket, 6 * heavy.GIB, 160))
+        self.assertTrue(heavy.offer_turn(ticket, 6 * heavy.GIB, None))
+        fcntl.flock(lock, fcntl.LOCK_UN)
+        small[1].close()
+        self.assertIn("Queue 1: large", self.status())
+        self.assertFalse(heavy.take_turn(*other)[1])
+        self.assertTrue(heavy.take_turn(*head)[1])
 
     def test_short_limits_runtime_and_probes_without_discounting_memory(self):
         for flags in [("--runtime", "121"), ("--exclusive",), ("--runtime", "0")]:
