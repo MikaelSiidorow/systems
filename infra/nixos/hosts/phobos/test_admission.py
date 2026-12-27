@@ -81,6 +81,32 @@ class Admission(unittest.TestCase):
         with patch.object(heavy, "record", side_effect=OSError):
             self.assertEqual(self.launch(), 75)
 
+    def test_skipped_admission_and_lost_output(self):
+        with (self.runtime / "heavy.lock").open("a") as owner:
+            fcntl.flock(owner, fcntl.LOCK_EX)
+            self.assertEqual(self.launch("--try"), 75)
+
+        with patch.object(sys, "stderr") as stream:
+
+            def finish(*_):
+                stream.write.side_effect = BrokenPipeError
+                heavy.Path.cwd.side_effect = FileNotFoundError
+                return 42
+
+            self.run_job.side_effect = finish
+            self.assertEqual(self.launch(), 42)
+        db = heavy.sqlite3.connect(self.runtime / ".local/state/saha-heavy/jobs.db")
+        try:
+            rows = db.execute(
+                "SELECT project, admission, result FROM jobs ORDER BY rowid"
+            )
+            self.assertEqual(rows.fetchone(), ("example", None, 75))
+            project, admission, result = rows.fetchone()
+            self.assertEqual((project, result), ("example", 42))
+            self.assertIsNotNone(admission)
+        finally:
+            db.close()
+
     def test_both_entry_points(self):
         for ssh in (True, False):
             if ssh:

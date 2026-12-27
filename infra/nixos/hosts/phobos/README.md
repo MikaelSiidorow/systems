@@ -146,7 +146,7 @@ threads unless already configured.
 
 ### Project timings in Saha
 
-From a scratch directory, use `heavy --project saha -- cargo test`.
+From a scratch directory or a checkout with a different name, use `heavy --project saha -- cargo test`.
 Otherwise the launcher takes the first directory under `~/git`,
 `~/.t3/projects` or `~/.t3/worktrees`. Other locations are unattributed.
 Use a repository name without an owner. Saha matches it to a full name

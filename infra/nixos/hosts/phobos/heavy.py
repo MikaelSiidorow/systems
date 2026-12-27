@@ -11,7 +11,7 @@ import sqlite3
 import subprocess
 import sys
 import time
-from contextlib import ExitStack
+from contextlib import ExitStack, suppress
 from pathlib import Path
 
 UNIT = "heavy-job.scope"
@@ -286,11 +286,12 @@ def run(args, command):
                 sys.exit(stop.stderr.strip() or "heavy: scope teardown failed")
         child.wait()
     if sample or child.returncode:
-        print(
-            f"heavy: MemoryHigh={args.memory_gib} GiB, last sample: "
-            f"{sample or 'unavailable'}",
-            file=sys.stderr,
-        )
+        with suppress(OSError, ValueError):
+            print(
+                f"heavy: MemoryHigh={args.memory_gib} GiB, last sample: "
+                f"{sample or 'unavailable'}",
+                file=sys.stderr,
+            )
     return cancelled or (
         child.returncode if child.returncode >= 0 else 128 - child.returncode
     )
@@ -330,9 +331,9 @@ def record(args, start, result):
                 "INSERT INTO jobs VALUES (?,?,?,?,?,?)",
                 (
                     int(time.time() * 1000),
-                    args.project or project_name(),
+                    args.project or "",
                     queue,
-                    min(queue, round(args.admission * 1000)),
+                    None if args.admission is None else round(args.admission * 1000),
                     ran,
                     result,
                 ),
@@ -433,8 +434,10 @@ def main():
     for sig in (signal.SIGINT, signal.SIGHUP, signal.SIGTERM):
         signal.signal(sig, cancel)
 
+    with suppress(OSError, RuntimeError):
+        args.project = args.project or project_name()
     start = time.monotonic()
-    args.admission = 0
+    args.admission = None
     args.admitted = None
     result = None
     try:
@@ -445,7 +448,8 @@ def main():
         try:
             record(args, start, result)
         except (OSError, sqlite3.Error, RuntimeError):
-            print("heavy: timing unavailable", file=sys.stderr)
+            with suppress(OSError, ValueError):
+                print("heavy: timing unavailable", file=sys.stderr)
 
 
 def supervise(runtime, args, command, start):
@@ -478,7 +482,7 @@ def supervise(runtime, args, command, start):
         checking = time.monotonic()
         print(f"heavy: slot wait {checking - start:.2f}s", file=sys.stderr)
         allowed = admit(lock, ticket, args, start)
-        args.admission += time.monotonic() - checking
+        args.admission = time.monotonic() - checking
         print(f"heavy: admission {args.admission:.2f}s", file=sys.stderr)
         if cancelled:
             return cancelled
@@ -489,10 +493,11 @@ def supervise(runtime, args, command, start):
         print(f"heavy: queued {admitted - start:.2f}s", file=sys.stderr)
         publish(lock, ticket, "admitted (starting, running or draining scope)")
         result = run(args, command)
-        print(
-            f"heavy: ran {time.monotonic() - admitted:.2f}s, exit {result}",
-            file=sys.stderr,
-        )
+        with suppress(OSError, ValueError):
+            print(
+                f"heavy: ran {time.monotonic() - admitted:.2f}s, exit {result}",
+                file=sys.stderr,
+            )
         return result
 
 
