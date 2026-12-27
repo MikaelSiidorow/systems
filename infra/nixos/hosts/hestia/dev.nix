@@ -88,6 +88,27 @@ in
     };
   };
 
+  systemd.user.services.artifact-cleanup = {
+    description = "Remove old game test outputs and worktree caches";
+    unitConfig.ConditionUser = username;
+    path = [ pkgs.git ];
+    serviceConfig = {
+      Type = "oneshot";
+      ExecStart = "${pkgs.python3}/bin/python3 -I ${./artifact_cleanup.py} --apply";
+      Nice = 15;
+      IOSchedulingClass = "idle";
+    };
+  };
+  systemd.user.timers.artifact-cleanup = {
+    wantedBy = [ "timers.target" ];
+    unitConfig.ConditionUser = username;
+    timerConfig = {
+      OnCalendar = "*-*-* 05:15:00";
+      Persistent = true;
+      RandomizedDelaySec = "15min";
+    };
+  };
+
   # Prebuilt binaries (Playwright's browsers, npm and LSP downloads) expect a
   # generic Linux loader and libraries.
   programs.nix-ld = {
