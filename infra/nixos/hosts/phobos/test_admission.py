@@ -74,6 +74,8 @@ class Admission(unittest.TestCase):
                 (root / "flake.nix").write_text(
                     '{\n  description = "' + description + '";\n}'
                 )
+                if folder == ".":
+                    (root / "source").touch()
                 heavy.Path.cwd.return_value = scratch
                 self.assertEqual(self.launch(), 42)
         self.assertEqual(self.launch("--project", "override"), 42)
@@ -109,7 +111,11 @@ class Admission(unittest.TestCase):
         flake.unlink()
         (root / "source/flake.nix").unlink()
         (root / "source/flake.nix").symlink_to(self.runtime / "external/flake.nix")
+        self.assertEqual(heavy.project_name(), "")
+        (root / "source/flake.nix").unlink()
         (root / "repo").symlink_to(self.runtime / "external")
+        self.assertEqual(heavy.project_name(), "")
+        (root / "repo").unlink()
         os.mkfifo(flake)
         self.assertEqual(heavy.project_name(), "")
 

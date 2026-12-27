@@ -155,7 +155,8 @@ Without an override, the launcher uses the first directory under `~/git`,
 checks the start of `flake.nix` for a declaration such as
 `description = "Saha development shell";` and uses the lowercase name.
 It also recognizes a checkout staged in `source/` or `repo/`. It never
-evaluates the flake. Missing or conflicting names stay unattributed.
+evaluates the flake. At least one flake must be present, and every
+present flake must declare the same recognized name.
 Use `--project` when the shell name differs from the repository.
 
 After releasing the slot, the outer supervisor records up to 10,000 attempts

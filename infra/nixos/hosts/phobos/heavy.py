@@ -327,6 +327,9 @@ def shell_project(root):
             )
         except FileNotFoundError:
             return None
+        except NotADirectoryError:
+            # A regular file named source or repo cannot contain a flake.
+            return None if stat.S_ISREG(root.lstat().st_mode) else ""
         except OSError:
             return ""
         stack.callback(os.close, fd)
@@ -353,9 +356,8 @@ def project_name():
         return ""
     # A wrapper and its staged checkout may describe different projects.
     # Ignore missing files only. An unreadable or unfamiliar flake vetoes a match.
-    names = {shell_project(root) for root in (cwd, cwd / "source", cwd / "repo")} - {
-        None
-    }
+    names = {shell_project(root) for root in (cwd, cwd / "source", cwd / "repo")}
+    names.discard(None)
     return names.pop() if len(names) == 1 else ""
 
 
