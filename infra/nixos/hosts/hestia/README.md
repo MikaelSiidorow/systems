@@ -259,3 +259,25 @@ After HTTPS works, configure the Home Assistant app with
 external URL. Keep Tailscale enabled when using the external URL away from
 home. Chromecast devices on the home LAN use the public hostname with its
 private address and do not need Tailscale.
+
+## Generated files
+
+The user timer `artifact-cleanup.timer` runs daily between 05:15 and 05:30 local
+time and catches up after downtime. It checks Graverun, Stitchback Replay and
+T3 worktrees. It skips checkouts with visible processes using them, symlinks
+and files Git tracks or doesn't ignore.
+
+- After seven days, remove boss-test seed traces, Godot imports and Next.js
+  cache files.
+- After three days without changes in a demo-check run, remove only named
+  Stitchback demo binaries and packages at the top of the run. Keep the two
+  newest runs per export name, ignoring the revision suffix. There is no
+  reliable success marker. Screenshots, logs, captures and worktrees stay.
+- Saha's development archive is a replay source and stays outside this job.
+
+Preview from the repository root with
+`nix shell ./infra#nixosConfigurations.hestia.pkgs.python3 -c python3 -I infra/nixos/hosts/hestia/artifact_cleanup.py`.
+Reported sizes count each path, so hard links can reduce the actual savings.
+Inspect runs with `journalctl --user -u artifact-cleanup.service`. To pause,
+run `systemctl --user mask --now artifact-cleanup.timer`. To resume, unmask
+the timer and start it again.

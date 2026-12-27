@@ -225,3 +225,23 @@ After reinstalling phobos, run
 `ssh-keygen -t ed25519 -N '' -C phobos-ares-t3 -f ~/.ssh/id_ed25519_ares_t3`
 there. Replace its public key in both lists in [ssh.dsc.yaml](ssh.dsc.yaml),
 preserving the restrictions, and apply the SSH configuration from Hestia.
+
+## Realm compiler caches
+
+Run `powershell.exe -NoProfile -File .\realm-cache-cleanup.ps1 -Install` on
+Ares to install or update the daily 05:30 task. It runs as the limited user,
+catches up after downtime and skips overlapping runs. The installed copy
+and last successful run summary live under `%LOCALAPPDATA%\RealmCacheCleanup`.
+Omit `-Install` to preview candidates. Run `test-realm-cache-cleanup.ps1`
+to check retention and lock handling in a temporary directory.
+
+The task checks known Cargo profiles under `Documents\git\realm-sidecar\target`.
+It skips active Rust tools, running profile executables, locked builds and
+the multiplayer server release directory. After three idle days it removes
+incremental compiler state. After seven it also removes compiler intermediates
+in deps and examples. A subsequent build may take longer. Recordings, game
+host packages, logs and final binaries stay outside the cleanup.
+
+Check `Get-ScheduledTaskInfo realm-cache-cleanup` for the next run and result.
+Use `Disable-ScheduledTask realm-cache-cleanup` to pause it and
+`Enable-ScheduledTask realm-cache-cleanup` to resume.
