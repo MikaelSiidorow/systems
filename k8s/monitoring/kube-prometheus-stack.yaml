@@ -200,6 +200,33 @@ spec:
                 annotations:
                   summary: No metrics from hestia.
                   description: Hestia has sent no metrics for 10 minutes. It may be frozen or off the tailnet.
+              - alert: HestiaWriteStall
+                expr: |
+                  sum by (instance) (rate(node_pressure_io_stalled_seconds_total{instance="hestia"}[5m])) > 0.1
+                    and on (instance)
+                  sum by (instance) (rate(node_disk_written_bytes_total{instance="hestia",device="nvme0n1"}[5m])) > 25 * 1024 * 1024
+                for: 10m
+                labels:
+                  severity: warning
+                annotations:
+                  summary: Sustained disk writes are stalling Hestia.
+                  description: "Full I/O stalls reached {{ $value | humanizePercentage }} while writes exceeded 25 MiB/s. Check Saha Resources for the busiest groups and PostgreSQL for temporary files."
+              - alert: HestiaMemoryStall
+                expr: sum by (instance) (rate(node_pressure_memory_stalled_seconds_total{instance="hestia"}[5m])) > 0.05
+                for: 3m
+                labels:
+                  severity: warning
+                annotations:
+                  summary: Memory pressure is stalling Hestia.
+                  description: "Full memory stalls reached {{ $value | humanizePercentage }}. Check swap and the largest consumers before starting more work."
+              - alert: HestiaSahaBacklog
+                expr: saha_export_queue_bytes{instance="hestia"} > 1024 * 1024
+                for: 10m
+                labels:
+                  severity: warning
+                annotations:
+                  summary: Saha exports are backing up on Hestia.
+                  description: "Alloy has queued {{ $value | humanize1024 }}B of {{ $labels.data_type }}. Check saha-ingest errors before the 512 MiB queue fills or retries expire."
               - alert: Zigbee2mqttDown
                 # A crash loop restarts every minute or so and reads as active most of
                 # the time, so also alert on repeated restarts.

@@ -108,6 +108,10 @@ for path in sys.argv[1:]:
 
 ### Saha
 
+Hestia sends the Saha export queue depth directly to the cluster every 30 seconds. Check `saha_export_queue_bytes` by `data_type` when more than 1 MiB stays queued for ten minutes. Compare the receiver's journal with PostgreSQL temporary file logs. A healthy heartbeat alone does not mean batches are draining.
+
+The host alerts use five-minute rates. Investigate full memory stalls above 5% for three minutes, or full I/O stalls above 10% together with NVMe writes over 25 MiB/s for ten minutes. Compare the top writing group and agent in Resources before pausing work. PostgreSQL may be serving several clients.
+
 Saha is an agent-session console. On Hestia it runs as a service (`infra/nixos/hosts/hestia/saha-service.nix`), with its ingest on `127.0.0.1:4319`. With `services.saha-export.enable` (`infra/nixos/hosts/hestia/saha.nix`, on in `monitoring.nix`), Alloy sends agent telemetry over loopback before stripping content. The raw Alloy archive keeps the original exports.
 
 Before queueing for Saha, Alloy skips the T3 and Codex spans that Saha's normalizer discards. It also skips Codex text and tool input deltas without usage or errors. These would otherwise reach Postgres and the replica as `other` events, which the timeline excludes. Completions, tool results and metrics still reach Saha. To recover filtered records, use the Alloy archive, since Saha's own archive starts after the filter.
