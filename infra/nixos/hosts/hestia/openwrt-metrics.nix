@@ -14,6 +14,9 @@
   };
   users.groups.openwrt-metrics = { };
 
+  # Alloy scrapes before the first timer run creates the runtime directory.
+  systemd.tmpfiles.rules = [ "d /run/openwrt-metrics 0755 openwrt-metrics openwrt-metrics -" ];
+
   systemd.services.openwrt-metrics = {
     description = "Collect OpenWrt counters for Alloy";
     path = [ pkgs.openssh ];
