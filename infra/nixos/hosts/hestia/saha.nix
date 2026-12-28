@@ -69,6 +69,35 @@
         token = local.file.saha_token.content
       }
 
+      // Export only queue depth by signal. Send it straight to the cluster
+      // so a blocked Saha receiver cannot hide its own backlog.
+      prometheus.scrape "saha_queue" {
+        targets = [{
+          "__address__" = "127.0.0.1:12345",
+          "instance"    = "hestia",
+          "job"         = "saha-queue",
+        }]
+        scrape_interval = "30s"
+        forward_to      = [prometheus.relabel.saha_queue.receiver]
+      }
+
+      prometheus.relabel "saha_queue" {
+        forward_to = [otelcol.receiver.prometheus.default.receiver]
+        rule {
+          source_labels = ["__name__", "component_id"]
+          regex         = "otelcol_exporter_queue_size;otelcol[.]exporter[.]otlphttp[.]saha"
+          action        = "keep"
+        }
+        rule {
+          target_label = "__name__"
+          replacement  = "saha_export_queue_bytes"
+        }
+        rule {
+          regex  = "__name__|job|instance|data_type"
+          action = "labelkeep"
+        }
+      }
+
       // While Saha is down, batches wait on disk in their own files (the
       // storage keys them by exporter and signal). At 512 MiB per signal
       // new batches are dropped. Alloy's raw archive covers replay.
