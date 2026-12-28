@@ -200,6 +200,14 @@ spec:
                 annotations:
                   summary: No metrics from hestia.
                   description: Hestia has sent no metrics for 10 minutes. It may be frozen or off the tailnet.
+              - alert: HestiaLowDiskSpace
+                expr: node_filesystem_avail_bytes{instance="hestia",job="node-exporter",mountpoint="/"} < 25 * 1024 * 1024 * 1024
+                for: 10m
+                labels:
+                  severity: warning
+                annotations:
+                  summary: Hestia has less than 25 GiB free.
+                  description: "Hestia has {{ $value | humanize1024 }}B available on /. Check Nix roots, build caches and game artifacts."
               - alert: HestiaWriteStall
                 expr: |
                   sum by (instance) (rate(node_pressure_io_stalled_seconds_total{instance="hestia"}[5m])) > 0.1

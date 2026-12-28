@@ -123,9 +123,9 @@ in
     # Default to one local slot until the first successful probe.
     max-jobs = 1;
     cores = 6;
-    # Agent builds filled the disk; collect garbage mid-build below 10G free, up to 50G.
-    min-free = 10 * 1024 * 1024 * 1024;
-    max-free = 50 * 1024 * 1024 * 1024;
+    # Leave room for services during builds. Nix can only reclaim unreferenced paths.
+    min-free = 40 * 1024 * 1024 * 1024;
+    max-free = 80 * 1024 * 1024 * 1024;
   };
   # Nix clients read max-jobs at startup. With zero local slots they wait
   # for a busy phobos. Keep the optional include writable only by root.
