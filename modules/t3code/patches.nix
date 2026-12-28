@@ -13,8 +13,6 @@ in
   # bundle renames these between releases, so the script resolves each from
   # the Effect chunk and imports it into every file that uses it.
   helpers = {
-    t3pLayerSucceed = "Layer.js:succeed";
-    t3pVoid = "Effect.js:void_";
     t3pMap = "Effect.js:map";
     t3pOrElseSucceed = "Effect.js:orElseSucceed";
     t3pCurrentSpan = "Effect.js:currentSpan";
@@ -83,11 +81,6 @@ in
     }
 
     {
-      why = "Swap the PostHog-backed AnalyticsService for a no-op, like the layerTest 0.1.6 removed.";
-      find = ''(?<![\w$])${id}\(AnalyticsService,${id}\)'';
-      replace = "t3pLayerSucceed(AnalyticsService, AnalyticsService.of({ record: () => t3pVoid, flush: t3pVoid, recordOwners: () => t3pVoid }))";
-    }
-    {
       why = "One trace per provider turn instead of one per server lifetime (pingdotgg/t3code#31694).";
       find = ''`ProviderTurnStartService\.start`\)\(function\*\((?<input>${id})\)\{'';
       replace = ''`ProviderTurnStartService.start`, { root: true })(function*($<input>){ yield* t3pAnnotateCurrentSpan({ "orchestration_v2.thread_id": $<input>.threadId, "orchestration_v2.run_id": $<input>.runId });'';
@@ -96,7 +89,7 @@ in
       # T3 reuses one Claude process per thread, which reads TRACEPARENT once,
       # so later turns in a thread stay under the first turn's span.
       why = "Parent Claude sessions to the turn span (pingdotgg/t3code#31694).";
-      find = ''\[${id}\]:${id}\.threadId,(?=CLAUDE_CODE_TASK_LIST_ID:)'';
+      find = ''\[${id}\]:${id}\.threadId,(?=CLAUDE_CODE_STARTUP_FAILURE_RESULTS:)'';
       replace = "$&...${traceEnv},";
     }
     {
@@ -141,13 +134,13 @@ in
     }
     {
       why = "Stop tracing ClaudeAgentSdkQueryRunner.trackDescendants, which T3 runs constantly.";
-      find = ''\.pipe\(${id}\(`ClaudeAgentSdkQueryRunner\.trackDescendants`\)\)'';
+      find = ''\.pipe\(${id}\(`ClaudeAgentSdkQueryRunner\.trackDescendants`,\{attributes:${id}\}\)\)'';
       replace = "";
     }
     {
       # Its annotation would otherwise land on the caller, such as a turn span.
       why = "Stop tracing processRunner.runProcessCore, which T3 runs constantly.";
-      find = ''(?<![\w$])${id}\(`processRunner\.runProcessCore`\)\((function\*\(${id},(?<input>${id})\)\{)yield\*${id}\(`process\.command`,${id}\(\k<input>\.command\)\);'';
+      find = ''(?<![\w$])${id}\(`processRunner\.runProcessCore`\)\((function\*\(${id},(?<input>${id})\)\{)yield\*${id}\(`process\.command`,${id}\(\k<input>\.command\)\),(?=\k<input>\.pollSemaphore)'';
       replace = "t3pFnUntraced($1";
     }
     # Paired browsers and apps get a fixed 30-day session; only linked
@@ -171,9 +164,9 @@ in
     }
     {
       # Only evaluate extend in verify's success branch, after both expiry
-      # checks. Its binding follows verify in the same declaration.
+      # checks. The verifyActive binding sits between verify and extend.
       why = "Compute the slid deadline before verify returns.";
-      find = ''observedAt:(?<now>${id})\}\):(?<result>\{sessionId:(?<claims>${id})\.sid,token:${id},[^;]*?\})(?=:yield\*new SessionTokenRevokedError\(\{sessionId:\k<claims>\.sid,revokedAt:${id}\.value\.revokedAt\}\)\}\),(?<extend>${id})=${id}\(`SessionStore\.extend`\))'';
+      find = ''observedAt:(?<now>${id})\}\):(?<result>\{sessionId:(?<claims>${id})\.sid,token:${id},[^;]*?\})(?=:yield\*new SessionTokenRevokedError\(\{sessionId:\k<claims>\.sid,revokedAt:${id}\.value\.revokedAt\}\)\}\),${id}=${id}\(`SessionStore\.verifyActive`\)\(function\*\(.{1,900}?\}\),(?<extend>${id})=${id}\(`SessionStore\.extend`\))'';
       replace = "observedAt:$<now>}):(t3pSlid = t3pSlideMillis === void 0 ? void 0 : yield* $<extend>($<claims>.sid, t3pAdd($<now>, { milliseconds: t3pSlideMillis }), t3pDays(1)), $<result>)";
     }
     {

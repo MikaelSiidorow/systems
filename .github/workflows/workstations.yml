@@ -108,8 +108,7 @@ jobs:
         with:
           nix_conf: |
             experimental-features = nix-command flakes
-            # llm-agents packages (T3 Code, Codex, Claude), as on the hosts; a
-            # from-source T3 Code build takes ~17 minutes.
+            # llm-agents packages (T3 Code, Codex, Claude), as on the hosts.
             extra-substituters = https://cache.numtide.com
             extra-trusted-public-keys = niks3.numtide.com-1:DTx8wZduET09hRmMtKdQDxNNthLQETkc/yaX7M4qK0g=
 
@@ -132,20 +131,6 @@ jobs:
           nix build .#darwinConfigurations.Mikael-MacBook-Pro-H7D6Q4TMVY.system \
             --show-trace \
             --fallback
-
-      # T3 Code builds from source until llm-agents ships 0.1.11 (~17 min).
-      # Its build outputs sit outside the system's closure, so the cache's GC
-      # deleted them and every run rebuilt T3. Root them so the cache keeps
-      # them. Drop with the override in modules/t3code/default.nix.
-      - name: Keep the T3 Code build in the cache
-        if: github.event_name == 'push'
-        run: |
-          drv=$(nix path-info --derivation .#darwinConfigurations.Mikael-MacBook-Pro-H7D6Q4TMVY.system)
-          mkdir -p "$RUNNER_TEMP/gcroots"
-          paths=$(nix-store -qR --include-outputs "$drv" | grep -E -- '-t3code-[0-9.]+(-desktop)?$' || true)
-          for p in $paths; do
-            nix-store --add-root "$RUNNER_TEMP/gcroots/${p##*/}" -r "$p" >/dev/null
-          done
 
   report:
     name: CI report section

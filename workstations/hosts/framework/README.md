@@ -243,14 +243,15 @@ git remote set-url origin git@github.com:MikaelSiidorow/systems.git
 codex login
 ```
 
-Open T3 Code from GNOME, add the local systems checkout and choose Codex.
-Ask it to run `hostname` and check for `framework`. Claude Code and OpenCode
-are also installed. Sign in to those separately if needed. Credentials stay
-in your home directory. No SSH server or remote agent service is required.
+Open T3 Code, add the local systems checkout and choose Codex.
+Ask it to run `hostname` and check for `framework`. Claude Code, OpenCode
+and Antigravity CLI (`agy`) are also installed. Sign in to Antigravity under
+**Settings → Providers** on the local device. T3 uses a separate profile
+from the terminal CLI. No SSH server or remote agent service is required.
 
 Node, pnpm, Python and uv are on PATH. Use the project's dev shell for other
 toolchains. For projects with a trusted `.envrc`, run `direnv allow` after
-review and select `codex-direnv` or `claude-direnv` as the provider executable
+review and select `codex-direnv`, `claude-direnv` or `antigravity` as the provider executable
 in T3 to load that environment.
 
 ## SSH over the tailnet

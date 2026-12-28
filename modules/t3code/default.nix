@@ -15,40 +15,7 @@
 }:
 let
   upstream = inputs.llm-agents.packages.${pkgs.stdenv.hostPlatform.system}.t3code;
-  # llm-agents is stuck on 0.1.14 (its update jobs time out,
-  # numtide/llm-agents.nix#12706). This builds 0.1.17 from source on each
-  # host. Drop it once llm-agents ships 0.1.17. The Rust helpers stay on
-  # llm-agents' source.
-  unwrapped =
-    if pkgs.lib.versionAtLeast upstream.version "0.1.17" then
-      upstream.unwrapped
-    else
-      # 0.1.17's lockfile needs pnpm 12.26; older pnpm rejects it as outdated.
-      (upstream.unwrapped.override { pnpm_11 = runtimePkgs.callPackage ./pnpm.nix { }; }).overrideAttrs
-        (old: rec {
-          version = "0.1.17";
-          src = pkgs.fetchFromGitHub {
-            owner = "pingdotgg";
-            repo = "t3code";
-            tag = "v${version}";
-            hash = "sha256-S9Rq49GulW3bryT66IfT1wvAtw5zswnT8JvfPwgxazM=";
-          };
-          pnpmDeps = old.pnpmDeps.overrideAttrs {
-            inherit src;
-            # pnpm 12 fetches each platform's own native packages.
-            outputHash =
-              {
-                x86_64-linux = "sha256-vZbEW313ZUKb8uDD+ThHd+w6zbgOYxXB7JPHgMj3Vqk=";
-                aarch64-darwin = "sha256-XTlP/rb224pnox+TEMVC1ZqV2DgoQ7UOzL8raRcPBq8=";
-              }
-              .${pkgs.stdenv.hostPlatform.system};
-          };
-          preBuild =
-            builtins.replaceStrings
-              [ "update-release-package-versions.ts ${old.version}" ]
-              [ "update-release-package-versions.ts ${version}" ]
-              old.preBuild;
-        });
+  unwrapped = upstream.unwrapped;
   runtimePkgs = inputs.llm-agents.inputs.nixpkgs.legacyPackages.${pkgs.stdenv.hostPlatform.system};
   telemetryFlags = pkgs.lib.escapeShellArgs (
     [
