@@ -69,17 +69,19 @@ properties:
           $cli = "$env:USERPROFILE\.local\bin\t3.cmd"
           if (!(Test-Path $cli)) { return $false }
           $version = & $cli --version
-          $LASTEXITCODE -eq 0 -and $version -match '^t3 v(\d+\.\d+\.\d+)' -and [version]$Matches[1] -ge [version]'0.1.17'
+          $LASTEXITCODE -eq 0 -and $version -match '^t3 v(\d+\.\d+\.\d+)' -and [version]$Matches[1] -ge [version]'0.1.18'
         SetScript: |
           $ErrorActionPreference = 'Stop'
           $installer = Join-Path $env:TEMP ("t3-" + [guid]::NewGuid() + ".ps1")
           try {
-            Invoke-WebRequest -UseBasicParsing https://raw.githubusercontent.com/pingdotgg/t3code/v0.1.17/scripts/install.ps1 -OutFile $installer
-            if ((Get-FileHash $installer).Hash -ne 'd24dd0357bd107d3643aeeb1e80eaebf2cb8d84928a5bbed3682a9a6b491f92c') { throw 'T3 installer checksum mismatch' }
-            $env:T3CODE_VERSION = '0.1.17'
-            # The installer writes progress and success to stderr. DSC
-            # treats unredirected stderr as a failed resource.
+            Invoke-WebRequest -UseBasicParsing https://raw.githubusercontent.com/pingdotgg/t3code/v0.1.18/scripts/install.ps1 -OutFile $installer
+            if ((Get-FileHash $installer).Hash -ne 'f4a729fe55c3c6e9770e1c49d8b9f40a8997f426d50daefa9cfbdb5d21e21683') { throw 'T3 installer checksum mismatch' }
+            $env:T3CODE_VERSION = '0.1.18'
+            # Windows PowerShell treats redirected progress on stderr as
+            # an exception under Stop. Check the installer's exit code instead.
+            $ErrorActionPreference = 'Continue'
             $output = powershell.exe -NoProfile -NonInteractive -ExecutionPolicy Bypass -File $installer 2>&1
+            $ErrorActionPreference = 'Stop'
             if ($LASTEXITCODE -ne 0) { throw "T3 installation failed: $output" }
           } finally {
             Remove-Item -LiteralPath $installer -ErrorAction SilentlyContinue
