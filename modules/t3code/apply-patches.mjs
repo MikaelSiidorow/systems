@@ -32,8 +32,8 @@ for (const { find, replace, requires } of patches) {
   files.set(name, files.get(name).replace(pattern, replace));
 }
 
-// The chunk name and export aliases vary. Layer and DateTime lack namespace
-// objects, so map the minified assignments back to their original
+// The chunk name and export aliases vary. DateTime lacks a namespace
+// object, so map the minified assignments back to their original
 // const declarations. Require an exact mapping, never a nearby source position.
 const effectChunk = unique(
   [...original.keys()].filter((name) => original.get(name).includes("annotateCurrentSpan:()=>")),
