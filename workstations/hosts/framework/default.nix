@@ -26,8 +26,9 @@ let
     # Extract the helper separately so it cannot clean up the running game.
     exec ${itchRuntime}/bin/steam-run env TMPDIR=/tmp "''${game[0]}" "$1"
   '';
+  antigravity = inputs.llm-agents.packages.${pkgs.stdenv.hostPlatform.system}.antigravity-cli;
   t3code = import ../../../modules/t3code {
-    inherit pkgs inputs;
+    inherit pkgs inputs antigravity;
     codex = import ../../../modules/codex-native.nix { inherit pkgs; };
   };
 in
@@ -115,6 +116,7 @@ in
   };
   environment.systemPackages = [
     pkgs.gnumake
+    antigravity
     t3code
     # Keep Electron on the same encrypted catalog across GNOME and Plasma.
     (pkgs.symlinkJoin {
