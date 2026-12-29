@@ -6,21 +6,24 @@
 }:
 let
   unstablePkgs = inputs.nixpkgs-unstable.legacyPackages.${pkgs.stdenv.hostPlatform.system};
-  dashboardVersion = builtins.substring 0 12 (
-    builtins.hashString "sha256" (
-      builtins.hashFile "sha256" ./mythos-dashboard.js + builtins.hashFile "sha256" ./mythos-dashboard.css
-    )
-  );
-  mythosDashboard = pkgs.stdenvNoCC.mkDerivation {
-    pname = "mythos-dashboard";
-    version = dashboardVersion;
-    dontUnpack = true;
-    installPhase = ''
-      install -Dm0444 ${./mythos-dashboard.js} "$out/mythos-dashboard.js"
-      install -Dm0444 ${./mythos-dashboard.css} "$out/mythos-dashboard.css"
-    '';
-    passthru.entrypoint = "mythos-dashboard.js";
-  };
+  dashboardModule =
+    pname:
+    let
+      js = ./. + "/${pname}.js";
+      css = ./. + "/${pname}.css";
+    in
+    pkgs.stdenvNoCC.mkDerivation {
+      inherit pname;
+      version = builtins.substring 0 12 (
+        builtins.hashString "sha256" (builtins.hashFile "sha256" js + builtins.hashFile "sha256" css)
+      );
+      dontUnpack = true;
+      installPhase = ''
+        install -Dm0444 ${js} "$out/${pname}.js"
+        install -Dm0444 ${css} "$out/${pname}.css"
+      '';
+      passthru.entrypoint = "${pname}.js";
+    };
 in
 {
   # Keep the Home Assistant configuration and entities in Nix, but implement
@@ -28,7 +31,8 @@ in
   # injects live entity state through the component's `hass` property.
   services.home-assistant = {
     customLovelaceModules = lib.mkForce [
-      mythosDashboard
+      (dashboardModule "mythos-dashboard")
+      (dashboardModule "iris-dashboard")
       unstablePkgs.home-assistant-custom-lovelace-modules.kiosk-mode
     ];
 
@@ -41,6 +45,13 @@ in
           path = "home";
           panel = true;
           cards = [ { type = "custom:mythos-dashboard"; } ];
+        }
+        {
+          # The OLED phone at iris.home.arpa.
+          title = "Iris";
+          path = "iris";
+          panel = true;
+          cards = [ { type = "custom:iris-dashboard"; } ];
         }
         {
           title = "Cast";
