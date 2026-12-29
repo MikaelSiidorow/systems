@@ -180,7 +180,8 @@ class IrisDashboard extends HTMLElement {
     this._touching = false;
     this._waking = false;
     this._pinned = false;
-    this._wasDark = false;
+    this._wasNight = false;
+    this._wasAway = false;
     this._slide = 0;
     /** @type {string | null} */
     this._speaker = null;
@@ -278,6 +279,11 @@ class IrisDashboard extends HTMLElement {
       .sort();
   }
 
+  /** Sonos speakers that currently have a live state in Home Assistant. */
+  availableSpeakers() {
+    return this._speakers.filter((id) => this.entity(id));
+  }
+
   /** @param {HassEntity} speaker @returns {string[]} */
   groupOf(speaker) {
     const members = speaker.attributes.group_members;
@@ -314,7 +320,7 @@ class IrisDashboard extends HTMLElement {
         const at = (departure.serviceDay + departure.realtimeDeparture) * 1_000;
         return {
           route: departure.trip.route.shortName,
-          destination: departure.headsign.replaceAll(" (M)", ""),
+          destination: (departure.headsign ?? "").replaceAll(" (M)", ""),
           at,
           seconds: Math.max(0, Math.round((at - now.getTime()) / 1_000)),
         };
@@ -343,23 +349,25 @@ class IrisDashboard extends HTMLElement {
   }
 
   /** @param {Date} now */
-  isDark(now) {
+  darkness(now) {
     const minute = now.getHours() * 60 + now.getMinutes();
     const night = minute >= NIGHT_START_MINUTE || minute < NIGHT_END_MINUTE;
     // Only a definite "off" counts as away.
     const away = [ENTITY.mikaelHome, ENTITY.elsaHome].every(
       (id) => this.entity(id)?.state === "off",
     );
-    return night || away;
+    return { night, away };
   }
 
   /** @param {Date} now */
   updateMode(now) {
-    const dark = this.isDark(now);
-    // A forgotten pin ends at night or when everyone leaves. One set after
-    // that still holds.
-    if (dark && !this._wasDark) this._pinned = false;
-    this._wasDark = dark;
+    const { night, away } = this.darkness(now);
+    const dark = night || away;
+    // A forgotten pin ends when the night starts or everyone leaves, tracked
+    // separately so leaving during the night still clears a night pin.
+    if ((night && !this._wasNight) || (away && !this._wasAway)) this._pinned = false;
+    this._wasNight = night;
+    this._wasAway = away;
 
     const awake =
       this._pinned ||
@@ -460,8 +468,11 @@ class IrisDashboard extends HTMLElement {
       case "media_previous_track":
       case "media_next_track":
         return media(action);
-      case "group":
-        return media("join", { group_members: this._speakers.filter((id) => id !== value) });
+      case "group": {
+        const members = this.availableSpeakers().filter((id) => id !== value);
+        if (members.length === 0) return;
+        return media("join", { group_members: members });
+      }
       case "ungroup": {
         const speaker = this.entity(value);
         if (!speaker) return;
@@ -695,17 +706,16 @@ class IrisDashboard extends HTMLElement {
     const failed = this._notice?.tile === "now" ? this._notice.text : "";
     const status = failed || (playing ? "Now playing" : capitalize(speaker.state));
 
-    const speakers = this._speakers
-      .filter((member) => this.entity(member))
-      .map((member) => {
-        const selected = member === speaker.entity_id ? "selected" : "";
-        const grouped = group.length > 1 && group.includes(member) ? "grouped" : "";
-        return `<button class="chip ${selected} ${grouped}" data-action="speaker" data-value="${escape(member)}">${escape(this.speakerName(member))}</button>`;
-      });
+    const available = this.availableSpeakers();
+    const speakers = available.map((member) => {
+      const selected = member === speaker.entity_id ? "selected" : "";
+      const grouped = group.length > 1 && group.includes(member) ? "grouped" : "";
+      return `<button class="chip ${selected} ${grouped}" data-action="speaker" data-value="${escape(member)}">${escape(this.speakerName(member))}</button>`;
+    });
     const grouping =
       group.length > 1
         ? `<button class="chip" data-action="ungroup" data-value="${id}">${icon("speaker-off")}Ungroup</button>`
-        : this._speakers.length > 1
+        : available.length > 1
           ? `<button class="chip" data-action="group" data-value="${id}">${icon("speaker-multiple")}Group</button>`
           : "";
 
@@ -754,7 +764,7 @@ class IrisDashboard extends HTMLElement {
       day: "numeric",
       month: "short",
     }).format(now);
-    const speakers = this._speakers.filter((id) => this.entity(id));
+    const speakers = this.availableSpeakers();
     return `
       <div class="idle">
         <div class="idle-clock">${clock(now)}</div>

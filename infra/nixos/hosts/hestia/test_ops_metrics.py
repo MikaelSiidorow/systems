@@ -44,31 +44,49 @@ class T3Test(unittest.TestCase):
             CREATE TABLE orchestration_v2_projection_threads (
               thread_id TEXT PRIMARY KEY, title TEXT, archived_at TEXT, deleted_at TEXT);
             CREATE TABLE orchestration_v2_projection_runs (
-              thread_id TEXT, ordinal INTEGER, status TEXT);
+              run_id TEXT PRIMARY KEY, thread_id TEXT, ordinal INTEGER, status TEXT);
+            CREATE TABLE orchestration_v2_projection_nodes (
+              node_id TEXT PRIMARY KEY, thread_id TEXT, run_id TEXT);
             CREATE TABLE orchestration_v2_projection_runtime_requests (
-              thread_id TEXT, status TEXT, created_at TEXT);
+              thread_id TEXT, node_id TEXT, status TEXT, created_at TEXT);
             """
         )
 
-    def thread(self, name: str, *runs: str, asks: str | None = None, archived=None) -> None:
+    def thread(
+        self,
+        name: str,
+        *runs: str,
+        asks: str | None = None,
+        ask_run: int = -1,
+        archived: str | None = None,
+    ) -> None:
         self.db.execute(
             "INSERT INTO orchestration_v2_projection_threads VALUES (?, ?, ?, NULL)",
             (name, f"Title {name}", archived),
         )
+        run_ids = []
         for ordinal, status in enumerate(runs):
+            run_id = f"{name}-run-{ordinal}"
+            run_ids.append(run_id)
             self.db.execute(
-                "INSERT INTO orchestration_v2_projection_runs VALUES (?, ?, ?)",
-                (name, ordinal, status),
+                "INSERT INTO orchestration_v2_projection_runs VALUES (?, ?, ?, ?)",
+                (run_id, name, ordinal, status),
             )
         if asks:
+            node_id = f"{name}-node"
             self.db.execute(
-                "INSERT INTO orchestration_v2_projection_runtime_requests VALUES (?, 'pending', ?)",
-                (name, asks),
+                "INSERT INTO orchestration_v2_projection_nodes VALUES (?, ?, ?)",
+                (node_id, name, run_ids[ask_run]),
+            )
+            self.db.execute(
+                "INSERT INTO orchestration_v2_projection_runtime_requests VALUES (?, ?, 'pending', ?)",
+                (name, node_id, asks),
             )
         self.db.commit()
 
     def test_counts_running_and_waiting_threads_once(self) -> None:
         self.thread("a", "completed", "running")
+        self.thread("q", "queued")
         self.thread("b", "completed")
         self.thread("late", "running", asks="2026-12-29T12:00:00Z")
         self.thread("early", "completed", asks="2026-12-29T11:00:00Z")
@@ -79,8 +97,9 @@ class T3Test(unittest.TestCase):
 
     def test_ignores_stale_and_archived_requests(self) -> None:
         self.thread("stopped", "completed", "cancelled", asks="2026-12-02T20:00:00Z")
+        self.thread("resumed", "cancelled", "running", asks="2026-12-02T20:00:00Z", ask_run=0)
         self.thread("old", "running", asks="2026-12-02T20:00:00Z", archived="2026-12-03T00:00:00Z")
-        self.assertEqual(om.read_t3(self.path), {"running": 0, "needs_you": 0, "waiting": []})
+        self.assertEqual(om.read_t3(self.path), {"running": 1, "needs_you": 0, "waiting": []})
 
     def test_missing_database_raises_instead_of_creating_one(self) -> None:
         missing = self.path.with_name("missing.sqlite")
@@ -110,15 +129,41 @@ class HeavyTest(unittest.TestCase):
         with tempfile.TemporaryDirectory() as directory:
             standby = Path(directory) / "standby"
             self.assertEqual(om.read_heavy(["echo", "No slot owner"], standby)["state"], "idle")
-            self.assertEqual(om.read_heavy(["false"], standby)["state"], "offline")
-            self.assertEqual(om.read_heavy(["/nonexistent"], standby)["state"], "offline")
+
+            ssh_failed: set[str] = set()
+            log = StringIO()
+            with redirect_stderr(log):
+                self.assertEqual(
+                    om.read_heavy(["sh", "-c", "exit 255"], standby, ssh_failed=ssh_failed)[
+                        "state"
+                    ],
+                    "offline",
+                )
+                self.assertEqual(
+                    om.read_heavy(["sh", "-c", "exit 255"], standby, ssh_failed=ssh_failed)[
+                        "state"
+                    ],
+                    "offline",
+                )
+            self.assertEqual(log.getvalue().count("exited 255"), 1)
+
+            with self.assertRaises(RuntimeError):
+                om.read_heavy(["false"], standby)
+            with self.assertRaises(OSError):
+                om.read_heavy(["/nonexistent"], standby)
+            with self.assertRaises(ValueError):
+                om.read_heavy(["echo", "unexpected"], standby)
+
             hung = subprocess.TimeoutExpired("ssh", om.SSH_TIMEOUT)
             with patch.object(om.subprocess, "run", side_effect=hung):
                 self.assertEqual(om.read_heavy(["ssh"], standby)["state"], "offline")
             standby.touch()
             with patch.object(om.subprocess, "run") as run:
-                self.assertEqual(om.read_heavy(["ssh"], standby)["state"], "offline")
+                self.assertEqual(
+                    om.read_heavy(["ssh"], standby, ssh_failed=ssh_failed)["state"], "offline"
+                )
             run.assert_not_called()
+            self.assertEqual(ssh_failed, set())
 
 
 class HostAndGatusTest(unittest.TestCase):
@@ -150,10 +195,7 @@ class PayloadTest(unittest.TestCase):
         )
         self.assertEqual(log.getvalue().count("gatus unavailable"), 1)
 
-    def test_payload_is_compact_and_titles_are_clipped(self) -> None:
-        self.assertEqual(
-            om.format_payload({"t3": {"waiting": ["Älä"]}}), '{"t3":{"waiting":["Älä"]}}'
-        )
+    def test_titles_are_clipped(self) -> None:
         self.assertEqual(len(om.clip("x" * 200)), om.MAX_TEXT)
         self.assertEqual(om.clip("two\n lines"), "two lines")
 

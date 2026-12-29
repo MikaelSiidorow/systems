@@ -196,12 +196,12 @@ and exposes Prometheus metrics on `127.0.0.1:9108` for Alloy to scrape every
 
 Iris, a OnePlus Nord 4 at `iris.home.arpa`, shows the dedicated `Iris`
 dashboard (`http://ha.home.arpa/iris-display`, also reachable at
-`/information-display/iris`) in the Home Assistant app. Set **Iris** as the
-device's default dashboard in Home Assistant Profile (with Full screen and
-Keep screen on enabled in the Companion app) so Home swipes and reboots land
-straight on Iris. The card is `iris-dashboard.js` and `iris-dashboard.css`,
-wired up in `information-display.nix`. Swipe between controls, ops (read-only)
-and home.
+`/information-display/iris`) in the Home Assistant app. Set Home Assistant
+Companion as Android's default Home app and select **Iris** as the device's
+default dashboard in Home Assistant Profile (with Full screen and Keep screen
+on enabled in the Companion app) so Home swipes and reboots land straight on
+Iris. The card is `iris-dashboard.js` and `iris-dashboard.css`, wired up in
+`information-display.nix`. Swipe between controls, ops (read-only) and home.
 
 After 45 seconds without a touch it fades to a dim clock. From 23:30 to 07:30,
 or when both of you are out, it goes fully black. A pin or a running timer
@@ -220,9 +220,10 @@ availability on `hestia/ops/availability`:
 - `host`: RAM in use and root disk use.
 - `gatus`: failing endpoints from the public status page.
 
-A source that fails is `null`, or `offline` for `heavy`, and the rest still
-update. Follow it with `journalctl -u ops-metrics`. Waiting thread titles are
-visible to every Home Assistant user.
+A source that fails is `null` (or `offline` for `heavy` when ares is off or
+unreachable), and the rest still update. Follow it with
+`journalctl -u ops-metrics`. Waiting thread titles, `heavy` job descriptions
+and failing Gatus endpoint names are visible to every Home Assistant user.
 
 ## Ares port
 
