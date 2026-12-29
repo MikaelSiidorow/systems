@@ -194,10 +194,14 @@ and exposes Prometheus metrics on `127.0.0.1:9108` for Alloy to scrape every
 
 ## Iris dashboard
 
-Iris, a OnePlus Nord 4 at `iris.home.arpa`, shows
-`http://ha.home.arpa/information-display/iris` in the Home Assistant app. The
-card is `iris-dashboard.js` and `iris-dashboard.css`, wired up in
-`information-display.nix`. Swipe between controls, ops (read-only) and home.
+Iris, a OnePlus Nord 4 at `iris.home.arpa`, shows the dedicated `Iris`
+dashboard (`http://ha.home.arpa/iris-display`, also reachable at
+`/information-display/iris`) in the Home Assistant app. Set **Iris** as the
+device's default dashboard in Home Assistant Profile (with Full screen and
+Keep screen on enabled in the Companion app) so Home swipes and reboots land
+straight on Iris. The card is `iris-dashboard.js` and `iris-dashboard.css`,
+wired up in `information-display.nix`. Swipe between controls, ops (read-only)
+and home.
 
 After 45 seconds without a touch it fades to a dim clock. From 23:30 to 07:30,
 or when both of you are out, it goes fully black. A pin or a running timer
