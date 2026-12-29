@@ -117,6 +117,12 @@ in
             mac = "70:85:c2:a4:50:c2";
             ip = "192.168.67.170";
           };
+          # OnePlus Nord 4 (LineageOS) on Wi-Fi (device MAC).
+          iris = {
+            name = "iris";
+            mac = "7c:f0:e5:0a:01:67";
+            ip = "192.168.67.191";
+          };
           roborock = {
             name = "roborock";
             mac = "24:9e:7d:11:d5:0e";
@@ -149,6 +155,10 @@ in
           hestia_dns = {
             name = "hestia.home.arpa";
             ip = "192.168.67.170";
+          };
+          iris_dns = {
+            name = "iris.home.arpa";
+            ip = "192.168.67.191";
           };
           ha = {
             name = "ha.home.arpa";
