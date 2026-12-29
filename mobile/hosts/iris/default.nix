@@ -68,6 +68,10 @@ in
   time.timeZone = "Europe/Helsinki";
   user.shell = "${pkgs.zsh}/bin/zsh";
 
+  # Workaround for nix-community/nix-on-droid#553: Nix 2.35 broke path
+  # resolution under Android PRoot (`manifest.nix does not exist`).
+  nix.package = pkgs.nixVersions.nix_2_34;
+
   nix.extraOptions = ''
     experimental-features = nix-command flakes
   '';
