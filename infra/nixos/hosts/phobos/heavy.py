@@ -8,6 +8,7 @@ import os
 import re
 import signal
 import sqlite3
+import stat
 import subprocess
 import sys
 import time
@@ -305,8 +306,45 @@ def run(args, command):
 PROJECT = re.compile(r"[A-Za-z0-9_][A-Za-z0-9_.-]{0,99}")
 
 
+# Scratch checkouts often have no .git directory. Read only the conventional
+# dev-shell declaration at the start of the flake. Never evaluate project code.
+SHELL_NAME = re.compile(
+    rb'\s*\{\s*description\s*=\s*"([^"]+) '
+    rb'(?:development|dev) (?:environment|shell)"\s*;'
+)
+
+
+def shell_project(root):
+    # A FIFO or symlink in a staged checkout must not stall or redirect a read.
+    with ExitStack() as stack:
+        try:
+            directory = os.open(root, os.O_DIRECTORY | os.O_NOFOLLOW)
+            stack.callback(os.close, directory)
+            fd = os.open(
+                "flake.nix",
+                os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK,
+                dir_fd=directory,
+            )
+        except FileNotFoundError:
+            return None
+        except NotADirectoryError:
+            # A regular file named source or repo cannot contain a flake.
+            return None if stat.S_ISREG(root.lstat().st_mode) else ""
+        except OSError:
+            return ""
+        stack.callback(os.close, fd)
+        info = os.fstat(fd)
+        if info.st_uid == os.getuid() and stat.S_ISREG(info.st_mode):
+            match = SHELL_NAME.match(os.read(fd, 512))
+            if match:
+                name = match[1].decode("ascii", errors="replace")
+                if PROJECT.fullmatch(name):
+                    return name.lower()
+    return ""
+
+
 def project_name():
-    # Only use known checkout layouts. Scratch paths and labels are private.
+    # Never use an arbitrary scratch directory name, command or label.
     cwd = Path.cwd()
     home = Path.home()
     for root in (home / ".t3/projects", home / ".t3/worktrees", home / "git"):
@@ -314,7 +352,13 @@ def project_name():
             name = cwd.relative_to(root).parts[0]
             if PROJECT.fullmatch(name):
                 return name
-    return ""
+    if home not in cwd.parents and Path("/tmp") not in cwd.parents:
+        return ""
+    # A wrapper and its staged checkout may describe different projects.
+    # Ignore missing files only. An unreadable or unfamiliar flake vetoes a match.
+    names = {shell_project(root) for root in (cwd, cwd / "source", cwd / "repo")}
+    names.discard(None)
+    return names.pop() if len(names) == 1 else ""
 
 
 def record(args, start, result):

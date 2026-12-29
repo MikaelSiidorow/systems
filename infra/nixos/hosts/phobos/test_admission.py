@@ -61,7 +61,68 @@ class Admission(unittest.TestCase):
         with patch.object(sys, "argv", ["heavy", *args, "--", "true"]):
             return heavy.main()
 
+    def test_scratch_project(self):
+        for folder, description, expected in (
+            (".", "Demo development environment", "demo"),
+            ("source", "Example-App development shell", "example-app"),
+            ("repo", "sample dev shell", "sample"),
+        ):
+            with self.subTest(folder=folder):
+                scratch = self.runtime / ("build-" + folder)
+                root = scratch / folder
+                root.mkdir(parents=True)
+                (root / "flake.nix").write_text(
+                    '{\n  description = "' + description + '";\n}'
+                )
+                if folder == ".":
+                    (root / "source").touch()
+                heavy.Path.cwd.return_value = scratch
+                self.assertEqual(self.launch(), 42)
+        self.assertEqual(self.launch("--project", "override"), 42)
+        db = heavy.sqlite3.connect(self.runtime / ".local/state/saha-heavy/jobs.db")
+        try:
+            self.assertEqual(
+                db.execute("SELECT project FROM jobs ORDER BY rowid").fetchall(),
+                [("demo",), ("example-app",), ("sample",), ("override",)],
+            )
+        finally:
+            db.close()
+
+    def test_unidentified_scratch_project(self):
+        root = self.runtime / "private-job"
+        root.mkdir()
+        heavy.Path.cwd.return_value = root
+        self.assertEqual(heavy.project_name(), "")
+        flake = root / "flake.nix"
+        flake.write_text('{ description = "private/path development shell"; }')
+        self.assertEqual(heavy.project_name(), "")
+        flake.unlink()
+        for sub in ("source", "repo"):
+            (root / sub).mkdir()
+            (root / sub / "flake.nix").write_text(
+                '{ description = "' + sub + ' development shell"; }'
+            )
+        self.assertEqual(heavy.project_name(), "")
+        flake.write_text('{ description = "Harness development shell"; }')
+        (root / "repo").rename(self.runtime / "external")
+        self.assertEqual(heavy.project_name(), "")
+        flake.write_text('{ description = "Unrelated project"; }')
+        self.assertEqual(heavy.project_name(), "")
+        flake.unlink()
+        (root / "source/flake.nix").unlink()
+        (root / "source/flake.nix").symlink_to(self.runtime / "external/flake.nix")
+        self.assertEqual(heavy.project_name(), "")
+        (root / "source/flake.nix").unlink()
+        (root / "repo").symlink_to(self.runtime / "external")
+        self.assertEqual(heavy.project_name(), "")
+        (root / "repo").unlink()
+        os.mkfifo(flake)
+        self.assertEqual(heavy.project_name(), "")
+
     def test_history(self):
+        checkout = heavy.Path.cwd.return_value
+        checkout.mkdir(parents=True)
+        (checkout / "flake.nix").write_text('{ description = "Other dev shell"; }')
         with patch.object(heavy, "probe", return_value="low"):
             self.assertEqual(self.launch("--try", "--label", "private"), 75)
         with patch.object(heavy, "probe", return_value=None):
