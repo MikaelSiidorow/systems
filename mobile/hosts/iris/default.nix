@@ -27,11 +27,24 @@ let
     pidfile="$ssh_dir/sshd.pid"
     mkdir -p "$ssh_dir"
     chmod 700 "$ssh_dir"
-    if [ -f "$pidfile" ] && kill -0 "$(cat "$pidfile")" 2>/dev/null; then
+    if ${pkgs.openssh}/bin/ssh-keyscan -T 2 -p 8022 127.0.0.1 2>/dev/null | ${pkgs.gnugrep}/bin/grep -q 'ssh-'; then
       exit 0
     fi
-    if [ ! -f "$ssh_dir/ssh_host_ed25519_key" ]; then
-      ${pkgs.openssh}/bin/ssh-keygen -t ed25519 -N "" -f "$ssh_dir/ssh_host_ed25519_key" >/dev/null
+    if [ -f "$pidfile" ]; then
+      pid="$(cat "$pidfile" 2>/dev/null || true)"
+      if [ -n "$pid" ] && [ "$(cat "/proc/$pid/comm" 2>/dev/null || true)" = "sshd" ]; then
+        kill -9 "$pid" 2>/dev/null || true
+        sleep 0.2
+      fi
+      rm -f "$pidfile"
+    fi
+    if [ ! -s "$ssh_dir/ssh_host_ed25519_key" ]; then
+      rm -f "$ssh_dir/ssh_host_ed25519_key" "$ssh_dir/ssh_host_ed25519_key.pub"
+      tmp_key="$(mktemp "$ssh_dir/.host_key.XXXXXX")"
+      rm -f "$tmp_key"
+      ${pkgs.openssh}/bin/ssh-keygen -t ed25519 -N "" -f "$tmp_key" >/dev/null
+      mv "$tmp_key" "$ssh_dir/ssh_host_ed25519_key"
+      mv "$tmp_key.pub" "$ssh_dir/ssh_host_ed25519_key.pub"
     fi
     ${pkgs.openssh}/bin/sshd -f ${sshdConfig}
   '';
@@ -40,7 +53,7 @@ let
     (import ../../../infra/nixos/hosts/framework-key.nix)
     "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIBHSw1Hq0dCnEC2j78BqNKzP+hrn+MLppWELfHgVNCaG"
     "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIKO0blqBRE0gg6hBYrsV3a9g5jvfIMWdPkhOkvSjawNH ares"
-    "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAII+yVViVlIZUmZkOF1k6MYPlfdsTFhl6QnZdYdEmnK9F hestia->iris"
+    ''from="192.168.67.170" ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAII+yVViVlIZUmZkOF1k6MYPlfdsTFhl6QnZdYdEmnK9F hestia->iris''
   ];
 in
 {
@@ -56,7 +69,6 @@ in
     openssh
     procps
     sshdStart
-    tmux
     tzdata
     unzip
     vim
@@ -100,7 +112,7 @@ in
 
       # Start sshd on port 8022 automatically when a Nix-on-Droid shell opens.
       programs.zsh.initContent = lib.mkAfter ''
-        sshd-start 2>/dev/null || true
+        sshd-start || true
       '';
     };
   };

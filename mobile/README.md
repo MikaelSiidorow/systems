@@ -11,7 +11,7 @@ Nix-on-Droid flake for Android devices managed alongside the rest of `systems`.
 From Iris (or over SSH via `ssh -p 8022 nix-on-droid@iris.home.arpa`):
 
 ```sh
-nix-on-droid switch --flake github:MikaelSiidorow/systems?dir=mobile#iris
+nix-on-droid switch --flake 'github:MikaelSiidorow/systems?dir=mobile#iris'
 ```
 
 Start the SSH daemon manually if it is not already running:
@@ -19,3 +19,5 @@ Start the SSH daemon manually if it is not already running:
 ```sh
 sshd-start
 ```
+
+Because a running `sshd` keeps its `proot-static` process alive, after a switch that updates `proot-static` or `login-inner`, stop `sshd`, close all Nix-on-Droid sessions, and reopen the app so the new binaries are installed.
