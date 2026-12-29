@@ -377,10 +377,104 @@ in
                 }
               ];
             }
-          ];
+          ]
+        # Hestia's ops snapshot from ops-metrics.service, for the Iris dashboard.
+        # A source it could not read is null, which makes its sensors unavailable.
+        ++
+          map
+            (
+              {
+                source,
+                field,
+                attributes ? false,
+                ...
+              }@sensor:
+              removeAttrs sensor [
+                "source"
+                "field"
+                "attributes"
+              ]
+              // {
+                default_entity_id = "sensor.${sensor.unique_id}";
+                state_topic = "hestia/ops/status";
+                value_template = "{{ value_json.${source}.${field} if value_json.${source} else none }}";
+                # Four missed snapshots, in case the service hangs while connected.
+                expire_after = 120;
+                availability_mode = "all";
+                availability = [
+                  { topic = "hestia/ops/availability"; }
+                  {
+                    topic = "hestia/ops/status";
+                    value_template = "{{ 'online' if value_json.${source} else 'offline' }}";
+                  }
+                ];
+                device = {
+                  identifiers = [ "hestia_ops" ];
+                  name = "Hestia ops";
+                  model = "ops-metrics.service";
+                };
+              }
+              // lib.optionalAttrs attributes {
+                json_attributes_topic = "hestia/ops/status";
+                json_attributes_template = "{{ (value_json.${source} or {}) | tojson }}";
+              }
+            )
+            [
+              {
+                name = "Agents running";
+                unique_id = "hestia_ops_agents_running";
+                icon = "mdi:robot";
+                source = "t3";
+                field = "running";
+              }
+              {
+                name = "Agents waiting";
+                unique_id = "hestia_ops_agents_waiting";
+                icon = "mdi:account-alert";
+                source = "t3";
+                field = "needs_you";
+                attributes = true;
+              }
+              {
+                name = "Heavy queue";
+                unique_id = "hestia_ops_heavy";
+                icon = "mdi:tray-full";
+                source = "heavy";
+                field = "state";
+                attributes = true;
+              }
+              {
+                name = "RAM";
+                unique_id = "hestia_ops_ram";
+                icon = "mdi:memory";
+                unit_of_measurement = "%";
+                source = "host";
+                field = "ram_percent";
+              }
+              {
+                name = "Root disk";
+                unique_id = "hestia_ops_disk";
+                icon = "mdi:harddisk";
+                unit_of_measurement = "%";
+                source = "host";
+                field = "disk_percent";
+              }
+              {
+                name = "Gatus failing";
+                unique_id = "hestia_ops_gatus_failing";
+                icon = "mdi:heart-pulse";
+                source = "gatus";
+                field = "failing";
+                attributes = true;
+              }
+            ];
 
       # Next bus distance changes every second while a bus is near.
-      recorder.exclude.entities = [ "sensor.next_bus_distance" ];
+      recorder.exclude = {
+        entities = [ "sensor.next_bus_distance" ];
+        # Live status only; Prometheus already keeps the host's history.
+        entity_globs = [ "sensor.hestia_ops_*" ];
+      };
 
       rest = [
         {

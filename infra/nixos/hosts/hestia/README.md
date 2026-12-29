@@ -192,6 +192,39 @@ and exposes Prometheus metrics on `127.0.0.1:9108` for Alloy to scrape every
   (with LWT availability on `hestia/energy/status`) for Home Assistant's
   `sensor.electricity_all_in_price` and `sensor.electricity_spot_price`.
 
+## Iris dashboard
+
+Iris, a OnePlus Nord 4 at `iris.home.arpa`, shows the dedicated `Iris`
+dashboard (`http://ha.home.arpa/iris-display`, also reachable at
+`/information-display/iris`) in the Home Assistant app. Set Home Assistant
+Companion as Android's default Home app and select **Iris** as the device's
+default dashboard in Home Assistant Profile (with Full screen and Keep screen
+on enabled in the Companion app) so Home swipes and reboots land straight on
+Iris. The card is `iris-dashboard.js` and `iris-dashboard.css`, wired up in
+`information-display.nix`. Swipe between controls, ops (read-only) and home.
+
+After 45 seconds without a touch it fades to a dim clock. From 23:30 to 07:30,
+or when both of you are out, it goes fully black. A pin or a running timer
+keeps it awake. A pin ends when the night starts or everyone leaves. The page
+cannot hold the screen on over plain HTTP, so turn on the app's "Keep screen
+on" setting.
+
+`ops-metrics.service` (`ops-metrics.nix`) feeds the ops slide. Every 30 seconds
+it publishes one retained JSON snapshot to `hestia/ops/status`, with
+availability on `hestia/ops/availability`:
+
+- `t3`: Hestia's running threads and those waiting for an answer, read from
+  T3's SQLite database. This is T3's internal schema, so a T3 update can break
+  it. Threads on Phobos are not counted.
+- `heavy`: `heavy status` from Phobos over SSH, skipped while ares is off.
+- `host`: RAM in use and root disk use.
+- `gatus`: failing endpoints from the public status page.
+
+A source that fails is `null` (or `offline` for `heavy` when ares is off or
+unreachable), and the rest still update. Follow it with
+`journalctl -u ops-metrics`. Waiting thread titles, `heavy` job descriptions
+and failing Gatus endpoint names are visible to every Home Assistant user.
+
 ## Ares port
 
 `ares-port.service` keeps Cerberus port `lan1`, the gaming PC ares, shut while

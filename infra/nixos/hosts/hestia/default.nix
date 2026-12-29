@@ -48,6 +48,7 @@ in
     ./energy-metrics.nix
     ./monitoring.nix
     ./openwrt-metrics.nix
+    ./ops-metrics.nix
     ./reverse-proxy.nix
     ./saha.nix
     ./saha-service.nix

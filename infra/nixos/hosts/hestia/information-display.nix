@@ -1,4 +1,5 @@
 {
+  config,
   inputs,
   lib,
   pkgs,
@@ -6,21 +7,37 @@
 }:
 let
   unstablePkgs = inputs.nixpkgs-unstable.legacyPackages.${pkgs.stdenv.hostPlatform.system};
-  dashboardVersion = builtins.substring 0 12 (
-    builtins.hashString "sha256" (
-      builtins.hashFile "sha256" ./mythos-dashboard.js + builtins.hashFile "sha256" ./mythos-dashboard.css
-    )
-  );
-  mythosDashboard = pkgs.stdenvNoCC.mkDerivation {
-    pname = "mythos-dashboard";
-    version = dashboardVersion;
-    dontUnpack = true;
-    installPhase = ''
-      install -Dm0444 ${./mythos-dashboard.js} "$out/mythos-dashboard.js"
-      install -Dm0444 ${./mythos-dashboard.css} "$out/mythos-dashboard.css"
-    '';
-    passthru.entrypoint = "mythos-dashboard.js";
+  yaml = pkgs.formats.yaml { };
+  irisLovelaceFile = yaml.generate "ui-lovelace-iris.yaml" {
+    title = "Iris";
+    kiosk_mode.kiosk = true;
+    views = [
+      {
+        title = "Iris";
+        path = "iris";
+        panel = true;
+        cards = [ { type = "custom:iris-dashboard"; } ];
+      }
+    ];
   };
+  dashboardModule =
+    pname:
+    let
+      js = ./. + "/${pname}.js";
+      css = ./. + "/${pname}.css";
+    in
+    pkgs.stdenvNoCC.mkDerivation {
+      inherit pname;
+      version = builtins.substring 0 12 (
+        builtins.hashString "sha256" (builtins.hashFile "sha256" js + builtins.hashFile "sha256" css)
+      );
+      dontUnpack = true;
+      installPhase = ''
+        install -Dm0444 ${js} "$out/${pname}.js"
+        install -Dm0444 ${css} "$out/${pname}.css"
+      '';
+      passthru.entrypoint = "${pname}.js";
+    };
 in
 {
   # Keep the Home Assistant configuration and entities in Nix, but implement
@@ -28,7 +45,8 @@ in
   # injects live entity state through the component's `hass` property.
   services.home-assistant = {
     customLovelaceModules = lib.mkForce [
-      mythosDashboard
+      (dashboardModule "mythos-dashboard")
+      (dashboardModule "iris-dashboard")
       unstablePkgs.home-assistant-custom-lovelace-modules.kiosk-mode
     ];
 
@@ -41,6 +59,13 @@ in
           path = "home";
           panel = true;
           cards = [ { type = "custom:mythos-dashboard"; } ];
+        }
+        {
+          # The OLED phone at iris.home.arpa.
+          title = "Iris";
+          path = "iris";
+          panel = true;
+          cards = [ { type = "custom:iris-dashboard"; } ];
         }
         {
           title = "Cast";
@@ -57,6 +82,17 @@ in
     };
 
     config = {
+      # Dedicated dashboard so Iris can set it as its default device dashboard
+      # in Home Assistant Profile instead of landing on Mythos.
+      lovelace.dashboards.iris-display = {
+        mode = "yaml";
+        filename = "ui-lovelace-iris.yaml";
+        title = "Iris";
+        icon = "mdi:tablet-dashboard";
+        show_in_sidebar = true;
+        require_admin = false;
+      };
+
       script.show_information_display_on_tv = {
         alias = "Show information display on TV";
         icon = "mdi:cast-connected";
@@ -182,4 +218,10 @@ in
       ];
     };
   };
+
+  systemd.tmpfiles.rules = [
+    "L+ ${config.services.home-assistant.configDir}/ui-lovelace-iris.yaml - - - - ${irisLovelaceFile}"
+  ];
+
+  systemd.services.home-assistant.restartTriggers = [ irisLovelaceFile ];
 }
