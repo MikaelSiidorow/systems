@@ -57,11 +57,14 @@ scheduled task.
   mirrored mode lost both its loopback port forwarding and its DNS a few
   minutes after boot. NAT still forwards ares's `127.0.0.1:2222` to phobos, and
   phobos reaches the tailnet through Windows, as ares.
+- Under `[experimental]`, `autoMemoryReclaim=gradual` returns idle page
+  cache to Windows incrementally. The 24 GiB ceiling stays the same.
 - The task runs `wsl.exe -d phobos -- sleep infinity` at startup as the user,
   without a login (S4U), because WSL stops an idle distribution. Its time
   limit is off; Task Scheduler's default would stop it after 72 hours.
 - Changes to `wsl.conf` (interop, automount) or `.wslconfig` apply only after
-  `wsl --shutdown`; then start the task again with `Start-ScheduledTask phobos`.
+  draining all work and running `wsl --shutdown`. Then start the task
+  again with `Start-ScheduledTask phobos`.
 
 Dev stacks and heavy checks can run here instead of on Hestia: the user has
 rootless Docker with Compose, capped at 10G, as on Hestia.
@@ -100,7 +103,10 @@ Unmounting discards every run's data and leaves a root-only directory.
 
 ## Sharing Phobos
 
-SSH and T3 sessions under the same user share one heavy slot. Wrap the
+SSH and T3 sessions under the same user share three slots. Admission is
+serial. Once a scope has a reservation, the next caller can probe while it
+runs. Active and incoming scope and external budgets together must fit
+14 GiB. A larger single request is a usage error. Wrap the
 outermost foreground batch, before taking project locks such as Hirsi's.
 Keep routine shell work outside it.
 
@@ -113,8 +119,10 @@ heavy --exclusive --label timing -- tools/host-lock exclusive ./benchmark
 heavy status
 ```
 
-By default the queue waits indefinitely for the slot and allows 120 seconds
-of Windows memory checks and retries in total. A positive `--wait` bounds
+By default the queue waits indefinitely for a slot and allows 120 seconds
+of memory checks and retries. If the combined budget fails a valid
+memory check while other jobs run, ordinary jobs retry after ten seconds
+or when a reservation clears, without spending that allowance. A positive `--wait` bounds
 both phases together. `--try` (or `--wait 0`) returns immediately if busy
 or makes one measurement if free. Allow about eight seconds for a
 measurement, capped at 18 seconds. A refusal returns 75. Use a finite
@@ -124,8 +132,8 @@ signal can leave a live waiter in line.
 Tickets normally run in registration order within each class. If a valid
 Windows sample shows too little RAM or commit headroom without excessive
 paging, the waiting owner can let a smaller job go first. It offers the
-slot to the first queued job in turn order whose entire budget fits both
-minima. The owner reserves time for a fresh probe. With a finite wait,
+slot to the first queued job in turn order whose budget fits alongside active
+reservations. The owner reserves time for a fresh probe. With a finite wait,
 the smaller job's runtime, probe and teardown must also fit the remaining
 wait. The smaller job takes a fresh measurement.
 If refused, it immediately returns the slot and keeps its place unless
@@ -145,24 +153,26 @@ While both classes wait, short and ordinary jobs alternate at handoff.
 After an ordinary job the oldest short check goes first, then the oldest
 ordinary job gets the next turn. A granted turn counts even if admission
 fails. Either class can use consecutive turns while the other is empty.
-Once admitted, the owner keeps the single slot through teardown.
+Once admitted, the owner keeps its slot through teardown.
 A short check can still wait for a long benchmark already in progress.
 
 For timings, put `--exclusive` on the **outer** launcher before the project
-lock, as in the Hirsi example above. This marks the benchmark in status.
-Benchmarks use the ordinary queue and cannot request `--short`.
+lock, as in the Hirsi example above. Once the benchmark reaches the
+front, all slots drain and it runs alone through teardown. Later jobs
+cannot pass it, even via `--short` or a memory offer.
+Benchmarks cannot request `--short`.
 Nested calls reuse admission and cannot
 change the outer mode. Check for independent Docker, Nix, VM and cache
 activity throughout the measurement. Discard timings if other work overlaps.
 
-`heavy status` shows the slot owner and admission reason, then numbered
+`heavy status` shows running owners and any admission wait, then numbered
 waiters. During handoff it can show a transition until the live ticket
 matches the slot record. The separate systemd description records the original
 supervisor, which may have exited. Only use the live slot owner for cancellation.
 A suspended waiter keeps its ticket and can stall a handoff until resumed
 or killed. A dead waiter's descriptor closes and the next queue scan
-removes the file. Older launchers still share the slot lock but can
-bypass ticket order. Let them drain before relying on handoffs after upgrade.
+removes the file. Drain the old queue before upgrading. A shared lock excludes
+old single-slot launchers, but they do not understand the new ticket order.
 
 Slot wait, Windows admission and total queue time go to stderr. Run time
 includes any project lock wait. Measure that delay inside the project.
@@ -202,13 +212,15 @@ records for the period. Queue and run times can overlap other agent work.
 
 ### Scope limits
 
-The supervisor holds a per-user flock through teardown. A fixed systemd
-scope keeps the slot busy if the supervisor dies. Ctrl-C or a delivered
+Each supervisor holds its ticket flock through teardown. The three
+systemd scopes are `heavy-job-1.scope` through `heavy-job-3.scope` under
+`heavy.slice`. A scope left behind by a killed supervisor blocks new
+admissions until it drains. Ctrl-C or a delivered
 hangup cancels the job. A lost connection can leave it running until the
 two-hour limit (override with `--runtime SECONDS`). Check the label and
 supervisor PID with `heavy status` before cancelling your own job from
 another session with `kill -TERM <supervisor-pid>`. If the supervisor died,
-check ownership before using `systemctl --user stop heavy-job.scope`.
+check the unit and ownership before using `systemctl --user stop heavy-job-N.scope`.
 
 The slice yields CPU and I/O to sibling slices where supported. This is
 cooperative. Compare `systemd-cgtop` with `heavy status` to spot unwrapped
@@ -217,17 +229,23 @@ servers can run outside the scope. Linux pressure readings are informational.
 
 ### Windows admission
 
-The slot owner asks Hestia over SSH to stream Saha's read-only Ares probe
-to Windows using Hestia's existing SSH connection settings. Hestia needs
-the Git object for `tools/ares-samples.ps1` from Saha commit `dcb5467` in
-`~/.t3/projects/saha`. Missing data, clock skew and SSH failures block
-admission. An ordinary owner retries after ten seconds. Short checks and
-jobs borrowing a turn release the slot after one failed check.
+The admission owner runs a fixed PowerShell probe through Hestia's SSH
+connection to Ares. The Nix store launcher embeds the script. Neither SSH
+hop reads command input or a checkout. Missing data, clock skew and SSH
+failures block admission. Ordinary callers retry after ten seconds. Short
+checks and jobs borrowing a turn give up after one failed check.
 
-All seven one-second readings must cover the Windows reserve plus the
-estimated incremental peak in **both** available RAM and commit headroom.
-The outer launcher chooses the budget explicitly. Command names and
-labels never select a cheaper policy.
+For all seven readings, Windows available RAM and free commit must each
+cover the largest active or incoming reserve plus **all** external demand.
+The remaining scope budgets can use idle WSL memory. Subtract Phobos
+usage (`MemTotal - MemAvailable`) from the minimum `VmmemWSL` working set
+for RAM and private bytes for commit. Ignore negative credits and cap the
+RAM credit at `MemAvailable`. Phobos must also have enough `MemAvailable`
+for all scope and external budgets. This deliberately counts the full
+reservation even when a running job has already used some of it.
+
+Examples below assume an empty pool and zero reusable WSL memory.
+Labels and command names never select a cheaper policy.
 
 | Example outer batch | Flags before `--` | Required each | Scope MemoryHigh |
 | --- | --- | --- | --- |
@@ -266,8 +284,8 @@ can also cause page-ins, so this may defer a job even with free RAM.
 
 ### Running jobs
 
-Only the in-scope estimate sets `MemoryHigh` on `heavy-job.scope`. The default
-requires 8 GiB of Windows headroom and starts reclaim and throttling above
+Only the in-scope estimate sets `MemoryHigh` on its numbered scope. The default
+starts reclaim and throttling above
 4 GiB charged to the scope, including descendants and file cache. A job
 can exceed that threshold. The launcher leaves hard and swap limits alone.
 Nested commands share the outer threshold.
@@ -289,8 +307,8 @@ scope events, elapsed time, Windows paging and disk writes before tightening
 limits. Extra file cache reclaim can increase disk traffic.
 
 Run `timeout 15 python3 infra/nixos/hosts/phobos/test_admission.py` for offline tests.
-With an idle slot and enough Windows headroom, exercise the installed wrapper
-with `timeout 180 bash infra/nixos/hosts/phobos/test-heavy.sh` from the repo root.
+With an idle queue and headroom for three default jobs, exercise the installed wrapper
+with `timeout 240 bash infra/nixos/hosts/phobos/test-heavy.sh` from the repo root.
 The test deliberately kills one supervisor to check orphan handling.
 
 ## Disk cleanup

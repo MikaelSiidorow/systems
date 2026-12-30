@@ -18,9 +18,12 @@ tmp=$(mktemp -d)
 trap 'rm -rf "$tmp"' EXIT
 unset CARGO_BUILD_JOBS RAYON_NUM_THREADS RUST_TEST_THREADS XDG_RUNTIME_DIR
 expect_exit 42 heavy -- sh -ec '
-  grep -q /heavy.slice/heavy-job.scope /proc/self/cgroup
+  grep -q /heavy.slice/heavy-job-1.scope /proc/self/cgroup
   group=$(cut -d: -f3 /proc/self/cgroup)
   test "$(cat "/sys/fs/cgroup$group/memory.high")" = 4294967296
+  # SIGPIPE must still terminate a writer after its reader closes.
+  sh -c '"'"'kill -PIPE $$'"'"' && exit 1
+  test "$?" = 141
   test "$CARGO_BUILD_JOBS:$RAYON_NUM_THREADS:$RUST_TEST_THREADS" = 4:4:2
   target=release
   test "${target}" = release
@@ -28,24 +31,49 @@ expect_exit 42 heavy -- sh -ec '
   exit 42
 ' sh "two words"
 
-heavy --runtime 15 --label holder sh -c 'touch "$1"; exec sleep 12' sh "$tmp/ready" 2>"$tmp/holder.log" &
+heavy --runtime 90 --label holder sh -c 'touch "$1"; exec sleep 85' sh "$tmp/ready" 2>"$tmp/holder.log" &
 holder=$!
 until [[ -f $tmp/ready ]]; do sleep 0.05; done
 status=$(heavy status)
 grep -q 'Description=holder' <<<"$status"
 grep -qx 'MemoryHigh=4294967296' <<<"$status"
 grep -q 'Scope memory: peak=' <<<"$status"
-expect_exit 75 heavy --try true
-expect_exit 75 heavy --wait 1 true
-heavy touch "$tmp/cancelled" &
+# Fill the other slots, then put a benchmark ahead of a short check.
+for slot in 2 3; do
+  heavy --runtime 80 --label "slot$slot" sh -ec '
+    grep -q "/heavy.slice/heavy-job-$1.scope" /proc/self/cgroup
+    touch "$2/$1"
+    while ! test -f "$2/release"; do sleep 0.1; done
+  ' sh "$slot" "$tmp" &
+  workers[slot]=$!
+  until [[ -f $tmp/$slot ]]; do sleep 0.05; done
+done
+status=$(heavy status)
+test "$(grep -c '^Slot owner:' <<<"$status")" = 3
+expect_exit 75 heavy --try --focused true
+heavy --exclusive --label bench sh -ec '
+  test -f "$1/drained"
+  touch "$1/alone"
+  while ! test -f "$1/done"; do sleep 0.1; done
+' sh "$tmp" &
+benchmark=$!
+until heavy status | grep 'Queue 1: .*bench' >/dev/null; do sleep 0.05; done
+touch "$tmp/release"
+wait "${workers[2]}" "${workers[3]}"
+heavy --short --label quick touch "$tmp/cancelled" &
 waiter=$!
-sleep 0.3
+until heavy status | grep 'Queue 2: .*quick' >/dev/null; do sleep 0.05; done
 kill -TERM "$waiter"
 expect_exit 143 wait "$waiter"
 expect_exit 75 heavy --try true
+touch "$tmp/drained"
 kill -HUP "$holder"
 expect_exit 129 wait "$holder"
 grep -q 'last sample: peak=' "$tmp/holder.log"
+until [[ -f $tmp/alone ]]; do sleep 0.05; done
+expect_exit 75 heavy --try true
+touch "$tmp/done"
+wait "$benchmark"
 heavy --wait 25 true
 test ! -e "$tmp/cancelled"
 

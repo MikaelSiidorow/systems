@@ -28,7 +28,7 @@ BUSY = (
     + "Queue 1: build (supervisor 4300) (waiting for slot)\n"
     + "Queue 2: godot (supervisor 4301) (waiting for earlier jobs)\n"
     + "Systemd scope (original supervisor may have exited):\n"
-    + "Description=hirsi tests\nActiveState=active\n"
+    + "Description=[exclusive] hirsi tests (supervisor 4242)\nActiveState=active\n"
 )
 
 
@@ -126,6 +126,18 @@ class HeavyTest(unittest.TestCase):
         self.assertEqual(
             om.parse_heavy(output),
             {"state": "busy", "label": "k49env", "queued": 1, "waiting_for_memory": True},
+        )
+
+    def test_running_slots_take_precedence_over_a_memory_wait(self) -> None:
+        output = (
+            "Slot owner: build (supervisor 1)\nSlot: admitted in heavy-job-1.scope\n"
+            "Slot owner: test (supervisor 2)\nSlot: admitted in heavy-job-2.scope\n"
+            "Slot owner: bench (supervisor 3)\nSlot: Windows RAM 1.99 GiB\n"
+            "Queue 1: lint (supervisor 4) (waiting for slot)\n"
+            "Description=build (supervisor 1)\nDescription=test (supervisor 2)\n"
+        )
+        self.assertEqual(
+            om.parse_heavy(output), {"state": "busy", "label": "build, test", "queued": 2}
         )
 
     def test_scope_without_a_supervisor_is_busy(self) -> None:
