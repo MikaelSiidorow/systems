@@ -441,6 +441,7 @@ footer {
 
 .presets {
   display: grid;
+  flex-shrink: 0;
   grid-auto-flow: column;
   grid-auto-columns: calc((100% - 24px) / 4);
   gap: 8px;
@@ -495,6 +496,10 @@ footer {
 
 .media:has(.presets) .art {
   width: 31vh;
+}
+
+.idle:has(.presets) {
+  line-height: 1.2;
 }
 
 .idle:has(.presets) .idle-clock {
