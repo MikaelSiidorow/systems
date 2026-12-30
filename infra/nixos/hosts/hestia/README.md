@@ -3,13 +3,17 @@
 Hestia is the home server at `192.168.67.170`. It joins the Headscale tailnet
 and advertises the home LAN as a Tailscale subnet router. This makes devices
 that cannot run Tailscale themselves, including the OpenWrt routers, reachable
-without exposing management ports to the internet.
+without exposing management ports to the internet. It reboots automatically on
+kernel oops or panic (`kernel.panic=10`, `kernel.panic_on_oops=1`) and uses the
+`sp5100_tco` hardware watchdog for runtime hangs (`30s`) and the final reboot
+phase (`2min`).
 
 T3's Claude and Codex providers use Hestia's CLIProxyAPI. Terminal `claude`
 uses your direct login; `claude-hestia` uses the proxy. Provider changes apply
-to new sessions. `katalystd.service` runs in parallel (in a shared `t3-agents`
-memory slice) via `inputs.katalyst.nixosModules.katalystd`, using the machine
-token in `infra/secrets/katalyst-hestia.yaml`.
+to new sessions. `katalystd.service` runs in parallel in the shared `t3-agents`
+slice (9G soft / 11G hard RAM, 1G zram swap cap, 8 cores) via
+`inputs.katalyst.nixosModules.katalystd`, using the machine token in
+`infra/secrets/katalyst-hestia.yaml`.
 
 The CLIProxyAPI management dashboard is available at
 <https://cliproxy.miksu.app/management.html> over the tailnet. API clients
