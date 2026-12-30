@@ -99,6 +99,26 @@ in
         mode = "restart";
         sequence = [
           {
+            "if" = [
+              {
+                condition = "state";
+                entity_id = "media_player.living_room_tv";
+                state = [
+                  "off"
+                  "standby"
+                ];
+              }
+            ];
+            "then" = [
+              {
+                action = "media_player.turn_on";
+                target.entity_id = "media_player.living_room_tv";
+                continue_on_error = true;
+              }
+              { delay.seconds = 5; }
+            ];
+          }
+          {
             action = "cast.show_lovelace_view";
             data = {
               entity_id = "media_player.living_room_tv";
@@ -144,12 +164,6 @@ in
             }
           ];
           actions = [
-            {
-              action = "media_player.turn_on";
-              target.entity_id = "media_player.living_room_tv";
-              continue_on_error = true;
-            }
-            { delay.seconds = 5; }
             { action = "script.show_information_display_on_tv"; }
             {
               action = "input_boolean.turn_on";

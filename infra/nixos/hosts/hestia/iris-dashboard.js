@@ -29,6 +29,7 @@ const ENTITY = {
   weatherToday: "sensor.home_weather_today",
   agendaToday: "sensor.household_agenda_today",
   tv: "media_player.living_room_tv",
+  tvDisplay: "script.show_information_display_on_tv",
   vacuum: "vacuum.exterminator",
   vacuumStatus: "sensor.exterminator_status",
   vacuumBattery: "sensor.exterminator_battery",
@@ -444,7 +445,12 @@ class IrisDashboard extends HTMLElement {
         if (this.confirm(action)) vacuum("return_to_base");
         return;
       case "tv":
-        void this.call("tv", "media_player", "toggle", { entity_id: ENTITY.tv }, "Sent");
+        // Turning the Chromecast on directly leaves it on Home Assistant's splash image.
+        if (this.tvOn()) {
+          void this.call("tv", "media_player", "turn_off", { entity_id: ENTITY.tv }, "Sent");
+        } else {
+          void this.call("tv", "script", "turn_on", { entity_id: ENTITY.tvDisplay }, "Sent");
+        }
         return;
       case "wifi":
         return this.showQr(true);
@@ -848,16 +854,21 @@ class IrisDashboard extends HTMLElement {
     });
   }
 
+  tvOn() {
+    const tv = this.entity(ENTITY.tv);
+    return tv !== undefined && !["off", "standby"].includes(tv.state);
+  }
+
   tvTile() {
     const tv = this.entity(ENTITY.tv);
-    const on = tv !== undefined && !["off", "standby"].includes(tv.state);
+    const on = this.tvOn();
     return this.tile({
       tile: "tv",
       action: "tv",
       icon: "television",
       label: "Living room TV",
       value: tv ? (on ? "On" : "Off") : "Offline",
-      detail: on ? (tv.attributes.app_name ?? "") : "",
+      detail: on ? (tv?.attributes.app_name ?? "") : "",
       on,
       disabled: !tv,
     });
