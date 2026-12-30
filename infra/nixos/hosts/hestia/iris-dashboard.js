@@ -29,7 +29,8 @@ const ENTITY = {
   weatherToday: "sensor.home_weather_today",
   agendaToday: "sensor.household_agenda_today",
   tv: "media_player.living_room_tv",
-  tvDisplay: "script.show_information_display_on_tv",
+  tvDisplay: "input_button.show_information_display_on_tv",
+  tvDisplayScript: "script.show_information_display_on_tv",
   vacuum: "vacuum.exterminator",
   vacuumStatus: "sensor.exterminator_status",
   vacuumBattery: "sensor.exterminator_battery",
@@ -447,9 +448,11 @@ class IrisDashboard extends HTMLElement {
       case "tv":
         // Turning the Chromecast on directly leaves it on Home Assistant's splash image.
         if (this.tvOn()) {
+          // A wake still in progress would turn the TV back on.
+          void this.call("tv", "script", "turn_off", { entity_id: ENTITY.tvDisplayScript });
           void this.call("tv", "media_player", "turn_off", { entity_id: ENTITY.tv }, "Sent");
         } else {
-          void this.call("tv", "script", "turn_on", { entity_id: ENTITY.tvDisplay }, "Sent");
+          void this.call("tv", "input_button", "press", { entity_id: ENTITY.tvDisplay }, "Sent");
         }
         return;
       case "wifi":

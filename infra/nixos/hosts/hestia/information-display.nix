@@ -129,6 +129,11 @@ in
         ];
       };
 
+      input_button.show_information_display_on_tv = {
+        name = "Show information display on TV";
+        icon = "mdi:cast-connected";
+      };
+
       input_boolean.information_display_morning_active = {
         name = "Morning information display active";
         icon = "mdi:television-dashboard";
@@ -141,6 +146,20 @@ in
       };
 
       "automation information_display" = [
+        {
+          # Only admins may call cast.show_lovelace_view, and Iris signs in as a
+          # restricted user. An automation runs without the caller's user.
+          id = "information_display_show_on_tv";
+          alias = "Information display · show on TV";
+          mode = "single";
+          triggers = [
+            {
+              trigger = "state";
+              entity_id = "input_button.show_information_display_on_tv";
+            }
+          ];
+          actions = [ { action = "script.show_information_display_on_tv"; } ];
+        }
         {
           id = "information_display_weekday_start";
           alias = "Information display · weekday start";
