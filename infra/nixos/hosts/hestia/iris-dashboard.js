@@ -10,10 +10,12 @@
 
 /** @typedef {{ summary: string, start: string, end: string }} CalendarEvent */
 /** @typedef {{ entity_id: string, state: string, last_changed: string, attributes: Record<string, any> }} HassEntity */
+/** @typedef {{ title: string, media_content_type: string, media_content_id: string, thumbnail?: string, can_play?: boolean }} MediaItem */
 /**
  * @typedef {object} HomeAssistant
  * @property {Record<string, HassEntity>} states
  * @property {Record<string, { platform?: string }>=} entities
+ * @property {(message: Record<string, string>) => Promise<{ children?: MediaItem[] }>} callWS
  * @property {(domain: string, service: string, data: Record<string, unknown>) => Promise<unknown>} callService
  */
 /** @typedef {"awake" | "saver" | "blackout"} Mode */
@@ -61,6 +63,7 @@ const ARM_MS = 3_000;
 const ARM_GUARD_MS = 300;
 const NOTICE_MS = 4_000;
 const PAUSED_MEDIA_MS = 10 * 60_000;
+const PRESET_REFRESH_MS = 5 * 60_000;
 // Stop flashing in the end, so a forgotten timer cannot burn in.
 const TIMER_FLASH_MS = 5 * 60_000;
 const NIGHT_START_MINUTE = 23 * 60 + 30;
@@ -187,6 +190,10 @@ class IrisDashboard extends HTMLElement {
     this._slide = 0;
     /** @type {string | null} */
     this._speaker = null;
+    /** @type {MediaItem[]} */
+    this._presets = [];
+    this._refreshPresetsAt = 0;
+    this._radioOpen = false;
     /** @type {{ action: string, at: number } | null} */
     this._armed = null;
     /** @type {{ tile: string, text: string, at: number } | null} */
@@ -210,6 +217,15 @@ class IrisDashboard extends HTMLElement {
       });
     }
     shadowRoot.addEventListener("click", (event) => this.onClick(event));
+    shadowRoot.addEventListener(
+      "error",
+      (event) => {
+        if (event.target instanceof HTMLImageElement && event.target.matches(".preset img")) {
+          event.target.remove();
+        }
+      },
+      true,
+    );
     shadowRoot.addEventListener("change", (event) => {
       if (event.target instanceof HTMLInputElement && event.target.dataset.speaker) {
         void this.call("now", "media_player", "volume_set", {
@@ -284,6 +300,49 @@ class IrisDashboard extends HTMLElement {
   /** Sonos speakers that currently have a live state in Home Assistant. */
   availableSpeakers() {
     return this._speakers.filter((id) => this.entity(id));
+  }
+
+  // Favorites belong to the Sonos household, so browse through just one speaker.
+  async refreshPresets() {
+    const hass = this._hass;
+    if (!hass || Date.now() < this._refreshPresetsAt) return;
+    const entity_id = this.availableSpeakers()[0];
+    if (!entity_id) return;
+    this._refreshPresetsAt = Infinity;
+    /** @param {string} media_content_type @param {string} media_content_id */
+    const browse = async (media_content_type, media_content_id) => {
+      const result = await hass.callWS({
+        type: "media_player/browse_media",
+        entity_id,
+        media_content_type,
+        media_content_id,
+      });
+      return result.children ?? [];
+    };
+    try {
+      const root = await browse("favorites", "");
+      if (this._mode !== "awake") return;
+      const folders = root.filter((item) => item.media_content_type === "favorites_folder");
+      const results = await Promise.allSettled(
+        folders.map((item) => browse(item.media_content_type, item.media_content_id)),
+      );
+      if (results.length && results.every((result) => result.status === "rejected")) return;
+      this._presets = results
+        .flatMap((result) => (result.status === "fulfilled" ? result.value : []))
+        .filter(
+          (item) =>
+            item.media_content_type === "favorite_item_id" &&
+            item.can_play !== false &&
+            item.media_content_id &&
+            item.title,
+        );
+      if (!this._presets.length) this._radioOpen = false;
+      this.scheduleRender();
+    } catch (error) {
+      console.warn("Could not browse Sonos favorites", error);
+    } finally {
+      this._refreshPresetsAt = Date.now() + PRESET_REFRESH_MS;
+    }
   }
 
   /** @param {HassEntity} speaker @returns {string[]} */
@@ -381,6 +440,7 @@ class IrisDashboard extends HTMLElement {
     if (mode !== "awake" && this._mode === "awake") {
       // The next wake starts from the control slide.
       this._speaker = null;
+      this._radioOpen = false;
       this._armed = null;
       this.showQr(false);
       this.goTo(0, "instant");
@@ -404,7 +464,7 @@ class IrisDashboard extends HTMLElement {
     }
     const target = event.target instanceof Element ? event.target.closest("[data-action]") : null;
     if (!(target instanceof HTMLElement)) return;
-    this.act(target.dataset.action ?? "", target.dataset.value ?? "");
+    this.act(target.dataset.action ?? "", target.dataset.value ?? "", target.dataset.speaker);
     this.render();
   }
 
@@ -419,8 +479,8 @@ class IrisDashboard extends HTMLElement {
     return confirmed;
   }
 
-  /** @param {string} action @param {string} value */
-  act(action, value) {
+  /** @param {string} action @param {string} value @param {string=} speakerId */
+  act(action, value, speakerId) {
     /** @param {string} tile @param {string} entity */
     const press = (tile, entity) =>
       void this.call(tile, "button", "press", { entity_id: entity }, "Sent");
@@ -473,6 +533,23 @@ class IrisDashboard extends HTMLElement {
       case "speaker":
         this._speaker = value;
         return;
+      case "radio":
+        this._radioOpen = !this._radioOpen;
+        return;
+      case "preset": {
+        this._radioOpen = false;
+        const preset = this._presets.find((item) => item.media_content_id === value);
+        // A different room may have started playing since this button was drawn.
+        const speaker = speakerId ? this.entity(speakerId) : undefined;
+        if (speakerId && !speaker) return;
+        const target = speaker ? this.groupOf(speaker)[0] : this.availableSpeakers()[0];
+        if (!preset || !target) return;
+        return media("play_media", {
+          entity_id: target,
+          media_content_type: preset.media_content_type,
+          media_content_id: preset.media_content_id,
+        });
+      }
       case "media_play_pause":
       case "media_previous_track":
       case "media_next_track":
@@ -572,7 +649,9 @@ class IrisDashboard extends HTMLElement {
     // Replacing a button between touch and release would swallow the tap. The
     // tap that wakes the display presses nothing, so show fresh values at once.
     if (!this._touching || this._waking) {
+      void this.refreshPresets();
       const speaker = this.activeSpeaker();
+      if (!speaker) this._radioOpen = false;
       const art = speaker && !this.isTvAudio(speaker) ? this.artwork(speaker) : "";
       this.region("backdrop", art ? `<img src="${escape(art)}" alt="" />` : "");
       this.region("now", speaker ? this.nowPlaying(speaker) : this.idleNow(now));
@@ -701,6 +780,22 @@ class IrisDashboard extends HTMLElement {
     return this._hass?.states[id]?.attributes.friendly_name ?? id.replace("media_player.", "");
   }
 
+  /** @param {HassEntity=} speaker */
+  presets(speaker) {
+    if (!this._presets.length) return "";
+    const target = speaker ?? this.entity(this.availableSpeakers()[0]);
+    if (!target) return "";
+    const { media_channel, media_title } = target.attributes;
+    const buttons = this._presets.map(({ title, thumbnail, media_content_id }) => {
+      const active = title === media_channel || title === media_title;
+      return `<button class="preset" data-action="preset" data-speaker="${escape(speaker?.entity_id)}" data-value="${escape(media_content_id)}" aria-current="${active}">
+        ${thumbnail ? `<img src="${escape(thumbnail)}" alt="" />` : ""}${icon("radio")}
+        <span>${escape(title)}</span>
+      </button>`;
+    });
+    return `<div class="presets">${buttons.join("")}</div>`;
+  }
+
   /** @param {HassEntity} speaker */
   nowPlaying(speaker) {
     const attributes = speaker.attributes;
@@ -719,7 +814,7 @@ class IrisDashboard extends HTMLElement {
     const speakers = available.map((member) => {
       const selected = member === speaker.entity_id ? "selected" : "";
       const grouped = group.length > 1 && group.includes(member) ? "grouped" : "";
-      return `<button class="chip ${selected} ${grouped}" data-action="speaker" data-value="${escape(member)}">${escape(this.speakerName(member))}</button>`;
+      return `<button class="chip ${selected} ${grouped}" data-action="speaker" data-value="${escape(member)}"><span>${escape(this.speakerName(member))}</span></button>`;
     });
     const grouping =
       group.length > 1
@@ -755,7 +850,10 @@ class IrisDashboard extends HTMLElement {
           }
           <label class="volume">${icon("volume-medium")}<input type="range" min="0" max="100" value="${volume}" data-speaker="${id}" aria-label="Volume" /></label>
         </div>
-        <div class="speakers">${speakers.join("")}${grouping}</div>
+        <div class="speakers">${speakers.join("")}${grouping}
+          ${this._presets.length ? `<button class="chip" data-action="radio" aria-expanded="${this._radioOpen}">${icon("radio")}Radio</button>` : ""}
+        </div>
+        ${this._radioOpen ? this.presets(speaker) : ""}
       </div>
     `;
   }
@@ -788,12 +886,13 @@ class IrisDashboard extends HTMLElement {
             ? `<div class="idle-bus">${icon("bus-clock")}<span class="route">${escape(next.route)}</span><strong>${this.relative(next.seconds)}</strong><span>leave in <span data-live="leave"></span></span></div>`
             : ""
         }
+        ${this.presets()}
         <div class="speakers">${speakers
           .map(
             (id) =>
-              `<button class="chip" data-action="speaker" data-value="${escape(id)}">${icon("speaker")}${escape(this.speakerName(id))}</button>`,
+              `<button class="chip" data-action="speaker" data-value="${escape(id)}">${icon("speaker")}<span>${escape(this.speakerName(id))}</span></button>`,
           )
-          .join("")}</div>
+          .join("")}${this._notice?.tile === "now" ? escape(this._notice.text) : ""}</div>
       </div>
     `;
   }

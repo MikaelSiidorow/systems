@@ -207,6 +207,12 @@ on enabled in the Companion app) so Home swipes and reboots land straight on
 Iris. The card is `iris-dashboard.js` and `iris-dashboard.css`, wired up in
 `information-display.nix`. Swipe between controls, ops (read-only) and home.
 
+Save stations in Sonos Favorites to put them on Iris. Tap a preset below the
+clock to play it on the first available speaker. To choose another speaker,
+tap its name, then **Radio**. During playback, **Radio** opens the same
+presets for the current speaker or group. Iris refreshes Favorites every five
+minutes while awake.
+
 After 45 seconds without a touch it fades to a dim clock. From 23:30 to 07:30,
 or when both of you are out, it goes fully black. A pin or a running timer
 keeps it awake. A pin ends when the night starts or everyone leaves. The page
