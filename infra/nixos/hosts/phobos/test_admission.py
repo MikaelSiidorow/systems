@@ -198,21 +198,20 @@ class Admission(unittest.TestCase):
                 workingSetBytes=int(16.69 * heavy.GIB),
                 privateBytes=int(19.2 * heavy.GIB),
             )
-        sized = ("--try", "--memory-gib", "4")
+        sized = ("--try", "--memory-gib", "5", "--external-gib", "2")
         self.assertEqual(self.launch(*sized), 42)
         self.assertEqual(self.launch("--try"), 75)
-        self.assertEqual(self.launch(*sized, "--external-gib", "1"), 75)
         for key, value in (
             ("availableBytes", 2 * heavy.GIB - 1),
             ("committedBytes", 14 * heavy.GIB + 1),
-            ("workingSetBytes", 6 * heavy.GIB),
-            ("privateBytes", 7 * heavy.GIB - 1),
+            ("workingSetBytes", 9 * heavy.GIB),
+            ("privateBytes", 10 * heavy.GIB - 1),
             ("privateBytes", None),
             ("pagesOut", 1025),
         ):
             with self.subTest(key=key), patch.dict(self.rows[-1], {key: value}):
                 self.assertEqual(self.launch(*sized), 75)
-        self.guest.return_value = (3 * heavy.GIB, 4 * heavy.GIB - 1)
+        self.guest.return_value = (3 * heavy.GIB, 7 * heavy.GIB - 1)
         self.assertEqual(self.launch(*sized), 75)
         self.run_job.assert_called_once()
 
@@ -285,11 +284,12 @@ class Admission(unittest.TestCase):
         for field in ("availableBytes", "commitLimitBytes"):
             with patch.dict(self.rows[2], {field: self.rows[2][field] - 1}):
                 self.assertEqual(self.launch(*trial), 75)
-        with patch.dict(self.rows[-1], {"pagesIn": 16385}):
+        with patch.dict(self.rows[-1], {"pagesIn": 16385, "pagesOut": 1}):
             self.assertEqual(self.launch(*trial), 75)
         self.assertEqual(self.run_job.call_count, 2)
 
     def test_focused_window(self):
+        self.rows[-1]["pagesIn"] = 77960  # Mapped reads alone are not pressure.
         for row in self.rows:
             row["availableBytes"] = int(3.67 * heavy.GIB)
             row["commitLimitBytes"] = row["committedBytes"] + int(8.84 * heavy.GIB)
@@ -310,7 +310,6 @@ class Admission(unittest.TestCase):
             ("availableBytes", 3584 * 2**20 - 1),
             ("commitLimitBytes", self.rows[-1]["committedBytes"] + 3584 * 2**20 - 1),
             ("pagesOut", 1025),
-            ("pagesIn", 16385),
         ]:
             with self.subTest(field=field), patch.dict(self.rows[-1], {field: value}):
                 self.assertEqual(self.launch("--try", "--focused"), 75)
@@ -348,7 +347,6 @@ class Admission(unittest.TestCase):
         for field, value in [
             ("availableBytes", 8 * heavy.GIB - 1),
             ("committedBytes", 8 * heavy.GIB + 1),
-            ("pagesIn", 16385),
             ("pagesOut", 1025),
             ("unixMs", 100501),
             ("pageBytes", 0),
@@ -687,6 +685,23 @@ class Admission(unittest.TestCase):
         (self.runtime / heavy.UNITS[0]).write_text(ticket.name)
         return stack
 
+    def test_over_pool_limit_can_offer_an_open_slot(self):
+        self.active_job()  # 4 GiB running, 10 GiB left in the pool.
+        with (self.runtime / "heavy.admission").open("a") as lock:
+            fcntl.flock(lock, fcntl.LOCK_EX)
+            head = self.register("large", required=13)
+            small = self.register("small", required=4)
+        self.assertTrue(heavy.take_turn(*head)[1])
+        _, _, ticket, lock, args = head
+        for row in self.rows:
+            row.update(workingSetBytes=12 * heavy.GIB, privateBytes=12 * heavy.GIB)
+        self.rows[-1]["pagesIn"] = 77960
+        data = "\n".join(map(json.dumps, self.rows)).encode()
+        self.child.communicate.return_value = (data, None)
+        self.assertIsNone(heavy.admit(lock, ticket, args, 0))
+        fcntl.flock(lock, fcntl.LOCK_UN)
+        self.assertTrue(heavy.take_turn(*small)[1])
+
     def test_busy_guard_after_probe_does_not_block_or_launch(self):
         with (self.runtime / "heavy.guard").open("a") as guard:
 
@@ -733,16 +748,30 @@ class Admission(unittest.TestCase):
         self.run_job.assert_not_called()
 
     def test_reservation_wait_outlasts_default_memory_timeout(self):
+        self.check_reservation_wait()
+
+    def test_paging_during_over_limit_offer_preserves_reservation_wait(self):
+        for row in self.rows:
+            row.update(workingSetBytes=12 * heavy.GIB, privateBytes=12 * heavy.GIB)
+        self.check_reservation_wait("--memory-gib", "11")
+
+    def check_reservation_wait(self, *flags):
         owner = self.active_job()
         clock = Mock(return_value=0)
 
         def advance(seconds):
+            if flags and not clock.return_value:
+                self.register("small", required=4)
             clock.return_value += seconds
             if clock.return_value >= 600:
                 owner.close()
 
         def sample(timeout):
+            paging = flags and clock.return_value < 600
             advance(8)
+            if paging:
+                with patch.dict(self.rows[-1], {"pagesOut": 1025}):
+                    return "\n".join(map(json.dumps, self.rows)).encode(), None
             return self.child.communicate.return_value
 
         self.child.communicate.side_effect = sample
@@ -750,7 +779,7 @@ class Admission(unittest.TestCase):
             patch.object(heavy.time, "monotonic", clock),
             patch.object(heavy.time, "sleep", advance),
         ):
-            self.assertEqual(self.launch(), 42)
+            self.assertEqual(self.launch(*flags), 42)
         self.assertGreaterEqual(clock.return_value, 600)
 
     def test_orphan_drains_before_probe(self):

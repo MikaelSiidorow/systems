@@ -130,10 +130,11 @@ measurement, capped at 18 seconds. A refusal returns 75. Use a finite
 signal can leave a live waiter in line.
 
 Tickets normally run in registration order within each class. If a valid
-Windows sample shows too little RAM or commit headroom without excessive
-paging, the waiting owner can let a smaller job go first. It offers the
-slot to the first queued job in turn order whose budget fits alongside active
-reservations. The owner reserves time for a fresh probe. With a finite wait,
+Windows sample shows no paging pressure but the combined budget exceeds
+available memory or the 14 GiB pool limit, the owner can let a smaller job
+go first. It offers the slot to the first queued job whose budget fits
+alongside active reservations, following turn order. The owner reserves
+time for a fresh probe. With a finite wait,
 the smaller job's runtime, probe and teardown must also fit the remaining
 wait. The smaller job takes a fresh measurement.
 If refused, it immediately returns the slot and keeps its place unless
@@ -236,8 +237,8 @@ failures block admission. Ordinary callers retry after ten seconds. Short
 checks and jobs borrowing a turn give up after one failed check.
 
 For all seven readings, Windows available RAM and free commit must each
-cover the largest active or incoming reserve plus **all** external demand.
-The remaining scope budgets can use idle WSL memory. Subtract Phobos
+cover the largest active or incoming Windows reserve. Both scope and
+external budgets can use idle WSL memory. Subtract Phobos
 usage (`MemTotal - MemAvailable`) from the minimum `VmmemWSL` working set
 for RAM and private bytes for commit. Ignore negative credits and cap the
 RAM credit at `MemAvailable`. Phobos must also have enough `MemAvailable`
@@ -259,8 +260,9 @@ Labels and command names never select a cheaper policy.
 For a measured scope peak, set `--memory-gib` (whole GiB, minimum 2).
 This reserves 2 GiB for Windows. If the peak is unknown, omit the flag
 to keep the 4 GiB reserve. Add `--external-gib` for simultaneous demand
-outside the scope (default 0). It leaves the reserve unchanged. Count local
-browser children inside the scope and containerized browsers outside it.
+inside Phobos but outside the scope (default 0). This keeps the same
+reserve. Count local browser children inside the scope and containerized
+browsers outside it.
 Include a VM's guest RAM, QEMU and concurrent builds once. For mixed
 batches cover the largest overlapping demand or split phases into separate
 top-level calls. Changing a nested invocation cannot resize its parent.
@@ -277,10 +279,10 @@ or enforce a hard cap. Keep Hirsi's separate fixture check. Its current
 the full CI gate on normal admission. To opt in, a project launcher must
 pass `--focused` at its existing outer `heavy` call for a prebuilt-only path.
 
-The last reading must be at most two seconds old. Like Hirsi's fixture
-probe, reject counter resets, sampling gaps, more than 64 MiB paged in or
-more than 4 MiB paged out over the sample window. Reads of mapped files
-can also cause page-ins, so this may defer a job even with free RAM.
+The last reading must be at most two seconds old. Counter resets, sampling
+gaps and more than 4 MiB paged out over the sample window block admission.
+More than 64 MiB paged in blocks admission only if Windows also paged out
+at least one page in that window. Page-ins alone can be mapped file reads.
 
 ### Running jobs
 
