@@ -305,44 +305,33 @@ class Admission(unittest.TestCase):
     def test_fifo_across_handoff(self):
         # A previous generation holds the slot while two callers register.
         path = self.runtime / "heavy.lock"
-        with ExitStack() as first, ExitStack() as second:
+        with path.open("w") as old:
+            fcntl.flock(old, fcntl.LOCK_EX)
+            print("stale (supervisor 606476)", file=old, flush=True)
+            benchmark = self.register("[exclusive] bench")
+            later = self.register("build")
+            status = self.status()
+            self.assertNotIn("606476", status)
+            self.assertIn("transitioning", status)
+            self.assertIn("Queue 1: [exclusive] bench", status)
+            self.assertIn("Queue 2: build", status)
 
-            def register(stack, name):
-                lock = stack.enter_context(path.open("a+"))
-                args = SimpleNamespace(
-                    wait=None, description=name, short=False, required=8, runtime=120
-                )
-                ticket, owner = heavy.take_turn(self.runtime, stack, None, lock, args)
-                self.assertFalse(owner)
-                return self.runtime, stack, ticket, lock, args
-
-            with path.open("w") as old:
-                fcntl.flock(old, fcntl.LOCK_EX)
-                print("stale (supervisor 606476)", file=old, flush=True)
-                benchmark = register(first, "[exclusive] bench")
-                later = register(second, "build")
-                status = self.status()
-                self.assertNotIn("606476", status)
-                self.assertIn("transitioning", status)
-                self.assertIn("Queue 1: [exclusive] bench", status)
-                self.assertIn("Queue 2: build", status)
-
-            # The slot is free. Neither a new try nor a faster poller may jump.
-            self.assertEqual(self.launch("--try"), 75)
-            self.assertFalse(heavy.take_turn(*later)[1])
-            self.assertTrue(heavy.take_turn(*benchmark)[1])
-            self.assertIn("waiting for prior scope to drain", self.status())
-            heavy.publish(benchmark[3], benchmark[2], "Windows paging")
-            self.assertIn("Queue 1: build", self.status())
-            first.close()  # abrupt death leaves both files behind
-            self.assertTrue(heavy.take_turn(*later)[1])
-            self.assertNotIn("bench", self.status())
-            self.assertNotIn("paging", self.status())
-            self.ssh.assert_not_called()
+        # The slot is free. Neither a new try nor a faster poller may jump.
+        self.assertEqual(self.launch("--try"), 75)
+        self.assertFalse(heavy.take_turn(*later)[1])
+        self.assertTrue(heavy.take_turn(*benchmark)[1])
+        self.assertIn("waiting for prior scope to drain", self.status())
+        heavy.publish(benchmark[3], benchmark[2], "Windows paging")
+        self.assertIn("Queue 1: build", self.status())
+        benchmark[1].close()  # abrupt death leaves both files behind
+        self.assertTrue(heavy.take_turn(*later)[1])
+        self.assertNotIn("bench", self.status())
+        self.assertNotIn("paging", self.status())
+        self.ssh.assert_not_called()
 
     def register(self, name, short=False, required=8):
         stack = self.enterContext(ExitStack())
-        lock = stack.enter_context((self.runtime / "heavy.lock").open("a+"))
+        lock = stack.enter_context((self.runtime / "heavy.lock").open("a"))
         args = SimpleNamespace(
             wait=None,
             description=name,
@@ -383,7 +372,10 @@ class Admission(unittest.TestCase):
         self.assertIn("Slot owner: first", self.status())
         self.assertIn("Queue 1: [exclusive] bench", self.status())
         self.assertFalse(heavy.take_turn(*bench)[1])
-        first[1].close()  # Even abrupt death consumes the short turn.
+        # A kill between truncating the status and writing the new reason
+        # must not erase the fact that a short turn was granted.
+        first[3].truncate(0)
+        first[1].close()
         self.assertFalse(heavy.take_turn(*second)[1])
         self.assertTrue(heavy.take_turn(*bench)[1])
         third = register("third", True)
@@ -495,6 +487,50 @@ class Admission(unittest.TestCase):
         self.assertIn("Queue 1: large", self.status())
         self.assertFalse(heavy.take_turn(*other)[1])
         self.assertTrue(heavy.take_turn(*head)[1])
+
+    def test_borrower_dies_during_handoff(self):
+        with (self.runtime / "heavy.lock").open("a") as owner:
+            fcntl.flock(owner, fcntl.LOCK_EX)
+            head = self.register("large", required=10)
+        self.assertTrue(heavy.take_turn(*head)[1])
+        first = self.register("first", short=True, required=6)
+        second = self.register("second", short=True, required=6)
+        self.assertTrue(heavy.offer_turn(head[2], 6 * heavy.GIB, None))
+        fcntl.flock(head[3], fcntl.LOCK_UN)
+
+        def interrupted_write(path, data):
+            path.open("w").close()
+            raise InterruptedError
+
+        with (
+            patch.object(Path, "write_text", interrupted_write),
+            self.assertRaises(InterruptedError),
+        ):
+            heavy.take_turn(*first)
+        first[1].close()
+        self.assertFalse(heavy.take_turn(*second)[1])
+        self.assertTrue(heavy.take_turn(*head)[1])
+
+    def test_default_wait_does_not_yield_without_time_to_probe_again(self):
+        clock = Mock(return_value=0)
+
+        def late_shortfall(deadline, required):
+            self.register("small", required=6)
+            clock.return_value = deadline - 4
+            return heavy.Shortfall("low", 6 * heavy.GIB)
+
+        with (
+            patch.object(heavy, "probe", side_effect=late_shortfall),
+            patch.object(heavy.time, "monotonic", clock),
+            patch.object(
+                heavy.time,
+                "sleep",
+                side_effect=lambda _: heavy.cancel(signal.SIGHUP, None),
+            ),
+            patch.object(heavy, "offer_turn", wraps=heavy.offer_turn) as offer,
+        ):
+            self.assertEqual(self.launch(), 129)
+            offer.assert_not_called()
 
     def test_short_limits_runtime_and_probes_without_discounting_memory(self):
         for flags in [("--runtime", "121"), ("--exclusive",), ("--runtime", "0")]:

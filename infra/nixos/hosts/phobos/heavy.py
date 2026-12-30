@@ -135,13 +135,21 @@ def turn_order(tickets, previous, priority=()):
     ]
 
 
-def handoff(runtime, tickets):
-    # Under heavy.guard. Only live ticket names count, even after SIGKILL.
-    path = runtime / "heavy.handoff"
+def turn_state(runtime, tickets):
+    path = runtime / "heavy.turn"
     if not path.exists():
-        return []
+        return "", []
+    previous, *names = path.read_text().split()
     live = {t.name: t for t in tickets}
-    return [live[name] for name in path.read_text().split() if name in live]
+    return previous, [live[name] for name in names if name in live]
+
+
+def save_turn(owner, *priority):
+    # Under heavy.guard. Publish the last grant and reserved turns together.
+    # A kill while updating the status in heavy.lock cannot change the order.
+    temporary = owner.parent / "heavy.turn.tmp"
+    temporary.write_text("\n".join(t.name for t in (owner, *priority)))
+    temporary.replace(owner.parent / "heavy.turn")
 
 
 def offer_turn(ticket, available, remaining):
@@ -163,7 +171,7 @@ def offer_turn(ticket, available, remaining):
                 and int(seconds) + 2 * PROBE_TIMEOUT + STOP_TIMEOUT > remaining
             ):
                 continue
-            (runtime / "heavy.handoff").write_text(f"{other.name}\n{ticket.name}\n")
+            save_turn(ticket, other, ticket)
             return True
     return False
 
@@ -190,17 +198,12 @@ def take_turn(runtime, stack, ticket, lock, args):
             tickets.append(ticket)
         if not try_lock(lock):
             return ticket, False
-        lock.seek(0)
-        priority = handoff(runtime, tickets)
-        if turn_order(tickets, lock.readline().strip(), priority)[0] != ticket:
+        previous, priority = turn_state(runtime, tickets)
+        if turn_order(tickets, previous, priority)[0] != ticket:
             fcntl.flock(lock, fcntl.LOCK_UN)
             return ticket, False
         args.borrowed = len(priority) == 2
-        path = runtime / "heavy.handoff"
-        if args.borrowed:
-            path.write_text(priority[1].name)
-        else:
-            path.unlink(missing_ok=True)
+        save_turn(ticket, *priority[1:])
         publish(lock, ticket, "waiting for prior scope to drain")
         return ticket, True
 
@@ -228,7 +231,7 @@ def queue_status(runtime):
             print("Slot transitioning or held by an older launcher")
         else:
             print("No slot owner")
-        order = turn_order(tickets, token, handoff(runtime, tickets))
+        order = turn_order(tickets, *turn_state(runtime, tickets))
         for position, ticket in enumerate(order, 1):
             reason = "waiting for slot" if position == 1 else "waiting for earlier jobs"
             print(f"Queue {position}: {ticket.read_text().strip()} ({reason})")
@@ -270,6 +273,7 @@ def admit(lock, ticket, args, start):
         if (
             low
             and args.passes < MAX_PASSES
+            and deadline - time.monotonic() >= PROBE_TIMEOUT
             and offer_turn(
                 ticket,
                 reason.available,
@@ -615,7 +619,7 @@ def main():
 
 
 def supervise(runtime, args, command, start):
-    with (runtime / "heavy.lock").open("a+") as lock, ExitStack() as stack:
+    with (runtime / "heavy.lock").open("a") as lock, ExitStack() as stack:
         ticket = None
         owner = False
         # Python closes the descriptor on exec. Only the supervisor owns it.

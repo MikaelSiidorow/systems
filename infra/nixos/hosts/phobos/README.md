@@ -125,8 +125,9 @@ Tickets normally run in registration order within each class. If a valid
 Windows sample shows too little RAM or commit headroom without excessive
 paging, the waiting owner can let a smaller job go first. It offers the
 slot to the first queued job in turn order whose entire budget fits both
-minima. With a finite wait, the declared runtime, two probes and teardown
-must also fit the remaining wait. The smaller job takes a fresh measurement.
+minima. The owner reserves time for a fresh probe. With a finite wait,
+the smaller job's runtime, probe and teardown must also fit the remaining
+wait. The smaller job takes a fresh measurement.
 If refused, it immediately returns the slot and keeps its place unless
 it is a one-shot check or its deadline expired.
 
@@ -158,9 +159,9 @@ activity throughout the measurement. Discard timings if other work overlaps.
 waiters. During handoff it can show a transition until the live ticket
 matches the slot record. The separate systemd description records the original
 supervisor, which may have exited. Only use the live slot owner for cancellation.
-A cancelled or dead waiter loses its ticket when the descriptor closes,
-and the next queue
-scan removes the file. Older launchers still share the slot lock but can
+A suspended waiter keeps its ticket and can stall a handoff until resumed
+or killed. A dead waiter's descriptor closes and the next queue scan
+removes the file. Older launchers still share the slot lock but can
 bypass ticket order. Let them drain before relying on handoffs after upgrade.
 
 Slot wait, Windows admission and total queue time go to stderr. Run time
@@ -219,8 +220,9 @@ servers can run outside the scope. Linux pressure readings are informational.
 The slot owner asks Hestia over SSH to stream Saha's read-only Ares probe
 to Windows using Hestia's existing SSH connection settings. Hestia needs
 the Git object for `tools/ares-samples.ps1` from Saha commit `dcb5467` in
-`~/.t3/projects/saha`. Missing data, clock skew and SSH failures hold the
-slot. Only the slot owner retries, ten seconds after each failed check.
+`~/.t3/projects/saha`. Missing data, clock skew and SSH failures block
+admission. An ordinary owner retries after ten seconds. Short checks and
+jobs borrowing a turn release the slot after one failed check.
 
 All seven one-second readings must cover the Windows reserve plus the
 estimated incremental peak in **both** available RAM and commit headroom.
