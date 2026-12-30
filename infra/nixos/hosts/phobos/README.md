@@ -108,23 +108,50 @@ Keep routine shell work outside it.
 heavy --label hirsi -- cargo test
 heavy --wait 600 --memory-gib 5 -- cargo build
 heavy --try -- cargo check --workspace
+heavy --short --label contracts -- node --test contracts.test.mjs
 heavy --exclusive --label timing -- tools/host-lock exclusive ./benchmark
 heavy status
 ```
 
-By default the queue waits indefinitely for the slot, then up to 120 seconds
-for Windows headroom. A positive `--wait` bounds both phases together.
-`--try` (or `--wait 0`) returns immediately if busy or makes one measurement
-if free. Allow about eight seconds for a measurement, capped at 18 seconds.
-A refusal returns 75. Live tickets run in registration order. Even `--try`
-cannot pass a queued job. A head job waiting for Windows memory blocks
-smaller jobs too. Use a finite `--wait` for unattended sessions. A dropped
-connection that delivers no signal can leave a live waiter in line.
+By default the queue waits indefinitely for the slot and allows 120 seconds
+of Windows memory checks and retries in total. A positive `--wait` bounds
+both phases together. `--try` (or `--wait 0`) returns immediately if busy
+or makes one measurement if free. Allow about eight seconds for a
+measurement, capped at 18 seconds. A refusal returns 75. Use a finite
+`--wait` for unattended sessions. A dropped connection that delivers no
+signal can leave a live waiter in line.
+
+Tickets normally run in registration order within each class. If a valid
+Windows sample shows too little RAM or commit headroom without excessive
+paging, the waiting owner can let a smaller job go first. It offers the
+slot to the first queued job in turn order whose entire budget fits both
+minima. The owner reserves time for a fresh probe. With a finite wait,
+the smaller job's runtime, probe and teardown must also fit the remaining
+wait. The smaller job takes a fresh measurement.
+If refused, it immediately returns the slot and keeps its place unless
+it is a one-shot check or its deadline expired.
+
+The original owner gets the next turn after each offer, including a
+cancelled or failed one. After two offers it holds the slot until admitted
+or done waiting. There is no chain of offers. Missing data, stale samples
+and paging never trigger one. A new `--try` cannot pass a queued job.
+
+Use `--short` for checks that fit in 120 seconds, including project lock
+wait. It takes one Windows measurement and gives up the turn on refusal.
+An explicit `--runtime` can lower the cap. Budget memory as usual. The
+`--focused` prebuilt-only rules are independent of scheduling.
+
+While both classes wait, short and ordinary jobs alternate at handoff.
+After an ordinary job the oldest short check goes first, then the oldest
+ordinary job gets the next turn. A granted turn counts even if admission
+fails. Either class can use consecutive turns while the other is empty.
+Once admitted, the owner keeps the single slot through teardown.
+A short check can still wait for a long benchmark already in progress.
 
 For timings, put `--exclusive` on the **outer** launcher before the project
 lock, as in the Hirsi example above. This marks the benchmark in status.
-All jobs already have sole use of the slot, so a benchmark waits its turn
-and later arrivals cannot pass it. Nested calls reuse admission and cannot
+Benchmarks use the ordinary queue and cannot request `--short`.
+Nested calls reuse admission and cannot
 change the outer mode. Check for independent Docker, Nix, VM and cache
 activity throughout the measurement. Discard timings if other work overlaps.
 
@@ -132,10 +159,10 @@ activity throughout the measurement. Discard timings if other work overlaps.
 waiters. During handoff it can show a transition until the live ticket
 matches the slot record. The separate systemd description records the original
 supervisor, which may have exited. Only use the live slot owner for cancellation.
-A cancelled or dead waiter loses its ticket when the descriptor closes,
-and the next queue
-scan removes the file. Older launchers still share the slot lock but can
-bypass ticket order. Let them drain before relying on FIFO after upgrade.
+A suspended waiter keeps its ticket and can stall a handoff until resumed
+or killed. A dead waiter's descriptor closes and the next queue scan
+removes the file. Older launchers still share the slot lock but can
+bypass ticket order. Let them drain before relying on handoffs after upgrade.
 
 Slot wait, Windows admission and total queue time go to stderr. Run time
 includes any project lock wait. Measure that delay inside the project.
@@ -193,8 +220,9 @@ servers can run outside the scope. Linux pressure readings are informational.
 The slot owner asks Hestia over SSH to stream Saha's read-only Ares probe
 to Windows using Hestia's existing SSH connection settings. Hestia needs
 the Git object for `tools/ares-samples.ps1` from Saha commit `dcb5467` in
-`~/.t3/projects/saha`. Missing data, clock skew and SSH failures hold the
-slot. Only the slot owner retries, ten seconds after each failed check.
+`~/.t3/projects/saha`. Missing data, clock skew and SSH failures block
+admission. An ordinary owner retries after ten seconds. Short checks and
+jobs borrowing a turn release the slot after one failed check.
 
 All seven one-second readings must cover the Windows reserve plus the
 estimated incremental peak in **both** available RAM and commit headroom.
