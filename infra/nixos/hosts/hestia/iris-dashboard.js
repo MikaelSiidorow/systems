@@ -1003,6 +1003,10 @@ class IrisDashboard extends HTMLElement {
     /** @type {string[]} */
     const titles = this.entity(ENTITY.agentsWaiting)?.attributes.waiting ?? [];
     const heavy = this.entity(ENTITY.heavy);
+    const heavyStatus =
+      heavy?.state === "busy" && heavy.attributes.waiting_for_memory
+        ? "waiting for memory"
+        : heavy?.state ?? "unknown";
     const queued = Number(heavy?.attributes.queued ?? 0);
     const aresOn = this.entity(ENTITY.aresRunning)?.state === "on";
     const watts = this.numeric(ENTITY.aresPower);
@@ -1032,7 +1036,7 @@ class IrisDashboard extends HTMLElement {
       </div>
       <div class="card">
         <header>heavy <span>phobos</span></header>
-        ${pill(heavy?.state === "busy" ? "warn" : heavy?.state === "idle" ? "ok" : "off", heavy?.state ?? "unknown")}
+        ${pill(heavy?.state === "busy" ? "warn" : heavy?.state === "idle" ? "ok" : "off", heavyStatus)}
         <p>${escape(heavy?.attributes.label ?? "")}${queued > 0 ? ` <b>+${queued} queued</b>` : ""}</p>
       </div>
       <div class="card">
