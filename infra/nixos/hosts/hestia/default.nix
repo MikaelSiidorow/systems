@@ -63,8 +63,13 @@ in
     supportedFilesystems = [ "ntfs" ];
     # zenstates (disable-c6 below) writes CPU MSRs.
     kernelModules = [ "msr" ];
-    # Caddy binds the tailnet address, which can appear after Caddy starts.
-    kernel.sysctl."net.ipv4.ip_nonlocal_bind" = 1;
+    kernel.sysctl = {
+      # Caddy binds the tailnet address, which can appear after Caddy starts.
+      "net.ipv4.ip_nonlocal_bind" = 1;
+      # Reboot automatically on kernel oops/panic instead of hanging headless.
+      "kernel.panic" = 10;
+      "kernel.panic_on_oops" = 1;
+    };
   };
 
   networking = {
@@ -74,8 +79,12 @@ in
 
   time.timeZone = "Europe/Helsinki";
 
-  # Hestia has hard-frozen without logs; the sp5100_tco watchdog reboots it.
-  systemd.settings.Manager.RuntimeWatchdogSec = "30s";
+  # Hestia has hard-frozen without logs; the sp5100_tco watchdog reboots it
+  # on runtime hangs or a stuck final reboot phase.
+  systemd.settings.Manager = {
+    RuntimeWatchdogSec = "30s";
+    RebootWatchdogSec = "2min";
+  };
 
   # Zen+ can freeze in C6; an alternative to the BIOS "Typical Current Idle".
   systemd.services.disable-c6 = {

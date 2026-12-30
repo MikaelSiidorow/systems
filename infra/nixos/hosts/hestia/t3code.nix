@@ -71,11 +71,14 @@ in
 
   # Shared caps for T3 agent services (t3code + katalystd): agents run
   # solvers and builds that took the 15G host to OOM and starved zigbee2mqtt.
+  # Cap swap at 1G (of the 25% / ~3.9G zramSwap) so runaway agents hit the
+  # slice OOM limit instead of filling zram and thrashing host services.
   # Parallel simulators also drove the load past 50 on 12 cores, so agents
   # get at most 8 cores and yield CPU and disk to the host's services.
   systemd.slices.t3-agents.sliceConfig = {
     MemoryHigh = "9G";
     MemoryMax = "11G";
+    MemorySwapMax = "1G";
     CPUQuota = "800%";
     CPUWeight = 50;
     IOWeight = 50;

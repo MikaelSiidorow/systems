@@ -54,6 +54,14 @@ in
   ];
   boot.kernelModules = [ ];
 
+  # Reboot automatically on kernel oops/panic instead of hanging headless.
+  # Olympus has no confirmed hardware watchdog device, so RuntimeWatchdogSec
+  # and RebootWatchdogSec are omitted here.
+  boot.kernel.sysctl = {
+    "kernel.panic" = 10;
+    "kernel.panic_on_oops" = 1;
+  };
+
   # Networking
   networking = {
     hostName = "olympus";
