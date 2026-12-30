@@ -1,6 +1,7 @@
-"""Serialize cooperating Phobos jobs across SSH and T3 sessions."""
+"""Schedule cooperating Phobos jobs across SSH and T3 sessions."""
 
 import argparse
+import base64
 import fcntl
 import itertools
 import json
@@ -16,14 +17,50 @@ from contextlib import ExitStack, suppress
 from dataclasses import dataclass
 from pathlib import Path
 
-UNIT = "heavy-job.scope"
+UNITS = tuple(f"heavy-job-{i}.scope" for i in range(1, 4))
+LEGACY = "heavy-job.scope"
+MAX_GIB = 14
 CTL = ["systemctl", "--user"]
 cancelled = 0
 
-# Saha dcb5467, tools/ares-samples.ps1. Read the fixed blob on Hestia,
-# never a mutable working copy or input from the pending command.
-PROBE = """git --no-replace-objects -C "$HOME/.t3/projects/saha" cat-file blob 9290932671b9bbacbe5ec61f2058aa103a1679a7 |
-timeout 14 ssh -T -o BatchMode=yes ares 'powershell.exe -NoProfile -NonInteractive -Command "& ([scriptblock]::Create([Console]::In.ReadToEnd())) -Samples 7"'"""
+# Packaged with heavy.py in the Nix store. Neither SSH hop reads job stdin.
+SCRIPT = r"""
+$ErrorActionPreference = 'Stop'
+$ProgressPreference = 'SilentlyContinue'
+if ([Environment]::MachineName -ne 'ARES') { throw 'Expected Ares' }
+$paths = @(
+  '\Memory\Available Bytes'
+  '\Memory\Committed Bytes'
+  '\Memory\Commit Limit'
+  '\Memory\Pages Input/sec'
+  '\Memory\Pages Output/sec'
+)
+Get-Counter -Counter $paths -SampleInterval 1 -MaxSamples 7 | ForEach-Object {
+  $values = @{}
+  foreach ($item in $_.CounterSamples) {
+    if ($item.Status -notin 0,1) { throw 'Invalid counter' }
+    $values[($item.Path -replace '^\\\\[^\\]+', '')] = $item.RawValue
+  }
+  $vm = @(Get-Process -Name VmmemWSL)
+  if ($vm.Count -ne 1) { throw 'Expected one WSL VM' }
+  @{
+    unixMs = ([DateTimeOffset]$_.Timestamp).ToUnixTimeMilliseconds()
+    availableBytes = $values[$paths[0]]
+    committedBytes = $values[$paths[1]]
+    commitLimitBytes = $values[$paths[2]]
+    pagesIn = $values[$paths[3]]
+    pagesOut = $values[$paths[4]]
+    pageBytes = [Environment]::SystemPageSize
+    workingSetBytes = $vm[0].WorkingSet64
+    privateBytes = $vm[0].PrivateMemorySize64
+  } | ConvertTo-Json -Compress
+}
+"""
+PROBE = (
+    "timeout 14 ssh -nT -o BatchMode=yes ares "
+    "powershell.exe -NoProfile -NonInteractive -EncodedCommand "
+    + base64.b64encode(SCRIPT.encode("utf-16le")).decode("ascii")
+)
 GIB = 1024**3
 MAX_PASSES = 2
 PROBE_TIMEOUT = 18
@@ -31,12 +68,53 @@ STOP_TIMEOUT = 5
 
 
 @dataclass(frozen=True)
+class Budget:
+    scope: float = 0
+    external: int = 0
+    reserve: int = 0
+
+    def plus(self, other):
+        return Budget(
+            self.scope + other.scope,
+            self.external + other.external,
+            max(self.reserve, other.reserve),
+        )
+
+
+@dataclass(frozen=True)
+class Headroom:
+    fresh: int
+    reusable: int
+    guest: int
+
+    def fits(self, budget):
+        total = budget.scope + budget.external
+        return (
+            total <= MAX_GIB
+            and self.guest >= total * GIB
+            and self.fresh >= (budget.reserve + budget.external) * GIB
+            and self.reusable >= (budget.reserve + total) * GIB
+        )
+
+
+@dataclass(frozen=True)
 class Shortfall:
     reason: str
-    available: int
+    available: Headroom
 
 
-def pressure(data, required):
+def guest_memory():
+    info = {}
+    for line in Path("/proc/meminfo").read_text().splitlines():
+        key, value, *_ = line.split()
+        info[key] = int(value) * 1024
+    total, available = info.get("MemTotal:", 0), info.get("MemAvailable:", 0)
+    if not 0 < available <= total:
+        raise ValueError("invalid Phobos memory")
+    return total - available, available
+
+
+def pressure(data, budget):
     rows = [json.loads(line) for line in data.splitlines()]
     fields = (
         "unixMs",
@@ -46,6 +124,8 @@ def pressure(data, required):
         "pagesIn",
         "pagesOut",
         "pageBytes",
+        "workingSetBytes",
+        "privateBytes",
     )
     if len(rows) != 7:
         return "missing Windows samples"
@@ -67,16 +147,26 @@ def pressure(data, required):
     commit = min(r["commitLimitBytes"] - r["committedBytes"] for r in rows)
     pages_in = rows[-1]["pagesIn"] - rows[0]["pagesIn"]
     pages_out = rows[-1]["pagesOut"] - rows[0]["pagesOut"]
-    amounts = f"Windows RAM {ram / GIB:.2f} GiB, commit free {commit / GIB:.2f} GiB, need {required} GiB each"
+    active, guest = guest_memory()
+    # Do not let idle WSL pages pay for Windows or external workers. Take
+    # minima independently so reclaim during the window cannot count twice.
+    resident = min(guest, max(0, min(r["workingSetBytes"] for r in rows) - active))
+    private = max(0, min(r["privateBytes"] for r in rows) - active)
+    room = Headroom(min(ram, commit), min(ram + resident, commit + private), guest)
+    amounts = (
+        f"Windows RAM {ram / GIB:.2f} GiB, commit free {commit / GIB:.2f} GiB, "
+        f"WSL credit {resident / GIB:.2f}/{private / GIB:.2f} GiB, "
+        f"Phobos available {guest / GIB:.2f} GiB"
+    )
     if pages_in > 16384 or pages_out > 1024:
         return f"{amounts}, paging ({pages_in} pages in, {pages_out} out)"
-    if min(ram, commit) < required * GIB:
-        return Shortfall(amounts, min(ram, commit))
+    if not room.fits(budget):
+        return Shortfall(amounts, room)
     print(f"heavy: {amounts}", file=sys.stderr)
     return None
 
 
-def probe(deadline, required):
+def probe(deadline, budget):
     end = min(deadline, time.monotonic() + PROBE_TIMEOUT)
     try:
         with subprocess.Popen(
@@ -90,7 +180,7 @@ def probe(deadline, required):
                     continue
                 if child.returncode:
                     return "Windows probe failed via Hestia"
-                return pressure(data, required)
+                return pressure(data, budget)
             child.kill()
             return "Windows probe timed out"
     except (OSError, ValueError):
@@ -119,12 +209,39 @@ def live_tickets(runtime):
 
 
 SHORT = "heavy.ticket.short."
+EXCLUSIVE = "heavy.ticket.exclusive."
+
+
+def ticket_budget(ticket):
+    scope, external, reserve, seconds = map(
+        int, ticket.stem.rsplit(".", 1)[1].split("-")
+    )
+    return Budget(scope / 1024, external, reserve), seconds
+
+
+def pool(runtime):
+    # Under heavy.guard. Only the admission owner writes a slot, once,
+    # before releasing admission. Its ticket flock lives through teardown.
+    tickets = live_tickets(runtime)
+    running = {}
+    for unit in UNITS:
+        path = runtime / unit
+        if path.exists():
+            ticket = runtime / path.read_text()
+            if ticket in tickets:
+                running[unit] = ticket
+                tickets.remove(ticket)
+    return tickets, running
 
 
 def turn_order(tickets, previous, priority=()):
     # Alternate while both classes wait. The slot record survives handoff,
     # including a denied admission or a killed supervisor. Labels are opaque.
     rest = [t for t in tickets if t not in priority]
+    # A later short job must never displace a draining benchmark.
+    for i, t in enumerate(rest):
+        if t.name.startswith(EXCLUSIVE):
+            return turn_order(rest[:i], previous, priority) + [t] + rest[i + 1 :]
     short = [t for t in rest if t.name.startswith(SHORT)]
     regular = [t for t in rest if not t.name.startswith(SHORT)]
     if priority:
@@ -146,24 +263,28 @@ def turn_state(runtime, tickets):
 
 def save_turn(owner, *priority):
     # Under heavy.guard. Publish the last grant and reserved turns together.
-    # A kill while updating the status in heavy.lock cannot change the order.
+    # A kill while updating the status in heavy.admission cannot change the order.
     temporary = owner.parent / "heavy.turn.tmp"
     temporary.write_text("\n".join(t.name for t in (owner, *priority)))
     temporary.replace(owner.parent / "heavy.turn")
 
 
-def offer_turn(ticket, available, remaining):
+def offer_turn(ticket, available, remaining, active):
+    if ticket.name.startswith(EXCLUSIVE):
+        return False
     runtime = ticket.parent
     with (runtime / "heavy.guard").open("a") as guard:
         if not try_lock(guard):
             return False
-        waiting = [t for t in live_tickets(runtime) if t != ticket]
+        waiting = [t for t in pool(runtime)[0] if t != ticket]
         for other in turn_order(waiting, ticket.name):
-            # Older tickets carry no budget. Never infer one from a label.
-            budget, _, seconds = other.stem.rsplit(".", 1)[-1].partition("-")
-            if not budget.isdecimal() or not seconds.isdecimal():
+            if other.name.startswith(EXCLUSIVE):
+                break
+            try:
+                budget, seconds = ticket_budget(other)
+            except ValueError:  # Older launcher without a scope breakdown.
                 continue
-            if int(budget) > available:
+            if not available.fits(active.plus(budget)):
                 continue
             # Leave time for both fresh probes and scope teardown.
             if (
@@ -180,28 +301,55 @@ def take_turn(runtime, stack, ticket, lock, args):
     with (runtime / "heavy.guard").open("a") as guard:
         if not try_lock(guard):
             return ticket, False
-        tickets = live_tickets(runtime)
+        tickets, running = pool(runtime)
         if ticket is None:
             if tickets and args.wait == 0:
                 return None, False
             number = time.monotonic_ns()
             if tickets:
                 number = max(number, int(tickets[-1].suffix[1:]) + 1)
-            prefix = SHORT if args.short else "heavy.ticket."
+            prefix = (
+                EXCLUSIVE
+                if args.exclusive
+                else SHORT
+                if args.short
+                else "heavy.ticket."
+            )
             ticket = (
-                runtime
-                / f"{prefix}{int(args.required * GIB)}-{args.runtime}.{number:020d}"
+                runtime / f"{prefix}{int(args.memory_gib * 1024)}-{args.external_gib}-"
+                f"{args.reserve_gib}-{args.runtime}.{number:020d}"
             )
             file = stack.enter_context(ticket.open("x"))
             fcntl.flock(file, fcntl.LOCK_EX)
             print(args.description, file=file, flush=True)
             tickets.append(ticket)
+        if (
+            args.blocked
+            and args.blocked.issubset(running.values())
+            and time.monotonic() < args.retry_at
+        ):
+            return ticket, False
+        args.blocked = None
+        if len(running) == len(UNITS) or (args.exclusive and running):
+            return ticket, False
+        active = Budget()
+        for other in running.values():
+            if other.name.startswith(EXCLUSIVE):
+                return ticket, False
+            active = active.plus(ticket_budget(other)[0])
+        if (
+            active.scope + active.external + args.memory_gib + args.external_gib
+            > MAX_GIB
+        ):
+            return ticket, False
         if not try_lock(lock):
             return ticket, False
         previous, priority = turn_state(runtime, tickets)
         if turn_order(tickets, previous, priority)[0] != ticket:
             fcntl.flock(lock, fcntl.LOCK_UN)
             return ticket, False
+        args.unit = next(unit for unit in UNITS if unit not in running)
+        args.running = running
         args.borrowed = len(priority) == 2
         save_turn(ticket, *priority[1:])
         publish(lock, ticket, "waiting for prior scope to drain")
@@ -213,8 +361,11 @@ def queue_status(runtime):
         if not try_lock(guard):
             print("Queue transitioning")
             return
-        tickets = live_tickets(runtime)
-        with (runtime / "heavy.lock").open("a+") as lock:
+        tickets, running = pool(runtime)
+        for unit, ticket in running.items():
+            print("Slot owner:", ticket.read_text().strip())
+            print("Slot: admitted in", unit)
+        with (runtime / "heavy.admission").open("a+") as lock:
             busy = not try_lock(lock)
             lock.seek(0)
             token, _, reason = lock.read().partition("\n")
@@ -229,7 +380,7 @@ def queue_status(runtime):
                     print("Slot:", reason.strip() or "transitioning")
         elif busy:
             print("Slot transitioning or held by an older launcher")
-        else:
+        elif not running:
             print("No slot owner")
         order = turn_order(tickets, *turn_state(runtime, tickets))
         for position, ticket in enumerate(order, 1):
@@ -242,24 +393,53 @@ def publish(lock, ticket, reason):
     print(ticket.name, reason, sep="\n", file=lock, flush=True)
 
 
+def reserve_slot(lock, ticket, args, deadline):
+    # Admission is still locked, so the set can only shrink. Check lost
+    # supervisors outside the queue guard, then recheck the survivors.
+    pending = set(args.running)
+    while True:
+        with (ticket.parent / "heavy.guard").open("a") as guard:
+            if not try_lock(guard):
+                return "queue transitioning"
+            _, running = pool(ticket.parent)
+            missing = pending - running.keys()
+            if not missing:
+                if cancelled or time.monotonic() >= deadline:
+                    return "admission expired"
+                (ticket.parent / args.unit).write_text(ticket.name)
+                fcntl.flock(lock, fcntl.LOCK_UN)
+                return None
+        if any(loaded(unit, deadline) for unit in missing):
+            return "waiting for prior scope to drain"
+        pending -= missing
+
+
 def admit(lock, ticket, args, start):
     # Only the slot owner samples. Bound the memory wait even without --wait.
     deadline = start + args.wait if args.wait else time.monotonic() + args.remaining
 
     reserve = args.reserve_gib
-    required = args.required
+    required = reserve + args.memory_gib + args.external_gib
     budget = (
         f"need {required} GiB each (Windows {reserve}, "
         f"scope {args.memory_gib}, external {args.external_gib})"
     )
     print(f"heavy: {budget}", file=sys.stderr)
     publish(lock, ticket, "checking Windows memory, " + budget)
+    # Admission is serial. Reserve the whole snapshot until we commit or
+    # yield, even if a supervisor dies in the middle of the probe.
+    active = Budget()
+    for other in args.running.values():
+        active = active.plus(ticket_budget(other)[0])
+    combined = active.plus(Budget(args.memory_gib, args.external_gib, reserve))
     while not cancelled and time.monotonic() < deadline:
-        reason = probe(deadline, required)
+        reason = probe(deadline, combined)
         if cancelled:
             return False
         if reason is None:
-            return time.monotonic() < deadline
+            reason = reserve_slot(lock, ticket, args, deadline)
+            if reason is None:
+                return True
         low = isinstance(reason, Shortfall)
         message = reason.reason if low else reason
         print(f"heavy: {message}", file=sys.stderr)
@@ -278,6 +458,7 @@ def admit(lock, ticket, args, start):
                 ticket,
                 reason.available,
                 deadline - time.monotonic() if args.wait else None,
+                active,
             )
         ):
             args.passes += 1
@@ -285,6 +466,12 @@ def admit(lock, ticket, args, start):
                 f"heavy: yielding for a smaller job ({args.passes}/{MAX_PASSES})",
                 file=sys.stderr,
             )
+            return None
+        if low and args.running:
+            # No room alongside the current jobs. Wait for a reservation
+            # to drain without spending the default memory retry window.
+            args.blocked = set(args.running.values())
+            args.retry_at = time.monotonic() + 10
             return None
         retry = min(deadline, time.monotonic() + 10)
         while not cancelled and time.monotonic() < retry:
@@ -297,28 +484,36 @@ def cancel(signum, frame):
     cancelled = 128 + signum
 
 
-def scope_property(name):
+def scope_property(unit, name, timeout=None):
     # A supervisor killed with SIGKILL loses its flock before its scope exits.
     return subprocess.check_output(
-        [*CTL, "show", UNIT, "--property=" + name, "--value"], text=True
+        [*CTL, "show", unit, "--property=" + name, "--value"],
+        text=True,
+        timeout=timeout,
     ).strip()
 
 
-def loaded():
-    return scope_property("LoadState") != "not-found"
+def loaded(unit, deadline=None):
+    timeout = 2 if deadline is None else min(2, deadline - time.monotonic())
+    if timeout <= 0:
+        return True
+    try:
+        return scope_property(unit, "LoadState", timeout) != "not-found"
+    except subprocess.TimeoutExpired:
+        return True
 
 
-def memory_sample(pid=None):
+def memory_sample(unit, pid=None):
     # --collect can remove a finished scope before its supervisor wakes up.
     # Don't accidentally report the parent cgroup or change the job exit code.
     try:
         # systemd-run --scope execs the command. Avoid spawning systemctl
         # every second while the command is running.
         if pid is None:
-            group = scope_property("ControlGroup")
+            group = scope_property(unit, "ControlGroup")
         else:
             group = Path(f"/proc/{pid}/cgroup").read_text().strip().removeprefix("0::")
-        if not group.endswith("/" + UNIT):
+        if not group.endswith("/" + unit):
             return None
         path = Path("/sys/fs/cgroup") / group.lstrip("/")
 
@@ -352,6 +547,7 @@ def run(args, command):
     ):
         os.environ.setdefault(name, value)
 
+    unit = args.unit
     description = args.description
     child = subprocess.Popen(
         [
@@ -361,13 +557,20 @@ def run(args, command):
             "--expand-environment=no",
             "--quiet",
             "--collect",
-            "--unit=" + UNIT,
+            "--unit=" + unit,
             "--slice=heavy.slice",
             "--description=" + description,
             f"--property=MemoryHigh={int(args.memory_gib * 1024)}M",
             f"--property=RuntimeMaxSec={args.runtime}",
             f"--property=TimeoutStopSec={STOP_TIMEOUT}",
             "--",
+            # A SIGKILL between fork and scope creation releases the ticket
+            # before systemd can see the orphan. Check again inside the scope.
+            "/bin/sh",
+            "-c",
+            '[ "$PPID" = "$1" ] || exit 75; shift; exec "$@"',
+            "heavy",
+            str(os.getpid()),
             *command,
         ]
     )
@@ -379,21 +582,21 @@ def run(args, command):
                 child.wait(timeout=0.25)
             except subprocess.TimeoutExpired:
                 if time.monotonic() >= next_sample:
-                    sample = memory_sample(child.pid) or sample
+                    sample = memory_sample(unit, child.pid) or sample
                     next_sample = time.monotonic() + 1
     finally:
         # Keep the lock through teardown, including children left by a batch.
         if child.poll() is None:
             child.terminate()
-        if scope_property("Description") == description:
+        if scope_property(unit, "Description") == description:
             # --collect can unload the scope between show and stop.
             stop = subprocess.run(
-                [*CTL, "--quiet", "stop", UNIT],
+                [*CTL, "--quiet", "stop", unit],
                 check=False,
                 stderr=subprocess.PIPE,
                 text=True,
             )
-            if stop.returncode and scope_property("Description") == description:
+            if stop.returncode and scope_property(unit, "Description") == description:
                 sys.exit(stop.stderr.strip() or "heavy: scope teardown failed")
         child.wait()
     if sample or child.returncode:
@@ -471,7 +674,7 @@ def record(args, start, result):
     ran = None if args.admitted is None else round((end - stop) * 1000)
     state = Path.home() / ".local/state/saha-heavy"
     state.mkdir(mode=0o700, parents=True, exist_ok=True)
-    db = sqlite3.connect(state / "jobs.db", timeout=0.1)
+    db = sqlite3.connect(state / "jobs.db", timeout=1)
     try:
         with db:
             db.execute(
@@ -525,7 +728,7 @@ def main():
     kind.add_argument(
         "--exclusive",
         action="store_true",
-        help="mark a timed batch in the ordinary queue",
+        help="drain the pool and run alone",
     )
     kind.add_argument(
         "--short",
@@ -538,7 +741,8 @@ def main():
     args = parser.parse_args()
     if args.project is not None and not PROJECT.fullmatch(args.project):
         parser.error("--project needs a repository name without a path")
-    args.description = f"{args.label} (supervisor {os.getpid()})".strip()
+    label = " ".join(args.label.splitlines())
+    args.description = f"{label} (supervisor {os.getpid()})".strip()
     if args.exclusive:
         args.description = "[exclusive] " + args.description
     if args.runtime is None:
@@ -567,7 +771,9 @@ def main():
         args.memory_gib = 4
         args.reserve_gib = 4
 
-    args.required = args.reserve_gib + args.memory_gib + args.external_gib
+    if args.memory_gib + args.external_gib > MAX_GIB:
+        parser.error(f"combined scope and external demand exceeds {MAX_GIB} GiB")
+    args.blocked = None
     args.passes = 0
     args.remaining = 120
     runtime = Path(f"/run/user/{os.getuid()}")
@@ -578,24 +784,31 @@ def main():
             if pressure.exists():
                 print(resource, pressure.read_text().splitlines()[0], flush=True)
         queue_status(runtime)
-        if not loaded():
+        units = [unit for unit in (*UNITS, LEGACY) if loaded(unit)]
+        if not units:
             print("No active heavy scope")
-            return 0
-        print("Systemd scope (original supervisor may have exited):")
-        print("Scope memory:", memory_sample() or "unavailable", flush=True)
-        return subprocess.call(
-            [
-                *CTL,
-                "show",
-                UNIT,
-                "-p",
-                "Description,ActiveState,ActiveEnterTimestamp,TasksCurrent",
-                "-p",
-                "MemoryCurrent,MemoryHigh,MemoryMax,MemorySwapCurrent,MemorySwapMax",
-            ]
-        )
+        for unit in units:
+            print(f"Systemd scope {unit} (original supervisor may have exited):")
+            print("Scope memory:", memory_sample(unit) or "unavailable", flush=True)
+            result = subprocess.call(
+                [
+                    *CTL,
+                    "show",
+                    unit,
+                    "-p",
+                    "Description,ActiveState,ActiveEnterTimestamp,TasksCurrent",
+                    "-p",
+                    "MemoryCurrent,MemoryHigh,MemoryMax,MemorySwapCurrent,MemorySwapMax",
+                ]
+            )
+            if result:
+                return result
+        return 0
 
-    if UNIT in Path("/proc/self/cgroup").read_text().strip().split("/"):
+    if {*UNITS, LEGACY}.intersection(
+        Path("/proc/self/cgroup").read_text().strip().split("/")
+    ):
+        signal.signal(signal.SIGPIPE, signal.SIG_DFL)
         os.execvp(command[0], command)
 
     for sig in (signal.SIGINT, signal.SIGHUP, signal.SIGTERM):
@@ -618,8 +831,23 @@ def main():
             report("heavy: timing unavailable")
 
 
+def drained(legacy, running, deadline):
+    # Older supervisors take an exclusive flock. Keep a shared lock until
+    # teardown. A live scope without a supervisor might be exclusive.
+    try:
+        fcntl.flock(legacy, fcntl.LOCK_SH | fcntl.LOCK_NB)
+    except BlockingIOError:
+        return False
+    return not any(loaded(u, deadline) for u in (*UNITS, LEGACY) if u not in running)
+
+
 def supervise(runtime, args, command, start):
-    with (runtime / "heavy.lock").open("a") as lock, ExitStack() as stack:
+    with (
+        (runtime / "heavy.lock").open("a") as legacy,
+        (runtime / "heavy.admission").open("a") as lock,
+        ExitStack() as stack,
+    ):
+        deadline = start + args.wait if args.wait else None
         ticket = None
         owner = False
         # Python closes the descriptor on exec. Only the supervisor owns it.
@@ -634,7 +862,7 @@ def supervise(runtime, args, command, start):
                 return 75
             if not owner:
                 ticket, owner = take_turn(runtime, stack, ticket, lock, args)
-            if owner and not loaded():
+            if owner and drained(legacy, args.running, deadline):
                 checking = time.monotonic()
                 prior = args.admission or 0
                 print(
@@ -646,7 +874,8 @@ def supervise(runtime, args, command, start):
                 print(f"heavy: admission {args.admission:.2f}s", file=sys.stderr)
                 if allowed is True:
                     break
-                args.remaining -= elapsed
+                if not args.blocked:
+                    args.remaining -= elapsed
                 if allowed is False or (not args.wait and args.remaining <= 0):
                     print("heavy: admission denied", file=sys.stderr)
                     return cancelled or 75
@@ -663,7 +892,6 @@ def supervise(runtime, args, command, start):
             return cancelled
         admitted = args.admitted = time.monotonic()
         print(f"heavy: queued {admitted - start:.2f}s", file=sys.stderr)
-        publish(lock, ticket, "admitted (starting, running or draining scope)")
         result = run(args, command)
         report(f"heavy: ran {time.monotonic() - admitted:.2f}s, exit {result}")
         return result

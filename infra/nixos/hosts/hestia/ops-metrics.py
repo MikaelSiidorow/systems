@@ -74,10 +74,16 @@ def read_t3(database: Path) -> dict[str, Any]:
 
 def parse_heavy(output: str) -> dict[str, Any]:
     """Read `heavy status` (phobos/heavy.py). Raises when it isn't one."""
-    owner = re.search(r"^Slot owner: (.*)$", output, re.MULTILINE)
-    scope = re.search(r"^Description=(.*)$", output, re.MULTILINE)
-    if owner or scope or re.search(r"^(Slot|Queue) transitioning", output, re.MULTILINE):
-        label = (owner or scope).group(1) if owner or scope else ""
+    owners = re.findall(r"^Slot owner: (.*)$", output, re.MULTILINE)
+    scopes = re.findall(r"^Description=(.*)$", output, re.MULTILINE)
+    # Prefer running scopes over a concurrent admission wait. Each live
+    # supervisor also has an owner line, so never add the two counts.
+    labels = scopes or owners
+    queued = len(re.findall(r"^Queue \d+:", output, re.MULTILINE))
+    if scopes:
+        queued += len(re.findall(r"^Slot: (?!admitted).*", output, re.MULTILINE))
+    if labels or re.search(r"^(Slot|Queue) transitioning", output, re.MULTILINE):
+        label = ", ".join(re.sub(r" \(supervisor \d+\)$", "", name) for name in labels)
         state = "busy"
     elif re.search(r"^No slot owner$", output, re.MULTILINE):
         state, label = "idle", ""
@@ -85,11 +91,12 @@ def parse_heavy(output: str) -> dict[str, Any]:
         raise ValueError("unrecognised heavy status")
     result = {
         "state": state,
-        "label": clip(re.sub(r" \(supervisor \d+\)$", "", label)),
-        "queued": len(re.findall(r"^Queue \d+:", output, re.MULTILINE)),
+        "label": clip(label),
+        "queued": queued,
     }
     if (
-        owner
+        owners
+        and not scopes
         and re.search(r"^Slot: Windows RAM ", output, re.MULTILINE)
         and re.search(r"^No active heavy scope$", output, re.MULTILINE)
     ):

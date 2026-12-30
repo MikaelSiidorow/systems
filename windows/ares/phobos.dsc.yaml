@@ -38,11 +38,24 @@ properties:
       id: wslNetworking
       directives:
         description: WSL on NAT networking
+      dependsOn:
+        - wslMemory
       settings:
         Path: C:\Users\User\.wslconfig
         Section: wsl2
         Key: networkingMode
         Text: nat
+    - resource: FileContentDsc/IniSettingsFile
+      id: wslReclaim
+      directives:
+        description: Return idle WSL cache to Windows gradually
+      dependsOn:
+        - wslNetworking
+      settings:
+        Path: C:\Users\User\.wslconfig
+        Section: experimental
+        Key: autoMemoryReclaim
+        Text: gradual
     # WSL forwards phobos's T3 to Windows loopback. Keep the phone's route
     # inside the tailnet and independent of Hestia's HTTPS tunnel.
     - resource: PSDscResources/Script

@@ -27,6 +27,8 @@ class Admission(unittest.TestCase):
                 "pagesIn": 0,
                 "pagesOut": 0,
                 "pageBytes": 4096,
+                "workingSetBytes": 0,
+                "privateBytes": 0,
             }
             for i in range(7)
         ]
@@ -49,7 +51,13 @@ class Admission(unittest.TestCase):
         )
         heavy.Path.home.return_value = runtime
         heavy.Path.cwd.return_value = runtime / ".t3/worktrees/example/feature"
+        self.real_loaded = heavy.loaded
         self.enterContext(patch.object(heavy, "loaded", return_value=False))
+        self.guest = self.enterContext(
+            patch.object(
+                heavy, "guest_memory", return_value=(3 * heavy.GIB, 20 * heavy.GIB)
+            )
+        )
         self.run_job = self.enterContext(patch.object(heavy, "run", return_value=42))
         self.ssh = self.enterContext(patch.object(heavy.subprocess, "Popen"))
         self.child = self.ssh.return_value.__enter__.return_value
@@ -143,7 +151,7 @@ class Admission(unittest.TestCase):
             self.assertEqual(self.launch(), 75)
 
     def test_skipped_admission_and_lost_output(self):
-        with (self.runtime / "heavy.lock").open("a") as owner:
+        with (self.runtime / "heavy.admission").open("a") as owner:
             fcntl.flock(owner, fcntl.LOCK_EX)
             self.assertEqual(self.launch("--try"), 75)
 
@@ -181,6 +189,89 @@ class Admission(unittest.TestCase):
             self.assertEqual(self.ssh.call_args.args[0][-2:], ["hestia", heavy.PROBE])
             self.assertEqual(self.launch("--try", "--memory-gib", "7"), 75)
         self.assertEqual(self.run_job.call_count, 2)
+
+    def test_idle_wsl_credit_requires_reserve_commit_and_guest_capacity(self):
+        for row in self.rows:
+            row.update(
+                availableBytes=int(2.68 * heavy.GIB),
+                committedBytes=14 * heavy.GIB,
+                workingSetBytes=int(16.69 * heavy.GIB),
+                privateBytes=int(19.2 * heavy.GIB),
+            )
+        sized = ("--try", "--memory-gib", "4")
+        self.assertEqual(self.launch(*sized), 42)
+        self.assertEqual(self.launch("--try"), 75)
+        self.assertEqual(self.launch(*sized, "--external-gib", "1"), 75)
+        for key, value in (
+            ("availableBytes", 2 * heavy.GIB - 1),
+            ("committedBytes", 14 * heavy.GIB + 1),
+            ("workingSetBytes", 6 * heavy.GIB),
+            ("privateBytes", 7 * heavy.GIB - 1),
+            ("privateBytes", None),
+            ("pagesOut", 1025),
+        ):
+            with self.subTest(key=key), patch.dict(self.rows[-1], {key: value}):
+                self.assertEqual(self.launch(*sized), 75)
+        self.guest.return_value = (3 * heavy.GIB, 4 * heavy.GIB - 1)
+        self.assertEqual(self.launch(*sized), 75)
+        self.run_job.assert_called_once()
+
+    def test_three_slots_share_reservations_and_exclusive_drains(self):
+        units = []
+
+        def run(args, command):
+            units.append(args.unit)
+            if len(units) == 1:
+                self.assertEqual(self.launch("--try", "--exclusive"), 75)
+                self.assertEqual(self.launch("--try", "--memory-gib", "11"), 75)
+                # Retain the unsized owner's reserve and all active budgets.
+                self.assertEqual(self.launch("--try", "--memory-gib", "2"), 75)
+                for row in self.rows:
+                    row.update(
+                        workingSetBytes=20 * heavy.GIB, privateBytes=20 * heavy.GIB
+                    )
+                self.assertEqual(self.launch("--try", "--external-gib", "1"), 42)
+                with (self.runtime / "heavy.admission").open("a") as lock:
+                    fcntl.flock(lock, fcntl.LOCK_EX)
+                    bench = self.register("bench", exclusive=True)
+                    quick = self.register("quick", short=True)
+                self.assertFalse(heavy.take_turn(*bench)[1])
+                self.assertFalse(heavy.take_turn(*quick)[1])
+                self.assertIn("Queue 1: bench", self.status())
+            elif len(units) == 2:
+                self.guest.return_value = (3 * heavy.GIB, 14 * heavy.GIB - 1)
+                self.assertEqual(self.launch("--try", "--memory-gib", "5"), 75)
+                self.guest.return_value = (3 * heavy.GIB, 14 * heavy.GIB)
+                self.assertEqual(self.launch("--try", "--memory-gib", "5"), 42)
+            else:
+                self.assertEqual(self.status().count("Slot owner:"), 3)
+                self.assertNotIn("Queue 1", self.status())
+                self.assertEqual(self.launch("--try", "--focused"), 75)
+            return 42
+
+        self.run_job.side_effect = run
+        self.assertEqual(self.launch("--try"), 42)
+        self.assertEqual(units, list(heavy.UNITS))
+
+    def test_exclusive_blocks_even_short_jobs_and_offers(self):
+        def run(args, command):
+            self.assertEqual(self.launch("--short", "--try"), 75)
+            self.assertEqual(self.launch("--try"), 75)
+            return 42
+
+        self.run_job.side_effect = run
+        self.assertEqual(self.launch("--exclusive"), 42)
+        self.ssh.assert_called_once()
+        with (self.runtime / "heavy.admission").open("a") as lock:
+            fcntl.flock(lock, fcntl.LOCK_EX)
+            head = self.register("head")
+            self.register("bench", exclusive=True)
+            self.register("small", short=True, required=4)
+        self.assertFalse(
+            heavy.offer_turn(
+                head[2], self.headroom(6 * heavy.GIB), None, heavy.Budget()
+            )
+        )
 
     def test_explicit_scope_reserves_two_gib(self):
         for row in self.rows:
@@ -304,7 +395,7 @@ class Admission(unittest.TestCase):
 
     def test_fifo_across_handoff(self):
         # A previous generation holds the slot while two callers register.
-        path = self.runtime / "heavy.lock"
+        path = self.runtime / "heavy.admission"
         with path.open("w") as old:
             fcntl.flock(old, fcntl.LOCK_EX)
             print("stale (supervisor 606476)", file=old, flush=True)
@@ -329,14 +420,15 @@ class Admission(unittest.TestCase):
         self.assertNotIn("paging", self.status())
         self.ssh.assert_not_called()
 
-    def register(self, name, short=False, required=8):
+    def register(self, name, short=False, required=8, exclusive=False):
         stack = self.enterContext(ExitStack())
-        lock = stack.enter_context((self.runtime / "heavy.lock").open("a"))
+        lock = stack.enter_context((self.runtime / "heavy.admission").open("a"))
         args = SimpleNamespace(
             wait=None,
             description=name,
             short=short,
-            required=required,
+            exclusive=exclusive,
+            blocked=None,
             runtime=120,
             remaining=120,
             passes=0,
@@ -349,7 +441,7 @@ class Admission(unittest.TestCase):
         return self.runtime, stack, ticket, lock, args
 
     def test_short_turns_alternate_without_preempting_the_owner(self):
-        path = self.runtime / "heavy.lock"
+        path = self.runtime / "heavy.admission"
         register = self.register
         with path.open("w") as old:
             fcntl.flock(old, fcntl.LOCK_EX)
@@ -386,12 +478,16 @@ class Admission(unittest.TestCase):
             job[1].close()
         self.ssh.assert_not_called()
 
+    def headroom(self, available):
+        return heavy.Headroom(available, available, 20 * heavy.GIB)
+
     def test_only_two_fitting_jobs_can_pass_and_head_rechecks_each_time(self):
         waiting = []
         requests = []
-        low = heavy.Shortfall("low commit", 8 * heavy.GIB - 1)
+        low = heavy.Shortfall("low commit", self.headroom(8 * heavy.GIB - 1))
 
-        def probe(deadline, required):
+        def probe(deadline, budget):
+            required = budget.reserve + budget.scope + budget.external
             requests.append(required)
             clock.return_value += 1
             if not waiting:
@@ -457,7 +553,7 @@ class Admission(unittest.TestCase):
         self.run_job.assert_called_once()
 
     def test_cancelled_offer_returns_to_head_and_invalid_readings_never_yield(self):
-        with (self.runtime / "heavy.lock").open("a") as owner:
+        with (self.runtime / "heavy.admission").open("a") as owner:
             fcntl.flock(owner, fcntl.LOCK_EX)
             head = self.register("large", required=10)
         self.assertTrue(heavy.take_turn(*head)[1])
@@ -466,7 +562,10 @@ class Admission(unittest.TestCase):
         other = self.register("other", short=True, required=6)
         with patch.dict(self.rows[-1], {"pagesOut": 1025}):
             self.assertIn(
-                "paging", heavy.pressure("\n".join(map(json.dumps, self.rows)), 10)
+                "paging",
+                heavy.pressure(
+                    "\n".join(map(json.dumps, self.rows)), heavy.Budget(8, 0, 2)
+                ),
             )
         with (
             patch.object(heavy, "probe", side_effect=["invalid", None]),
@@ -480,8 +579,12 @@ class Admission(unittest.TestCase):
         self.assertEqual(args.passes, 0)
         heavy.cancelled = 0
         # A 120 s job plus two probes and teardown cannot fit in 160 s.
-        self.assertFalse(heavy.offer_turn(ticket, 6 * heavy.GIB, 160))
-        self.assertTrue(heavy.offer_turn(ticket, 6 * heavy.GIB, None))
+        self.assertFalse(
+            heavy.offer_turn(ticket, self.headroom(6 * heavy.GIB), 160, heavy.Budget())
+        )
+        self.assertTrue(
+            heavy.offer_turn(ticket, self.headroom(6 * heavy.GIB), None, heavy.Budget())
+        )
         fcntl.flock(lock, fcntl.LOCK_UN)
         small[1].close()
         self.assertIn("Queue 1: large", self.status())
@@ -489,13 +592,17 @@ class Admission(unittest.TestCase):
         self.assertTrue(heavy.take_turn(*head)[1])
 
     def test_borrower_dies_during_handoff(self):
-        with (self.runtime / "heavy.lock").open("a") as owner:
+        with (self.runtime / "heavy.admission").open("a") as owner:
             fcntl.flock(owner, fcntl.LOCK_EX)
             head = self.register("large", required=10)
         self.assertTrue(heavy.take_turn(*head)[1])
         first = self.register("first", short=True, required=6)
         second = self.register("second", short=True, required=6)
-        self.assertTrue(heavy.offer_turn(head[2], 6 * heavy.GIB, None))
+        self.assertTrue(
+            heavy.offer_turn(
+                head[2], self.headroom(6 * heavy.GIB), None, heavy.Budget()
+            )
+        )
         fcntl.flock(head[3], fcntl.LOCK_UN)
 
         def interrupted_write(path, data):
@@ -517,7 +624,7 @@ class Admission(unittest.TestCase):
         def late_shortfall(deadline, required):
             self.register("small", required=6)
             clock.return_value = deadline - 4
-            return heavy.Shortfall("low", 6 * heavy.GIB)
+            return heavy.Shortfall("low", self.headroom(6 * heavy.GIB))
 
         with (
             patch.object(heavy, "probe", side_effect=late_shortfall),
@@ -551,7 +658,7 @@ class Admission(unittest.TestCase):
         self.assertEqual(self.run_job.call_args.args[0].runtime, 7200)
 
     def test_cancel_and_timeout_release_ticket(self):
-        with (self.runtime / "heavy.lock").open("a") as owner:
+        with (self.runtime / "heavy.admission").open("a") as owner:
             fcntl.flock(owner, fcntl.LOCK_EX)
             with patch.object(
                 heavy.time, "sleep", lambda _: heavy.cancel(signal.SIGHUP, None)
@@ -572,6 +679,79 @@ class Admission(unittest.TestCase):
         self.assertEqual(self.launch("--exclusive", "--try", "--label", "bench"), 42)
         self.assertIn("[exclusive] bench", self.run_job.call_args.args[0].description)
         self.assertEqual(self.ssh.call_count, 1)
+
+    def active_job(self):
+        with (self.runtime / "heavy.admission").open("a") as lock:
+            fcntl.flock(lock, fcntl.LOCK_EX)
+            _, stack, ticket, _, _ = self.register("active", required=6)
+        (self.runtime / heavy.UNITS[0]).write_text(ticket.name)
+        return stack
+
+    def test_busy_guard_after_probe_does_not_block_or_launch(self):
+        with (self.runtime / "heavy.guard").open("a") as guard:
+
+            def suspend(*_):
+                fcntl.flock(guard, fcntl.LOCK_EX)
+
+            with patch.object(heavy, "probe", side_effect=suspend):
+                self.assertEqual(self.launch("--try"), 75)
+        self.run_job.assert_not_called()
+
+    def test_orphan_during_probe_blocks_launch(self):
+        owner = self.active_job()
+
+        def killed(*_):
+            owner.close()
+            heavy.loaded.side_effect = lambda unit, deadline: unit == heavy.UNITS[0]
+
+        with patch.object(heavy, "probe", side_effect=killed):
+            self.assertEqual(self.launch("--try"), 75)
+        self.run_job.assert_not_called()
+
+    def test_slow_orphan_check_respects_deadline_and_releases_guard(self):
+        owner = self.active_job()
+        clock = Mock(return_value=0)
+
+        def killed(*_):
+            owner.close()
+            clock.return_value = 7
+            heavy.loaded.side_effect = self.real_loaded
+
+        def slow(command, *, timeout, text):
+            self.assertNotIn("Queue transitioning", self.status())
+            self.assertEqual(timeout, 1)
+            clock.return_value += timeout
+            raise heavy.subprocess.TimeoutExpired(command, timeout)
+
+        with (
+            patch.object(heavy, "probe", side_effect=killed),
+            patch.object(heavy.time, "monotonic", clock),
+            patch.object(heavy.subprocess, "check_output", side_effect=slow) as show,
+        ):
+            self.assertEqual(self.launch("--wait", "8"), 75)
+        show.assert_called_once()
+        self.run_job.assert_not_called()
+
+    def test_reservation_wait_outlasts_default_memory_timeout(self):
+        owner = self.active_job()
+        clock = Mock(return_value=0)
+
+        def advance(seconds):
+            clock.return_value += seconds
+            if clock.return_value >= 600:
+                owner.close()
+
+        def sample(timeout):
+            advance(8)
+            return self.child.communicate.return_value
+
+        self.child.communicate.side_effect = sample
+        with (
+            patch.object(heavy.time, "monotonic", clock),
+            patch.object(heavy.time, "sleep", advance),
+        ):
+            self.assertEqual(self.launch(), 42)
+        self.assertGreaterEqual(clock.return_value, 600)
 
     def test_orphan_drains_before_probe(self):
         def draining(_):
@@ -648,7 +828,7 @@ class Admission(unittest.TestCase):
 
 class ScopeMemory(unittest.TestCase):
     def test_scope_and_failure_report(self):
-        args = Mock(description="job", memory_gib=5, runtime=60)
+        args = Mock(unit=heavy.UNITS[1], description="job", memory_gib=5, runtime=60)
         with (
             patch.dict(os.environ),
             patch.object(heavy.subprocess, "Popen") as start,
@@ -671,7 +851,8 @@ class ScopeMemory(unittest.TestCase):
 
             child.wait.side_effect = wait
             self.assertEqual(heavy.run(args, ["false"]), 42)
-            sample.assert_called_with(child.pid)
+            sample.assert_called_with(heavy.UNITS[1], child.pid)
+            self.assertIn("--unit=heavy-job-2.scope", start.call_args.args[0])
             flags = start.call_args.args[0]
             self.assertIn("--property=MemoryHigh=5120M", flags)
             self.assertIn("--property=RuntimeMaxSec=60", flags)
@@ -682,9 +863,9 @@ class ScopeMemory(unittest.TestCase):
     def test_descendant_counters_and_scope_disappearance(self):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
-            group = root / heavy.UNIT
+            group = root / heavy.UNITS[1]
             group.mkdir()
-            (root / "cgroup").write_text("0::/" + heavy.UNIT)
+            (root / "cgroup").write_text("0::/" + heavy.UNITS[1])
             (group / "memory.peak").write_text("4194304")
             (group / "memory.stat").write_text("anon 1048576\nfile 2097152\n")
             (group / "memory.events").write_text("high 3\noom_kill 0\n")
@@ -697,15 +878,20 @@ class ScopeMemory(unittest.TestCase):
                         "/sys/fs/cgroup": root,
                     }.__getitem__,
                 ),
-                patch.object(heavy, "scope_property", return_value="/" + heavy.UNIT),
+                patch.object(
+                    heavy, "scope_property", return_value="/" + heavy.UNITS[1]
+                ),
             ):
-                self.assertEqual(heavy.memory_sample(123), heavy.memory_sample())
                 self.assertEqual(
-                    heavy.memory_sample(),
+                    heavy.memory_sample(heavy.UNITS[1], 123),
+                    heavy.memory_sample(heavy.UNITS[1]),
+                )
+                self.assertEqual(
+                    heavy.memory_sample(heavy.UNITS[1]),
                     "peak=4 MiB anon=1 MiB file=2 MiB high_events=3 oom_kills=0",
                 )
                 (group / "memory.peak").unlink()
-                self.assertIsNone(heavy.memory_sample())
+                self.assertIsNone(heavy.memory_sample(heavy.UNITS[1]))
 
 
 if __name__ == "__main__":

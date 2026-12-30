@@ -39,6 +39,11 @@ Its setup is declared for `winget configure`, one file per area:
   over Tailscale Serve, and services split into their own processes, so a crash elsewhere
   can't take WSL's network down. That's why winutil's SvcHostSplitting tweak
   is left out.
+  On WSL 3.0.5, `[experimental]` with `autoMemoryReclaim=gradual`
+  returns idle cache incrementally instead of the default `dropCache`.
+  Leave `sparseVhd` off. This release warns that sparse disks are unsafe
+  and the setting concerns new disks, not RAM. Apply with the queue drained
+  and restart WSL only during an idle maintenance window.
 - [`power.dsc.yaml`](power.dsc.yaml): Fast Startup off, the network card's
   Wake-on-LAN settings, the Ultimate Performance plan with no sleep on mains
   power, and automatic Windows updates off (on purpose), with no drivers
