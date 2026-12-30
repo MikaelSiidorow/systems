@@ -145,28 +145,5 @@
       checks = builtins.mapAttrs (system: deployLib: deployLib.deployChecks self.deploy) (
         removeAttrs deploy-rs.lib [ "x86_64-darwin" ]
       );
-
-      # Repository tooling; the root .envrc loads it. `make k8s-check` runs the
-      # same checks as CI.
-      devShells =
-        nixpkgs.lib.genAttrs
-          [
-            "x86_64-linux"
-            "aarch64-darwin"
-          ]
-          (system: {
-            default = nixpkgs.legacyPackages.${system}.mkShellNoCC {
-              packages = with nixpkgs.legacyPackages.${system}; [
-                age
-                kubeconform
-                kubernetes-helm
-                kustomize
-                opentofu
-                oxfmt
-                sops
-                yq-go
-              ];
-            };
-          });
     };
 }

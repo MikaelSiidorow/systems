@@ -2,6 +2,13 @@
 
 Configuration for my machines, servers and the services on them: workstations, coding agents, a small K3s cluster on Hetzner, a home server and the home network. Each flake has its own `flake.lock`.
 
+Run `nix develop` at the repository root or use direnv. The [development shell](flake.nix) needs only public nixpkgs. The deployment flakes stay in their own directories.
+
+```sh
+python3 -B infra/nixos/hosts/hestia/test_ops_metrics.py
+make k8s-check
+```
+
 ## Workstations and agents
 
 - [`workstations/`](workstations/README.md): nix-darwin for the work Mac and NixOS for the [Framework Laptop 13 Pro](workstations/hosts/framework/README.md). Both use Home Manager and switch manually. The Mac runs a local CLIProxyAPI pool for its work Claude seats.

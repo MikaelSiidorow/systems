@@ -69,8 +69,20 @@ export function render(found: Section[], { sha, runUrl, results = {} }: Meta): s
       sections.push({ ...e, status: "skipped", summary: "not affected", details: "" });
     }
   }
+  // The metrics job has no report artifact. Its result is the whole section.
+  const { metrics, ...workflows } = results;
+  if (metrics) {
+    sections.push({
+      key: "metrics",
+      order: 16,
+      title: "Ops metrics",
+      status: metrics === "success" || metrics === "skipped" ? metrics : "failure",
+      summary: metrics === "skipped" ? "not affected" : metrics,
+      details: "",
+    });
+  }
   // A called workflow can fail before any of its checks write a section.
-  for (const [name, result] of Object.entries(results)) {
+  for (const [name, result] of Object.entries(workflows)) {
     if (
       (result === "failure" || result === "cancelled") &&
       !found.some((s) => s.status === "failure")
