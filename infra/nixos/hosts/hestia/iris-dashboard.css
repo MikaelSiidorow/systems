@@ -371,6 +371,7 @@ footer {
 
 .controls button:active,
 .chip:active,
+.preset:active,
 .tile:active {
   transform: scale(0.96);
 }
@@ -399,8 +400,18 @@ footer {
 
 .speakers {
   display: flex;
-  flex-wrap: wrap;
   gap: 8px;
+  align-items: center;
+}
+
+.chip[data-action="speaker"] {
+  min-width: 0;
+}
+
+.chip span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .chip {
@@ -422,9 +433,82 @@ footer {
   border-color: rgb(255 180 84 / 55%);
 }
 
-.chip.selected {
+.chip.selected,
+.chip[aria-expanded="true"] {
   color: var(--text);
   background: rgb(255 246 230 / 18%);
+}
+
+.presets {
+  display: grid;
+  flex-shrink: 0;
+  grid-auto-flow: column;
+  grid-auto-columns: calc((100% - 24px) / 4);
+  gap: 8px;
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+
+.preset {
+  display: grid;
+  grid-template-rows: 40px 30px;
+  gap: 4px;
+  padding: 6px 4px;
+  place-items: center;
+  color: var(--muted);
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  font-size: 13px;
+  font-weight: 600;
+  text-align: center;
+  --mdc-icon-size: 28px;
+}
+
+.preset[aria-current="true"] {
+  color: var(--accent);
+  border-color: currentcolor;
+}
+
+.preset img {
+  width: 40px;
+  height: 40px;
+  object-fit: cover;
+  border-radius: 8px;
+}
+
+.preset img + ha-icon {
+  display: none;
+}
+
+.preset span {
+  display: -webkit-box;
+  overflow: hidden;
+  overflow-wrap: anywhere;
+  line-height: 15px;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+}
+
+.media:has(.presets) {
+  gap: 10px;
+}
+
+.media:has(.presets) .art {
+  width: 31vh;
+}
+
+.idle:has(.presets) {
+  line-height: 1.2;
+}
+
+.idle:has(.presets) .idle-clock {
+  font-size: 20vh;
+}
+
+.idle .presets,
+.idle .presets + .speakers {
+  margin-top: 12px;
 }
 
 .idle-clock {
