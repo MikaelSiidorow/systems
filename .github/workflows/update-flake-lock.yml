@@ -1,6 +1,7 @@
 name: Update flake.lock
 
 # Each flake keeps its own lock and gets its own pull request.
+# - root: development tools on Mondays, reviewed before merging.
 # - workstations: fast-moving inputs daily, all inputs on Mondays; auto-merged
 #   once the required CI Summary passes.
 # - infra: all inputs on Mondays; deploy.yml enables auto-merge unless the
@@ -23,7 +24,7 @@ on:
       flake:
         description: "Flake to update"
         type: choice
-        options: [workstations, infra, openwrt]
+        options: [workstations, infra, openwrt, root]
         default: workstations
       target:
         description: "Inputs to update (fast applies to workstations only)"
@@ -50,19 +51,21 @@ jobs:
         run: |
           ws_fast='{"flake":"workstations","target":"fast","command":"make -s update-fast","title":"chore(workstations): update fast inputs","automerge":true}'
           ws_all='{"flake":"workstations","target":"all","command":"make -s update","title":"chore(workstations): update inputs","automerge":true}'
+          root_all='{"flake":"root","directory":".","target":"all","command":"nix flake update","paths":"flake.lock","title":"chore(dev): update development tools","automerge":false}'
           infra_all='{"flake":"infra","target":"all","command":"nix flake update","title":"chore(infra): update inputs","automerge":false}'
           openwrt_all='{"flake":"openwrt","target":"all","command":"./update.sh","paths":"openwrt/flake.lock,openwrt/*/firmware.nix","title":"chore(openwrt): update inputs","automerge":true}'
           if [ "$EVENT" = "workflow_dispatch" ]; then
             case "$INPUT_FLAKE/$INPUT_TARGET" in
               workstations/fast) include="$ws_fast" ;;
               workstations/all) include="$ws_all" ;;
+              root/*) include="$root_all" ;;
               infra/*) include="$infra_all" ;;
               openwrt/*) include="$openwrt_all" ;;
             esac
           elif [ "$SCHEDULE" = "17 22 * * *" ]; then
             include="$openwrt_all"
           elif [ "$SCHEDULE" = "17 0 * * 1" ]; then
-            include="$ws_all,$infra_all"
+            include="$ws_all,$infra_all,$root_all"
           else
             include="$ws_fast"
           fi
@@ -115,7 +118,7 @@ jobs:
 
       - name: Update inputs
         id: update
-        working-directory: ${{ matrix.flake }}
+        working-directory: ${{ matrix.directory || matrix.flake }}
         env:
           COMMAND: ${{ matrix.command }}
         run: |

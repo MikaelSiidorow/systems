@@ -37,7 +37,7 @@ deploy-hermes:
 build-router-firmware:
 	nix build ./openwrt\#cerberus-firmware ./openwrt\#hermes-firmware --no-link
 
-# Kubernetes manifests (tools come from the infra dev shell; see .envrc)
+# Kubernetes manifests (tools come from the root dev shell)
 .PHONY: k8s-check
 k8s-check:
 	oxfmt --check k8s infra/nixos/hosts/olympus/*-helmchart.yaml infra/nixos/hosts/olympus/flux-instance.yaml

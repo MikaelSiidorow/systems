@@ -37,6 +37,7 @@ jobs:
     outputs:
       workstations: ${{ steps.filter.outputs.workstations }}
       k8s: ${{ steps.filter.outputs.k8s }}
+      metrics: ${{ steps.filter.outputs.metrics }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: dorny/paths-filter@ceb8a2b8f2d89434be7ff52d3de7ec3738c5cc9d # v4.0.3
@@ -54,14 +55,38 @@ jobs:
               - 'infra/nixos/hosts/olympus/*-helmchart.yaml'
               - 'infra/nixos/hosts/olympus/flux-instance.yaml'
               - '.github/workflows/ci.yml'
-              - 'infra/flake.nix'
-              - 'infra/flake.lock'
+              - 'flake.nix'
+              - 'flake.lock'
               - 'Makefile'
+            metrics:
+              - 'infra/nixos/hosts/hestia/ops-metrics.py'
+              - 'infra/nixos/hosts/hestia/test_ops_metrics.py'
+              - 'flake.nix'
+              - 'flake.lock'
+              - '.github/workflows/ci.yml'
 
   workstations:
     needs: changes
     if: needs.changes.outputs.workstations == 'true'
     uses: ./.github/workflows/workstations.yml
+
+  metrics:
+    name: Ops metrics
+    needs: changes
+    if: needs.changes.outputs.metrics == 'true'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: nixbuild/nix-quick-install-action@9f63be77f412a248c9d9a65a4c82cf066cdf8f0c # v35
+        with:
+          nix_conf: |
+            experimental-features = nix-command flakes
+      # Don't let the runner's Python mask a missing shell dependency.
+      - run: nix develop --ignore-environment . -c python3 -B infra/nixos/hosts/hestia/test_ops_metrics.py
 
   # Renders every Flux Kustomization and HelmRelease and every k3s HelmChart,
   # validates them against the Kubernetes and CRD schemas, so k8s/** PRs
@@ -86,16 +111,16 @@ jobs:
             experimental-features = nix-command flakes
       - name: Check manifests
         id: check
-        run: nix develop ./infra -c make k8s-check
+        run: nix develop . -c make k8s-check
         continue-on-error: true
       - name: Diff rendered manifests
         id: diff
         run: |
           mkdir "$RUNNER_TEMP/base" "$RUNNER_TEMP/pr"
-          nix develop ./infra -c .github/scripts/k8s-render.sh "$RUNNER_TEMP/pr"
+          nix develop . -c .github/scripts/k8s-render.sh "$RUNNER_TEMP/pr"
           # The PR's script and tools render the base too, so only the
           # manifests differ.
-          (cd base && nix develop ../infra -c ../.github/scripts/k8s-render.sh "$RUNNER_TEMP/base")
+          (cd base && nix develop .. -c ../.github/scripts/k8s-render.sh "$RUNNER_TEMP/base")
           cd "$RUNNER_TEMP"
           diff -ruN base pr >k8s.diff || [ $? = 1 ]
           # The report comment truncates long diffs.
@@ -172,7 +197,7 @@ jobs:
 
   summary:
     name: CI Summary
-    needs: [changes, workstations, k8s, infra, fmt]
+    needs: [changes, workstations, k8s, metrics, infra, fmt]
     if: always()
     runs-on: ubuntu-latest
     steps:
@@ -193,7 +218,7 @@ jobs:
   # upload as pr-report-* artifacts. Not part of CI Summary.
   report:
     name: CI report
-    needs: [report-start, changes, workstations, k8s, infra]
+    needs: [report-start, changes, workstations, k8s, metrics, infra]
     if: always()
     runs-on: ubuntu-latest
     continue-on-error: true
@@ -211,6 +236,7 @@ jobs:
         env:
           WORKSTATIONS_RESULT: ${{ needs.workstations.result }}
           K8S_RESULT: ${{ needs.k8s.result }}
+          METRICS_RESULT: ${{ needs.metrics.result }}
           INFRA_RESULT: ${{ needs.infra.result }}
         with:
           script: |
@@ -220,6 +246,7 @@ jobs:
               results: {
                 workstations: process.env.WORKSTATIONS_RESULT,
                 k8s: process.env.K8S_RESULT,
+                metrics: process.env.METRICS_RESULT,
                 infra: process.env.INFRA_RESULT,
               },
             });
