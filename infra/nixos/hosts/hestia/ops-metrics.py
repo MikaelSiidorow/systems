@@ -83,11 +83,18 @@ def parse_heavy(output: str) -> dict[str, Any]:
         state, label = "idle", ""
     else:
         raise ValueError("unrecognised heavy status")
-    return {
+    result = {
         "state": state,
         "label": clip(re.sub(r" \(supervisor \d+\)$", "", label)),
         "queued": len(re.findall(r"^Queue \d+:", output, re.MULTILINE)),
     }
+    if (
+        owner
+        and re.search(r"^Slot: Windows RAM ", output, re.MULTILINE)
+        and re.search(r"^No active heavy scope$", output, re.MULTILINE)
+    ):
+        result["waiting_for_memory"] = True
+    return result
 
 
 def read_heavy(

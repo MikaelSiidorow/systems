@@ -116,6 +116,18 @@ class HeavyTest(unittest.TestCase):
             {"state": "busy", "label": "[exclusive] hirsi tests", "queued": 2},
         )
 
+    def test_memory_wait_keeps_the_slot_owner_out_of_the_queue(self) -> None:
+        output = (
+            "Slot owner: k49env (supervisor 655822)\n"
+            "Slot: Windows RAM 6.88 GiB, commit free 19.44 GiB, need 10 GiB each\n"
+            "Queue 1: build (supervisor 4300) (waiting for slot)\n"
+            "No active heavy scope\n"
+        )
+        self.assertEqual(
+            om.parse_heavy(output),
+            {"state": "busy", "label": "k49env", "queued": 1, "waiting_for_memory": True},
+        )
+
     def test_scope_without_a_supervisor_is_busy(self) -> None:
         output = "No slot owner\nSystemd scope (original supervisor may have exited):\n"
         parsed = om.parse_heavy(output + "Description=cargo test\n")
