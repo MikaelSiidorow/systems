@@ -14,7 +14,7 @@ Home-manager module that installs Claude Code, Codex and (on Linux) OpenCode, an
 
 ## Skills
 
-Each skill in [`skills/`](skills/) is installed for Claude Code, Codex and, outside the Mac, Antigravity (`~/.gemini/config/skills`); `agent-traces` only on hosts that set `agents.telemetry`. Most cover my PR workflow end to end, from picking up a ticket to merging.
+Each registered skill in [`skills/`](skills/) is installed for Claude Code, Codex and, outside the Mac, Antigravity (`~/.gemini/config/skills`); `agent-traces` only on hosts that set `agents.telemetry`. Most cover my PR workflow end to end, from picking up a ticket to merging.
 
 | Skill | What it does |
 | --- | --- |
@@ -40,6 +40,15 @@ Each skill in [`skills/`](skills/) is installed for Claude Code, Codex and, outs
 | [unslop](skills/unslop/SKILL.md) | Cut AI tells and padding from prose |
 | [writing-for-agents](skills/writing-for-agents/SKILL.md) | Guidance for writing skills and AGENTS.md files |
 | [agent-traces](skills/agent-traces/SKILL.md) | Query my agents' own traces, events and cost from Grafana (hosts with telemetry only) |
+
+### Drafts
+
+These drafts are unregistered and do not load in agent sessions.
+
+- [3-way](skills/3-way/SKILL.md) coordinates independent investigations and competing implementations. It draws on [Kalle’s 3-way workflow](https://github.com/kahlstrm/skills/blob/main/skills/3-way/SKILL.md).
+- [strict-rust](skills/strict-rust/SKILL.md) guides ownership, effects and focused regression checks for consequential Rust changes.
+
+### Sources and maintenance
 
 The split between verification and confidence reporting comes from [Kalle's skills](https://github.com/kahlstrm/skills).
 
