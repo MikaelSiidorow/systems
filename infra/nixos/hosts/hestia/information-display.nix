@@ -96,7 +96,8 @@ in
       script.show_information_display_on_tv = {
         alias = "Show information display on TV";
         icon = "mdi:cast-connected";
-        mode = "restart";
+        # A press during the weekday wake must not cancel the automation waiting on it.
+        mode = "single";
         sequence = [
           {
             "if" = [
@@ -154,8 +155,8 @@ in
           mode = "single";
           triggers = [
             {
-              trigger = "state";
-              entity_id = "input_button.show_information_display_on_tv";
+              trigger = "button.pressed";
+              target.entity_id = "input_button.show_information_display_on_tv";
             }
           ];
           actions = [ { action = "script.show_information_display_on_tv"; } ];
