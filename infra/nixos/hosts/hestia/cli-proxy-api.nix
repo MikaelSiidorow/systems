@@ -65,7 +65,11 @@ in
     useACMEHost = "hestia.vpn.miksu.app";
     extraConfig = ''
       bind 100.64.0.3
-      reverse_proxy 127.0.0.1:8317
+      # Bridge short CLIProxyAPI restarts. Keep Caddy's default retry
+      # policy so POSTs are only retried on connection failures.
+      reverse_proxy 127.0.0.1:8317 {
+        lb_try_duration 6s
+      }
     '';
   };
   # The dashboard's name, also Headscale's (olympus/headscale.nix). API
