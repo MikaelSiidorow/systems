@@ -7,6 +7,7 @@ let
       tagOwners = {
         "tag:infra" = [ "mikael@" ];
         "tag:home-subnet-router" = [ "mikael@" ];
+        "tag:compute" = [ "mikael@" ];
         "tag:ci" = [ "mikael@" ];
         "tag:ci-deploy" = [ "mikael@" ];
         "tag:telemetry-reader" = [ "mikael@" ];
@@ -22,6 +23,7 @@ let
             "mikael@:*"
             "tag:infra:*"
             "tag:home-subnet-router:*"
+            "tag:compute:*"
             "192.168.67.0/24:*"
           ];
         }
@@ -32,9 +34,12 @@ let
           dst = [ "192.168.67.170:443" ];
         }
         {
-          # Hestia ships host metrics and logs to the cluster Alloy (OTLP/HTTP).
+          # Hestia and compute hosts ship host metrics and logs to the cluster Alloy (OTLP/HTTP).
           action = "accept";
-          src = [ "tag:home-subnet-router" ];
+          src = [
+            "tag:home-subnet-router"
+            "tag:compute"
+          ];
           dst = [ "tag:infra:4318" ];
         }
         {
