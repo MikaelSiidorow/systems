@@ -1,0 +1,14 @@
+{
+  "https://downloads.openwrt.org/releases/25.12.7/packages/mips_24kc/base/packages.adb": "sha256-VMcGBcA92TcCEthKLq9ld23rctZGck5mR8Nl5FZ+9iY=",
+  "https://downloads.openwrt.org/releases/25.12.7/packages/mips_24kc/luci/packages.adb": "sha256-TKyZ6hu6xcf0sq4mfJTl7Ea+/C81ii6jasSz66T+dmU=",
+  "https://downloads.openwrt.org/releases/25.12.7/packages/mips_24kc/packages/packages.adb": "sha256-yRye5hdtnaDWrUh5Kk/0uYNgz3smnXnT5mhRdvH5ahs=",
+  "https://downloads.openwrt.org/releases/25.12.7/packages/mips_24kc/routing/packages.adb": "sha256-7zpVgcv813mtVNSpm6I0Y0oU5ds1SXMDEB2G5kdHwRA=",
+  "https://downloads.openwrt.org/releases/25.12.7/packages/mips_24kc/sha256sums": "sha256-KmOdJ5Z0uonq31CL1Tgm+oRolh8DvI+oxuJK+AZh+dI=",
+  "https://downloads.openwrt.org/releases/25.12.7/packages/mips_24kc/telephony/packages.adb": "sha256-9WrXgdoyx6jgepUY2H3f5dQGPOwa1+9uX1orEZxlHDI=",
+  "https://downloads.openwrt.org/releases/25.12.7/packages/mipsel_24kc/base/packages.adb": "sha256-P8boO8UPPrdYRLHi4nUD/kPy0WEOrZh1PiKgpsf42Pg=",
+  "https://downloads.openwrt.org/releases/25.12.7/packages/mipsel_24kc/luci/packages.adb": "sha256-uFGb92iiCMKU98iNkJKK3GeQ+EsKge1VVHwZ3kwzz08=",
+  "https://downloads.openwrt.org/releases/25.12.7/packages/mipsel_24kc/packages/packages.adb": "sha256-QT5g6zGLuAfDDHDeCAoF/S6pFg7jTTSUBMZustdjz3w=",
+  "https://downloads.openwrt.org/releases/25.12.7/packages/mipsel_24kc/routing/packages.adb": "sha256-UigWo+8W0EgLw76Nx/z16VRazlQrDe8Yak4ee07+2n4=",
+  "https://downloads.openwrt.org/releases/25.12.7/packages/mipsel_24kc/sha256sums": "sha256-+cbc/mPF2qrOdStT5iM1pTS//0HX9qq+6Ee/udFTwDE=",
+  "https://downloads.openwrt.org/releases/25.12.7/packages/mipsel_24kc/telephony/packages.adb": "sha256-W/Eh73so4A9auDMIdnNInBoqZyKDrxwOYF7m4lzq7gs="
+}

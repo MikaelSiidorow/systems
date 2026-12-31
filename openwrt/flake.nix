@@ -4,7 +4,7 @@
   # Own lock: OpenWrt republishes package indexes often, so these inputs move
   # daily, independent of the servers in ../infra.
   inputs = {
-    nixpkgs.url = "github:NixOS/nixpkgs/nixos-26.05";
+    nixpkgs.url = "github:NixOS/nixpkgs/nixos-26.11";
 
     # Build reproducible OpenWrt firmware images from upstream ImageBuilder releases.
     openwrt-imagebuilder = {
@@ -44,16 +44,20 @@
       packages.x86_64-linux =
         let
           pkgs = nixpkgs.legacyPackages.x86_64-linux;
+          imagebuilder.lib = import ./imagebuilder.nix {
+            inherit openwrt-imagebuilder;
+            inherit (nixpkgs) lib;
+          };
         in
         {
           cerberus-firmware = pkgs.callPackage ./r6220/firmware.nix {
-            inherit openwrt-imagebuilder;
+            openwrt-imagebuilder = imagebuilder;
           };
           cerberus-deploy = pkgs.callPackage dewclaw {
             configuration = ./r6220/config.nix;
           };
           hermes-firmware = pkgs.callPackage ./archer-c6-v2/firmware.nix {
-            inherit openwrt-imagebuilder;
+            openwrt-imagebuilder = imagebuilder;
           };
           hermes-deploy = pkgs.callPackage dewclaw {
             configuration = ./archer-c6-v2/config.nix;

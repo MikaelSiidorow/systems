@@ -23,7 +23,7 @@ Everything else waits for review: majors, the monitoring stack, `k8s/infrastruct
 
 ## Known failures
 
-- openwrt `hash mismatch ... base-packages.adb`: OpenWrt republished its index; the daily lock update fixes it. Leave it.
+- openwrt `hash mismatch ... packages.adb`: OpenWrt republished its index. The daily lock update fixes it; to fix it now, run `openwrt/update.sh` or dispatch `update-flake-lock.yml` for openwrt.
 - Conflicts with main, or CI needs a rerun against it: tick the `rebase-check` box in the PR body and run `gh workflow run renovate.yml`. Don't push to Renovate branches.
 - A provider or chart changed its output: fix on main in a separate small PR, then rebase the Renovate PR.
 
