@@ -418,7 +418,7 @@ class Admission(unittest.TestCase):
         self.assertNotIn("paging", self.status())
         self.ssh.assert_not_called()
 
-    def register(self, name, short=False, required=8, exclusive=False):
+    def register(self, name, short=False, required=8, exclusive=False, external=0):
         stack = self.enterContext(ExitStack())
         lock = stack.enter_context((self.runtime / "heavy.admission").open("a"))
         args = SimpleNamespace(
@@ -431,8 +431,8 @@ class Admission(unittest.TestCase):
             remaining=120,
             passes=0,
             reserve_gib=2,
-            memory_gib=required - 2,
-            external_gib=0,
+            memory_gib=required - 2 - external,
+            external_gib=external,
         )
         ticket, owner = heavy.take_turn(self.runtime, stack, None, lock, args)
         self.assertFalse(owner)
@@ -678,12 +678,83 @@ class Admission(unittest.TestCase):
         self.assertIn("[exclusive] bench", self.run_job.call_args.args[0].description)
         self.assertEqual(self.ssh.call_count, 1)
 
-    def active_job(self):
+    def active_job(self, required=6, slot=0):
         with (self.runtime / "heavy.admission").open("a") as lock:
             fcntl.flock(lock, fcntl.LOCK_EX)
-            _, stack, ticket, _, _ = self.register("active", required=6)
-        (self.runtime / heavy.UNITS[0]).write_text(ticket.name)
+            _, stack, ticket, _, _ = self.register("active", required=required)
+        (self.runtime / heavy.UNITS[slot]).write_text(ticket.name)
         return stack
+
+    def test_backfill_reserves_the_blocked_turn_until_the_pool_drains(self):
+        owner = self.active_job(required=10)  # 8 GiB running
+        with (self.runtime / "heavy.admission").open("a") as lock:
+            fcntl.flock(lock, fcntl.LOCK_EX)
+            head = self.register("large", required=14, external=7)
+            small = self.register("small", required=6)
+            later = self.register("later", required=4)
+        head[4].passes = heavy.MAX_PASSES
+        self.assertFalse(heavy.take_turn(*head)[1])
+        self.assertFalse(heavy.take_turn(*later)[1])
+        self.assertTrue(heavy.take_turn(*small)[1])
+        quick = self.register("quick", short=True, required=4)
+        _, stack, ticket, lock, args = small
+        with patch.object(heavy, "probe", return_value=None) as probe:
+            self.assertTrue(heavy.admit(lock, ticket, args, 0))
+        self.assertEqual(probe.call_args.args[1], heavy.Budget(12, 0, 2))
+        owner.close()
+        # A stream of younger jobs must not keep the pool above the cap.
+        self.assertFalse(heavy.take_turn(*quick)[1])
+        stack.close()
+        self.assertFalse(heavy.take_turn(*quick)[1])
+        self.assertTrue(heavy.take_turn(*head)[1])
+
+    def test_backfill_cannot_extend_its_own_delay(self):
+        self.active_job(required=4)  # 2 GiB stays active.
+        owner = self.active_job(required=8, slot=1)
+        with (self.runtime / "heavy.admission").open("a") as lock:
+            fcntl.flock(lock, fcntl.LOCK_EX)
+            head = self.register("large", required=12)
+            small = self.register("small", required=6)
+            later = self.register("later", required=6)
+        self.assertTrue(heavy.take_turn(*small)[1])
+        _, stack, ticket, lock, args = small
+        with patch.object(heavy, "probe", return_value=None):
+            self.assertTrue(heavy.admit(lock, ticket, args, 0))
+        owner.close()
+        self.assertFalse(heavy.take_turn(*later)[1])
+        stack.close()
+        self.assertTrue(heavy.take_turn(*head)[1])
+
+    def test_backfills_alternate_and_back_off_after_failed_probes(self):
+        self.active_job(required=10)
+        with (self.runtime / "heavy.admission").open("a") as lock:
+            fcntl.flock(lock, fcntl.LOCK_EX)
+            head = self.register("large", required=14)
+            self.register("too big", required=12)
+            small = self.register("small", required=6)
+            first = self.register("first", short=True, required=4)
+            second = self.register("second", short=True, required=4)
+            heavy.save_turn(head[2], head[2])
+        self.assertTrue(heavy.take_turn(*first)[1])
+        first[1].close()
+        self.assertFalse(heavy.take_turn(*second)[1])
+        self.assertTrue(heavy.take_turn(*small)[1])
+        _, _, ticket, lock, args = small
+        low = heavy.Shortfall("low", self.headroom(12 * heavy.GIB))
+        for reason in (low, "Windows probe failed via Hestia"):
+            args.blocked = None
+            with patch.object(heavy, "probe", return_value=reason):
+                self.assertIsNone(heavy.admit(lock, ticket, args, 0))
+            self.assertEqual(args.blocked, set(args.running.values()))
+
+    def test_backfill_stops_at_exclusive_ticket(self):
+        self.active_job(required=10)
+        with (self.runtime / "heavy.admission").open("a") as lock:
+            fcntl.flock(lock, fcntl.LOCK_EX)
+            self.register("large", required=14)
+            self.register("bench", exclusive=True, required=14)
+            small = self.register("small", short=True, required=4)
+        self.assertFalse(heavy.take_turn(*small)[1])
 
     def test_over_pool_limit_can_offer_an_open_slot(self):
         self.active_job()  # 4 GiB running, 10 GiB left in the pool.
@@ -699,6 +770,7 @@ class Admission(unittest.TestCase):
         data = "\n".join(map(json.dumps, self.rows)).encode()
         self.child.communicate.return_value = (data, None)
         self.assertIsNone(heavy.admit(lock, ticket, args, 0))
+        self.assertEqual(args.passes, 1)
         fcntl.flock(lock, fcntl.LOCK_UN)
         self.assertTrue(heavy.take_turn(*small)[1])
 
@@ -761,7 +833,9 @@ class Admission(unittest.TestCase):
 
         def advance(seconds):
             if flags and not clock.return_value:
-                self.register("small", required=4)
+                with (self.runtime / "heavy.admission").open("a") as lock:
+                    fcntl.flock(lock, fcntl.LOCK_EX)
+                    self.register("small", required=4)
             clock.return_value += seconds
             if clock.return_value >= 600:
                 owner.close()

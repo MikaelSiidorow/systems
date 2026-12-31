@@ -129,9 +129,15 @@ measurement, capped at 18 seconds. A refusal returns 75. Use a finite
 `--wait` for unattended sessions. A dropped connection that delivers no
 signal can leave a live waiter in line.
 
-Tickets normally run in registration order within each class. If a valid
-Windows sample shows no paging pressure but the combined budget exceeds
-available memory or the 14 GiB pool limit, the owner can let a smaller job
+Tickets normally run in registration order within each class. When older
+jobs leave too little of the 14 GiB pool for the head, the first job that
+fits can backfill a free slot after its own memory check. It cannot pass
+an exclusive ticket. The head keeps its turn even if its probe fails.
+Once it fits alongside the older jobs, backfill stops. A backfill already
+in progress can still delay the head until it finishes.
+
+If a valid Windows sample shows no paging pressure but the combined budget
+exceeds available memory or the 14 GiB pool limit, the owner can let a smaller job
 go first. It offers the slot to the first queued job whose budget fits
 alongside active reservations, following turn order. The owner reserves
 time for a fresh probe. With a finite wait,
@@ -141,9 +147,9 @@ If refused, it immediately returns the slot and keeps its place unless
 it is a one-shot check or its deadline expired.
 
 The original owner gets the next turn after each offer, including a
-cancelled or failed one. After two offers it holds the slot until admitted
-or done waiting. There is no chain of offers. Missing data, stale samples
-and paging never trigger one. A new `--try` cannot pass a queued job.
+cancelled or failed one. The owner can make at most two offers. This limit
+doesn't apply to backfill. There is no chain of offers. Missing data, stale
+samples and paging never trigger one. A new `--try` cannot pass a queued job.
 
 Use `--short` for checks that fit in 120 seconds, including project lock
 wait. It takes one Windows measurement and gives up the turn on refusal.
