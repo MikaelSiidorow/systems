@@ -9,9 +9,9 @@ name: Update flake.lock
 #   systemd major. The smoke job checks olympus after the deploy.
 # - openwrt: all inputs daily, since OpenWrt republishes package indexes and
 #   the pinned hashes drift; update.sh rehashes them for our routers and the PR
-#   auto-merges once the firmware builds. When the
-#   ImageBuilder drops a pinned release, update.sh moves to the next patch
-#   release and the PR waits for review. Merging deploys nothing, router
+#   auto-merges once the firmware builds. When
+#   ImageBuilder drops a pinned release, update.sh moves to the newest patch
+#   release and the PR is assigned to the owner. Merging deploys nothing, router
 #   deploys stay manual.
 on:
   schedule:
@@ -128,15 +128,15 @@ jobs:
             $COMMAND 2>&1 | { grep -v -E '^(warning:|unpacking )' || true; }
             echo '```'
           } > "$RUNNER_TEMP/body.md"
-          # openwrt/update.sh moves stale release pins; a new OpenWrt release
-          # needs its release notes read before merging.
+          # openwrt/update.sh moves stale release pins, within a series only. Read a
+          # new release's notes before flashing it.
           if git diff --quiet -- '*/firmware.nix'; then
             echo "release-bumped=false" >> "$GITHUB_OUTPUT"
           else
             echo "release-bumped=true" >> "$GITHUB_OUTPUT"
             # Repeat the links outside the code fence so GitHub renders them.
             notes=$(grep -oE 'https://openwrt\.org/releases/[^ ]+' "$RUNNER_TEMP/body.md" | sort -u | sed 's/^/- /' || true)
-            printf '\nNew OpenWrt release: review its release notes, auto-merge is off.\n\n%s\n' "$notes" >> "$RUNNER_TEMP/body.md"
+            printf '\nNew OpenWrt release: read its release notes before flashing the routers.\n\n%s\n' "$notes" >> "$RUNNER_TEMP/body.md"
           fi
 
       - name: Create pull request
@@ -147,27 +147,16 @@ jobs:
           branch: update/${{ matrix.flake }}-${{ matrix.target }}
           delete-branch: true
           add-paths: ${{ matrix.paths || format('{0}/flake.lock', matrix.flake) }}
-          commit-message: ${{ matrix.title }}
-          title: ${{ matrix.title }}
+          commit-message: "${{ steps.update.outputs.release-bumped == 'true' && 'chore(openwrt): update release' || matrix.title }}"
+          title: "${{ steps.update.outputs.release-bumped == 'true' && 'chore(openwrt): update release' || matrix.title }}"
           body-path: ${{ runner.temp }}/body.md
           labels: dependencies
+          # Assigning notifies the owner, who has to flash the routers.
+          assignees: ${{ steps.update.outputs.release-bumped == 'true' && github.repository_owner || '' }}
 
       - name: Enable auto-merge
-        if: matrix.automerge && steps.update.outputs.release-bumped != 'true' && steps.pr.outputs.pull-request-number
+        if: matrix.automerge && steps.pr.outputs.pull-request-number
         env:
           GH_TOKEN: ${{ steps.app-token.outputs.token }}
           PR_NUMBER: ${{ steps.pr.outputs.pull-request-number }}
         run: gh pr merge --auto --squash "$PR_NUMBER" --repo "$GITHUB_REPOSITORY"
-
-      # The branch is rewritten in place, so auto-merge from an earlier run
-      # would otherwise carry over to the release bump.
-      - name: Disable auto-merge for release bumps
-        if: steps.update.outputs.release-bumped == 'true' && steps.pr.outputs.pull-request-number
-        env:
-          GH_TOKEN: ${{ steps.app-token.outputs.token }}
-          PR_NUMBER: ${{ steps.pr.outputs.pull-request-number }}
-        run: |
-          enabled=$(gh pr view "$PR_NUMBER" --repo "$GITHUB_REPOSITORY" --json autoMergeRequest --jq '.autoMergeRequest != null')
-          if [ "$enabled" = true ]; then
-            gh pr merge --disable-auto "$PR_NUMBER" --repo "$GITHUB_REPOSITORY"
-          fi
