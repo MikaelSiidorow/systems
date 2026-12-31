@@ -297,6 +297,16 @@ def offer_turn(ticket, available, remaining, active):
     return False
 
 
+def backfill_demand(ticket):
+    if ticket.name.startswith(EXCLUSIVE):
+        return None
+    try:
+        budget, _ = ticket_budget(ticket)
+    except ValueError:  # Never pass an unknown reservation.
+        return None
+    return budget.scope + budget.external
+
+
 def take_turn(runtime, stack, ticket, lock, args):
     with (runtime / "heavy.guard").open("a") as guard:
         if not try_lock(guard):
@@ -332,28 +342,47 @@ def take_turn(runtime, stack, ticket, lock, args):
         args.blocked = None
         if len(running) == len(UNITS) or (args.exclusive and running):
             return ticket, False
-        active = Budget()
+        previous, priority = turn_state(runtime, tickets)
+        head = turn_order(tickets, previous, priority)[0]
+        free = older_free = MAX_GIB
         for other in running.values():
             if other.name.startswith(EXCLUSIVE):
                 return ticket, False
-            active = active.plus(ticket_budget(other)[0])
-        # Probe even above the pool cap when the head can offer a smaller job.
-        can_offer = len(tickets) > 1 and not args.short and args.passes < MAX_PASSES
-        if not can_offer and (
-            active.scope + active.external + args.memory_gib + args.external_gib
-            > MAX_GIB
-        ):
-            return ticket, False
+            budget, _ = ticket_budget(other)
+            free -= budget.scope + budget.external
+            if other.suffix < head.suffix:
+                older_free -= budget.scope + budget.external
+        reserved = priority[1:]
+        over = args.memory_gib + args.external_gib > free
+        if ticket != head or over:
+            # Stop backfilling as soon as the head fits alongside older
+            # jobs, so younger jobs cannot keep one another ahead of it.
+            demand = backfill_demand(head)
+            if not running or demand is None or demand <= older_free:
+                return ticket, False
+            reserved = [head]
+        if over:
+            # Only the head can probe above the cap to offer a smaller job.
+            can_offer = len(tickets) > 1 and not args.short and args.passes < MAX_PASSES
+            if ticket != head or not can_offer:
+                return ticket, False
+        elif ticket != head:
+            # Alternate only among fitting jobs before the first barrier.
+            fitting = []
+            for other in tickets:
+                demand = backfill_demand(other)
+                if demand is None:
+                    break
+                if demand <= free:
+                    fitting.append(other)
+            if not fitting or turn_order(fitting, previous)[0] != ticket:
+                return ticket, False
         if not try_lock(lock):
-            return ticket, False
-        previous, priority = turn_state(runtime, tickets)
-        if turn_order(tickets, previous, priority)[0] != ticket:
-            fcntl.flock(lock, fcntl.LOCK_UN)
             return ticket, False
         args.unit = next(unit for unit in UNITS if unit not in running)
         args.running = running
-        args.borrowed = len(priority) == 2
-        save_turn(ticket, *priority[1:])
+        args.borrowed = ticket != head or len(priority) == 2
+        save_turn(ticket, *reserved)
         publish(lock, ticket, "waiting for prior scope to drain")
         return ticket, True
 
@@ -448,12 +477,9 @@ def admit(lock, ticket, args, start):
         publish(lock, ticket, message)
         if args.wait == 0 or args.short:
             return False
-        if args.borrowed:
-            # The offer is a scheduling hint. A failed fresh probe returns
-            # the slot immediately, keeping this ordinary ticket queued.
-            return None
         if (
             low
+            and not args.borrowed
             and args.passes < MAX_PASSES
             and deadline - time.monotonic() >= PROBE_TIMEOUT
             and offer_turn(
@@ -469,11 +495,15 @@ def admit(lock, ticket, args, start):
                 file=sys.stderr,
             )
             return None
-        if args.running and (low or combined.scope + combined.external > MAX_GIB):
-            # Above the cap we probed only to offer a turn. Even a failed
-            # probe must not spend the default memory retry window.
+        if args.running and (
+            low or args.borrowed or combined.scope + combined.external > MAX_GIB
+        ):
+            # Back off between probes while waiting on active reservations.
             args.blocked = set(args.running.values())
             args.retry_at = time.monotonic() + 10
+            return None
+        if args.borrowed:
+            # Return a borrowed turn immediately after a failed probe.
             return None
         retry = min(deadline, time.monotonic() + 10)
         while not cancelled and time.monotonic() < retry:
