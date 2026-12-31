@@ -92,7 +92,7 @@ class Headroom:
         return (
             total <= MAX_GIB
             and self.guest >= total * GIB
-            and self.fresh >= (budget.reserve + budget.external) * GIB
+            and self.fresh >= budget.reserve * GIB
             and self.reusable >= (budget.reserve + total) * GIB
         )
 
@@ -148,8 +148,7 @@ def pressure(data, budget):
     pages_in = rows[-1]["pagesIn"] - rows[0]["pagesIn"]
     pages_out = rows[-1]["pagesOut"] - rows[0]["pagesOut"]
     active, guest = guest_memory()
-    # Do not let idle WSL pages pay for Windows or external workers. Take
-    # minima independently so reclaim during the window cannot count twice.
+    # Take minima independently so reclaim during the window cannot count twice.
     resident = min(guest, max(0, min(r["workingSetBytes"] for r in rows) - active))
     private = max(0, min(r["privateBytes"] for r in rows) - active)
     room = Headroom(min(ram, commit), min(ram + resident, commit + private), guest)
@@ -158,7 +157,8 @@ def pressure(data, budget):
         f"WSL credit {resident / GIB:.2f}/{private / GIB:.2f} GiB, "
         f"Phobos available {guest / GIB:.2f} GiB"
     )
-    if pages_in > 16384 or pages_out > 1024:
+    # Pages Input/sec includes mapped file reads, even without memory pressure.
+    if pages_out > 1024 or (pages_out > 0 and pages_in > 16384):
         return f"{amounts}, paging ({pages_in} pages in, {pages_out} out)"
     if not room.fits(budget):
         return Shortfall(amounts, room)
@@ -337,7 +337,9 @@ def take_turn(runtime, stack, ticket, lock, args):
             if other.name.startswith(EXCLUSIVE):
                 return ticket, False
             active = active.plus(ticket_budget(other)[0])
-        if (
+        # Probe even above the pool cap when the head can offer a smaller job.
+        can_offer = len(tickets) > 1 and not args.short and args.passes < MAX_PASSES
+        if not can_offer and (
             active.scope + active.external + args.memory_gib + args.external_gib
             > MAX_GIB
         ):
@@ -467,9 +469,9 @@ def admit(lock, ticket, args, start):
                 file=sys.stderr,
             )
             return None
-        if low and args.running:
-            # No room alongside the current jobs. Wait for a reservation
-            # to drain without spending the default memory retry window.
+        if args.running and (low or combined.scope + combined.external > MAX_GIB):
+            # Above the cap we probed only to offer a turn. Even a failed
+            # probe must not spend the default memory retry window.
             args.blocked = set(args.running.values())
             args.retry_at = time.monotonic() + 10
             return None
@@ -722,7 +724,7 @@ def main():
         type=int,
         default=0,
         metavar="GIB",
-        help="additional concurrent memory outside the scope, admission only",
+        help="additional concurrent memory in Phobos outside the scope, admission only",
     )
     kind = parser.add_mutually_exclusive_group()
     kind.add_argument(
