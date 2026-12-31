@@ -27,12 +27,10 @@ openwrt-imagebuilder.lib.build (
 
     # Only public, non-secret bootstrap state belongs in the firmware image.
     # Files included here are copied into the world-readable Nix store.
-    files = pkgs.symlinkJoin {
-      name = "r6220-openwrt-files";
-      paths = [
-        ../files
-        ./files
-      ];
-    };
+    # Copied, not symlinkJoin: links into the Nix store dangle on the router.
+    files = pkgs.runCommand "r6220-openwrt-files" { } ''
+      mkdir $out
+      cp -r --no-preserve=mode ${../files}/. ${./files}/. $out
+    '';
   }
 )
