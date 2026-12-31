@@ -430,6 +430,9 @@ in
       ];
       home.stateVersion = "26.05";
 
+      # Let Home Manager write the credential helpers supplied by programs.gh.
+      programs.git.enable = true;
+
       # Hestia links phobos's T3 as an environment, which needs Labs → Linked
       # environments on here too. T3 rewrites settings.json from its UI, so
       # set only this key.

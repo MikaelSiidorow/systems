@@ -379,9 +379,13 @@ See Hirsi's `docs/testing/README.md` for the workload and controls.
 `gh` holds the GitHub login, and git uses it over HTTPS. phobos has no SSH
 key for GitHub, so git rewrites `git@github.com:` and `ssh://git@github.com/`
 URLs, such as private `git+ssh` flake inputs, to HTTPS.
+Home Manager updates Git's credential helper when `gh` changes, so Nix
+garbage collection can safely remove the previous version.
+After deploying, remove any old GitHub and Gist helper entries from
+`~/.gitconfig`. Git reads them last, so they override Home Manager.
 
 ```bash
-ssh phobos 'BROWSER=false gh auth login -h github.com -p https -w --skip-ssh-key; gh auth setup-git'
+ssh phobos 'BROWSER=false gh auth login -h github.com -p https -w --skip-ssh-key'
 ```
 
 The login exits with a `config.yml: read-only file system` error, because
