@@ -195,21 +195,36 @@ Switching the Framework does not require the SOPS recovery key.
 
 ## Git signing
 
-Git signs commits and tags with the existing SSH signing key. GitHub
-authentication uses a separate key. On a fresh install, unlock rbw and
-restore only the original workstation identity from the Bitwarden entry
-`sops age keys` before committing. Skip this step if the file exists.
+Git signing and GitHub authentication use separate SSH keys.
+If you're missing either personal age identity, run `nix develop -c bash`
+from the repository root, then restore both from Bitwarden. This checks
+the recipients against `.sops.yaml` and replaces `keys.txt` only if it
+contains just the original identity.
 
-```sh
+```bash
 (
-  set -e
+  set -euo pipefail
   umask 077
-  mkdir -p ~/.config/sops/age
-  tmp=$(mktemp ~/.config/sops/age/keys.XXXXXX)
+  rbw unlock
+  rbw sync
+  dir=~/.config/sops/age
+  mkdir -p "$dir"
+  tmp=$(mktemp "$dir/keys.XXXXXX")
   trap 'rm -f "$tmp"' EXIT
   rbw get --full "sops age keys" |
-    awk '/^AGE-SECRET-KEY-1/ { key=$0; n++ } END { if (n != 1) exit 1; print key }' > "$tmp"
-  ln "$tmp" ~/.config/sops/age/keys.txt
+    awk '/^AGE-SECRET-KEY-(PQ-)?1/ { sub(/\r$/, ""); print }' > "$tmp"
+  expected=$(awk '$2 == "&mikael" || $2 == "&mikael_pq" { print $3; n++ }
+                  END { if (n != 2) exit 1 }' .sops.yaml | sort)
+  actual=$(age-keygen -y "$tmp" | sort)
+  [[ "$actual" == "$expected" ]] || { echo "Personal recipients do not match" >&2; exit 1; }
+  if [[ -e "$dir/keys.txt" ]]; then
+    [[ -f "$dir/keys.txt" && ! -L "$dir/keys.txt" ]] || exit 1
+    grep '^AGE-SECRET-KEY-1' "$tmp" | cmp -s "$dir/keys.txt" - ||
+      { echo "Keeping existing keys.txt" >&2; exit 1; }
+    mv -T "$tmp" "$dir/keys.txt"
+  else
+    ln -T "$tmp" "$dir/keys.txt"
+  fi
   systemctl --user restart sops-nix
 )
 ```

@@ -5,6 +5,23 @@
   ...
 }:
 let
+  # Stage both identities alongside SSH. sops-nix requires its keyFile to
+  # exist at activation, before these units run on the first switch.
+  ageKey = user: directory: {
+    description = "Generate the ${directory} age identity";
+    wantedBy = [ "multi-user.target" ];
+    unitConfig.ConditionPathExists = "!/var/lib/${directory}/key.txt";
+    serviceConfig = {
+      Type = "oneshot";
+      User = user;
+      StateDirectory = directory;
+      StateDirectoryMode = "0700";
+      UMask = "0077";
+      # age-keygen creates a 0600 file and refuses to overwrite it.
+      ExecStart = "${pkgs.age}/bin/age-keygen -pq -o /var/lib/${directory}/key.txt";
+    };
+  };
+
   # Switching from a T3 terminal kills nixos-rebuild when it stops t3code,
   # which leaves t3code down. Build as the user (the root-run flake eval rejects
   # the user-owned checkout), then activate in a separate root unit.
@@ -292,6 +309,9 @@ in
     };
   };
 
+  systemd.services.sops-age-key = ageKey "root" "sops-nix";
+  systemd.services.openwrt-age-key = ageKey username "openwrt-deploy";
+
   sops.secrets.github-ssh-key = {
     owner = username;
     group = "users";
@@ -349,6 +369,7 @@ in
 
   environment.systemPackages = with pkgs; [
     hestiaSwitch
+    age
     ddrescue
     ntfs3g
     rsync
