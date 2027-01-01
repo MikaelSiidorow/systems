@@ -5,8 +5,8 @@
   ...
 }:
 let
-  # Stage both identities alongside SSH. sops-nix requires its keyFile to
-  # exist at activation, before these units run on the first switch.
+  # On a replacement host, provision the SOPS key and update recipients
+  # before activation. These units run after sops-nix.
   ageKey = user: directory: {
     description = "Generate the ${directory} age identity";
     wantedBy = [ "multi-user.target" ];
