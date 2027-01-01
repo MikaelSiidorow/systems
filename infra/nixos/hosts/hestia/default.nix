@@ -364,6 +364,7 @@ in
   };
 
   users.users.root.openssh.authorizedKeys.keys = [
+    (import ../framework-key.nix)
     "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIBHSw1Hq0dCnEC2j78BqNKzP+hrn+MLppWELfHgVNCaG"
   ];
 
