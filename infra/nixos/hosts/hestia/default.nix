@@ -73,6 +73,11 @@ in
   ];
 
   boot = {
+    initrd = {
+      availableKernelModules = [ "uas" ];
+      # TODO(post-swap): Remove passwordless emergency access after verifying the first Samsung boot.
+      systemd.emergencyAccess = true;
+    };
     loader = {
       systemd-boot.enable = true;
       efi.canTouchEfiVariables = true;
