@@ -4,7 +4,7 @@ Renovate and the flake-lock workflows open the PRs. Renovate runs on Mondays, ex
 
 ## What merges itself
 
-- Workstations and openwrt flake locks.
+- Workstations and openwrt flake locks, plus openwrt feed hashes and same-series patch releases (release bumps are assigned to the owner to flash).
 - The weekly infra flake lock, unless its olympus closure brings a new k3s or kernel minor, or a PostgreSQL or systemd major (`deploy.yml` enables auto-merge). Hestia still needs a manual deploy, and a kernel bump a reboot.
 - The weekly GitHub Actions group (minor/patch/digest; majors get their own grouped PR for review), but only when it doesn't touch `deploy.yml` or `k8s-rollout.yml`. A shared action like `actions/checkout` pulls those in, so expect to review it most weeks.
 - `k8s/**` minor/patch chart and image updates (not 0.x), three days after release, except the monitoring stack (alloy, kube-prometheus-stack, loki, tempo) and `k8s/infrastructure/` (Traefik, cert-manager). A release without a publish date (images outside Docker Hub) never gets a PR; force it from the Dependency Dashboard.
@@ -44,4 +44,4 @@ Low-risk first, then `infra/` flake bumps, then majors one at a time, the ingres
 - Ingress changes: `curl` each Ingress host over https and http (expect the same codes as before, http → 301).
 - Monitoring changes: Prometheus targets up, rule groups loaded, Alertmanager config still has the Telegram receiver.
 
-Follow-ups for the user: Hestia deploys, reboots for a new kernel, upgrades that need their decision.
+Follow-ups for the user: Hestia deploys, reboots for a new kernel, OpenWrt router flashes, upgrades that need their decision.

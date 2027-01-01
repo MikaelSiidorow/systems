@@ -200,11 +200,13 @@ construction.
 
 ## Updating
 
-1. The daily update PR moves `release` in `firmware.nix` to the next patch
+1. The daily update PR moves `release` in `firmware.nix` to the newest patch
    release once the ImageBuilder input drops the pinned one (`./update.sh`),
-   and leaves auto-merge off so the release notes get read. Change the series
-   by hand, and only after it exists in the pinned ImageBuilder input.
-2. Run `./update.sh` to update the inputs and the package feed hashes.
+   assigns you the PR and merges once the firmware builds. Read the release
+   notes before flashing. Change the series by hand, and only after it exists
+   in the pinned ImageBuilder input.
+2. After a manual series bump (or if feed hashes drifted), run `./update.sh`
+   to update the inputs and the package feed hashes.
 3. Build and inspect `.#cerberus-firmware`.
 4. Back up the router and validate the image with `sysupgrade -T`.
 5. Flash by Ethernet.
