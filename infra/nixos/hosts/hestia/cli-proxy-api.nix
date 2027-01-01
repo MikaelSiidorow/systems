@@ -6,13 +6,13 @@
 }:
 let
   claudeCode = inputs.llm-agents.packages.${pkgs.stdenv.hostPlatform.system}.claude-code;
-  release = "v8.1.35";
+  release = "v8.2.0";
   cliProxyApi = pkgs.stdenvNoCC.mkDerivation rec {
     pname = "cli-proxy-api";
     version = pkgs.lib.removePrefix "v" release;
     src = pkgs.fetchurl {
       url = "https://github.com/router-for-me/CLIProxyAPI/releases/download/${release}/CLIProxyAPI_${version}_linux_amd64_no-plugin.tar.gz";
-      sha256 = "914dc534a929a1c23d0886a963a41cfd25b46daf4540ffeb65879dcfc7d2773e";
+      sha256 = "3cff0714230d0335733bab7daa28da8c64f33babcb3168ef817aff7cbab76742";
     };
     sourceRoot = ".";
     dontConfigure = true;
