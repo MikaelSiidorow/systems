@@ -48,8 +48,8 @@ in
       sessionIds = true;
       device = "nvme0n1";
       smart = true;
-      # Kingston NV3 500 GB, https://www.kingston.com/datasheets/SNV3S_en.pdf
-      ratedTBW = 160;
+      # Samsung PM9A1 512 GB (Lenovo OEM MZVL2512HCJQ-00BL7), estimated endurance.
+      ratedTBW = 300;
       dailyWriteGiB = 100;
       windows = {
         prometheus = "https://grafana.miksu.app/api/datasources/proxy/uid/prometheus/api/v1";
