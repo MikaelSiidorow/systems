@@ -11,7 +11,7 @@
     node-runtime.url = "github:NixOS/nixpkgs/611f667e3964bf6fb3bd7f1e7e92051155cbb303";
 
     # Keep client and server together; Renovate updates both revision pins.
-    llm-agents.url = "github:numtide/llm-agents.nix/9380e09375d8979d0f10c3f59be29fc4bc6ce946";
+    llm-agents.url = "github:numtide/llm-agents.nix/04dafa689d251a4fcd2abc9d1d34b6cc4d30d351";
 
     deploy-rs = {
       url = "github:serokell/deploy-rs";
